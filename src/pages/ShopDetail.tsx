@@ -1,0 +1,628 @@
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { PageSeo } from '@/components/seo/PageSeo';
+
+import { useSmartBack } from '@/hooks/useSmartBack';
+import { useQuery } from '@tanstack/react-query';
+import { useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { Phone, MessageCircle, ArrowLeft, MapPin, Clock, Tag, Share2, ShieldCheck, Navigation, Sparkles, BadgePlus } from 'lucide-react';
+import { UserMenuDrawer } from '@/components/UserMenuDrawer';
+import { BookmarkButton } from '@/components/BookmarkButton';
+import { ClaimShopModal } from '@/components/ClaimShopModal';
+import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
+import { ShopImage } from '@/components/shared/ShopImage';
+import { ImageLightbox } from '@/components/shared/ImageLightbox';
+import { useAuth } from '@/hooks/useAuth';
+import { formatTime, isShopOpen } from '@/lib/shopUtils';
+import { toast } from 'sonner';
+import { useT } from '@/i18n';
+import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
+import { BannerSlot } from '@/components/banners/BannerSlot';
+
+/** Fire-and-forget engagement log — never blocks the UI */
+async function logEngagement(shopId: string, eventType: 'call' | 'whatsapp') {
+  try {
+    await supabase.from('shop_engagement').insert({ shop_id: shopId, event_type: eventType });
+  } catch {
+    // non-blocking — silently ignore errors
+  }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sameSearchParams(a: URLSearchParams, b: URLSearchParams) {
+  return a.toString() === b.toString();
+}
+
+export default function ShopDetail() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const goBack = useSmartBack();
+  const [imgError, setImgError] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const { user, isAdmin } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [showClaim, setShowClaim] = useState(false);
+  const { t } = useT();
+  const localizeCat = useLocalizeCategoryName();
+
+  const { data: rawShop, isLoading } = useQuery({
+    queryKey: ['shop', id],
+    placeholderData: (previousData) => previousData,
+    queryFn: async () => {
+      const isUuid = UUID_RE.test(id!);
+      // Try slug first; fall back to id for legacy UUID links
+      let query = supabase
+        .from('shops')
+        .select('*, shop_categories(category_id, categories(name, icon, is_active))')
+        .eq('is_active', true);
+
+      if (isUuid) {
+        query = query.eq('id', id!);
+      } else {
+        query = (query as any).eq('slug', id!);
+      }
+
+      const { data, error } = await (query as any).single();
+      if (error) throw error;
+      return data as any;
+    },
+    enabled: !!id,
+  });
+
+  // Overlay Marathi translations (name/address/area/desc) when locale = mr.
+  const shop = useLocalizedShop(rawShop) || rawShop;
+
+  // If loaded by UUID and has a slug, redirect to clean slug URL
+  useEffect(() => {
+    if (shop && UUID_RE.test(id!) && (shop as any).slug) {
+      navigate(`/shop/${(shop as any).slug}`, { replace: true });
+    }
+  }, [shop, id, navigate]);
+
+  // Per-route SEO (title/meta/JSON-LD) is rendered declaratively via <PageSeo> below.
+
+
+  // Auto-open claim modal when ?claim=1 (after sign-in deep-link)
+  useEffect(() => {
+    if (shop && user && params.get('claim') === '1') {
+      setShowClaim(true);
+      const nextParams = new URLSearchParams(params);
+      nextParams.delete('claim');
+      if (!sameSearchParams(nextParams, params)) {
+        setParams(nextParams, { replace: true });
+      }
+    }
+  }, [shop, user, params, setParams]);
+
+  // Is this shop claimed by anyone? (uses SECURITY DEFINER RPC so anon can read)
+  const { data: isClaimed } = useQuery({
+    queryKey: ['shop-claimed', shop?.id],
+    enabled: !!shop?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('shop_is_claimed' as any, { _shop_id: shop!.id });
+      if (!error && typeof data === 'boolean') return data;
+      // Fallback: direct count (works for admins/owners under RLS)
+      const { count } = await supabase
+        .from('shop_owners')
+        .select('id', { count: 'exact', head: true })
+        .eq('shop_id', shop!.id);
+      return (count ?? 0) > 0;
+    },
+  });
+
+  // Is the current user already an owner of this shop?
+  const { data: isOwner } = useQuery({
+    queryKey: ['is-owner', shop?.id, user?.id],
+    enabled: !!shop?.id && !!user?.id,
+    queryFn: async () => {
+      const { count } = await supabase
+        .from('shop_owners')
+        .select('id', { count: 'exact', head: true })
+        .eq('shop_id', shop!.id).eq('user_id', user!.id);
+      return (count ?? 0) > 0;
+    },
+  });
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    const shareData = {
+      title: shop?.name ?? 'Shop on Muktainagar Daily',
+      text: `Check out ${shop?.name} on Muktainagar Daily`,
+      url,
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch {
+        // User cancelled share — no-op
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success('Link copied to clipboard!');
+      } catch {
+        toast.error('Could not copy link');
+      }
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="h-16 skeleton-shimmer" />
+        <div className="max-w-lg mx-auto px-4 py-6 space-y-4">
+          <div className="rounded-xl skeleton-shimmer h-40 border border-border" />
+          <div className="rounded-xl skeleton-shimmer h-28 border border-border" />
+          <div className="rounded-xl skeleton-shimmer h-40 border border-border" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!shop) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3 px-4">
+        <p className="text-4xl">😕</p>
+        <p className="font-semibold text-foreground">Shop not found</p>
+        <button
+          onClick={() => navigate('/')}
+          className="bg-primary text-primary-foreground px-6 py-2 rounded-lg font-semibold"
+        >
+          Go Home
+        </button>
+      </div>
+    );
+  }
+
+  const open = isShopOpen(shop);
+
+  const allCats: { id: string; name: string; icon: string }[] = (shop as any).shop_categories
+    ?.map((sc: any) => sc.categories ? { ...sc.categories, id: sc.category_id } : null)
+    .filter((c: any) => c && c.is_active !== false) || [];
+
+
+  const hasCoords = shop.latitude && shop.longitude;
+  const mapsUrl = hasCoords
+    ? `https://www.google.com/maps?q=${shop.latitude},${shop.longitude}`
+    : shop.address
+    ? `https://www.google.com/maps/search/${encodeURIComponent(
+        shop.address + ' ' + (shop.area || '') + ' Muktainagar'
+      )}`
+    : null;
+
+  // Normalize WhatsApp number for wa.me (digits only, with 91 country code)
+  const waNumber = shop.whatsapp
+    ? (() => {
+        let n = shop.whatsapp.replace(/\D/g, '');
+        if (n.length === 10) n = '91' + n;
+        else if (n.startsWith('91') && n.length === 12) { /* already correct */ }
+        return n;
+      })()
+    : null;
+
+  const isVerified = (shop as any).is_verified;
+
+  // Count visible action buttons to determine grid columns
+  const actionCount = [shop.phone, waNumber, mapsUrl, true /* share always shown */].filter(Boolean).length;
+  const gridCols = actionCount === 4 ? 'grid-cols-4' : actionCount === 3 ? 'grid-cols-3' : actionCount === 2 ? 'grid-cols-2' : 'grid-cols-1';
+
+  // Build per-shop SEO meta + LocalBusiness JSON-LD
+  const slugSeg = (shop as any).slug || shop.id;
+  const where = [shop.area, (shop as any).sub_area].filter(Boolean).join(', ');
+  // Keep <title> under ~60 chars: prefer "Name — Area"; drop area if name alone is long; only add brand suffix if room.
+  const baseTitle = where && `${shop.name} — ${where}`.length <= 60
+    ? `${shop.name} — ${where}`
+    : shop.name;
+  const seoTitle = `${baseTitle} | Muktainagar Daily`.length <= 60
+    ? `${baseTitle} | Muktainagar Daily`
+    : baseTitle;
+  const seoDesc = (shop.description && String(shop.description).slice(0, 155)) ||
+    `Contact ${shop.name}${where ? ` in ${where}` : ''}, Muktainagar. Phone, WhatsApp, hours and directions.`;
+  const localBusinessLd: any = {
+    '@context': 'https://schema.org',
+    '@type': 'LocalBusiness',
+    '@id': `https://muktainagar-daily.lovable.app/shop/${slugSeg}`,
+    name: shop.name,
+    url: `https://muktainagar-daily.lovable.app/shop/${slugSeg}`,
+  };
+  if (shop.image_url) localBusinessLd.image = shop.image_url;
+  if (shop.phone) localBusinessLd.telephone = shop.phone;
+  if (shop.address || shop.area) {
+    localBusinessLd.address = {
+      '@type': 'PostalAddress',
+      streetAddress: shop.address || undefined,
+      addressLocality: shop.area || 'Muktainagar',
+      addressRegion: 'Maharashtra',
+      addressCountry: 'IN',
+    };
+  }
+  if (hasCoords) {
+    localBusinessLd.geo = { '@type': 'GeoCoordinates', latitude: shop.latitude, longitude: shop.longitude };
+  }
+  if (shop.opening_time && shop.closing_time) {
+    localBusinessLd.openingHoursSpecification = {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],
+      opens: shop.opening_time,
+      closes: shop.closing_time,
+    };
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <PageSeo
+        title={seoTitle}
+        description={seoDesc}
+        path={`/shop/${slugSeg}`}
+        image={shop.image_url || undefined}
+        ogType="website"
+        jsonLd={localBusinessLd}
+      />
+
+      <header className="bg-primary text-primary-foreground px-4 py-4 sticky top-0 z-10 shadow-md">
+        <div className="max-w-lg mx-auto flex items-center gap-3">
+          <button
+            onClick={() => goBack('/shops')}
+            aria-label="Back"
+            className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-6 h-6" />
+          </button>
+          <h1 className="font-bold text-lg leading-tight truncate flex-1">{shop.name}</h1>
+          <BookmarkButton shopId={shop.id} />
+          <UserMenuDrawer />
+        </div>
+      </header>
+
+      {/* Extra bottom padding to clear the sticky action bar */}
+      <main className="max-w-lg mx-auto px-4 py-5 space-y-4 pb-32">
+        {/* Shop Image — improved responsive UI with gradient overlay */}
+        {shop.image_url && !imgError && (() => {
+          // Support future multi-image arrays without a DB change:
+          // if shop.images is a string[] use it, otherwise fall back to [image_url].
+          const extra = Array.isArray((shop as any).images)
+            ? ((shop as any).images as string[]).filter(Boolean)
+            : [];
+          const galleryImages = Array.from(new Set([shop.image_url as string, ...extra]));
+          const multi = galleryImages.length > 1;
+          return (
+            <div className="rounded-xl overflow-hidden border border-border shadow-sm relative">
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={`View full image of ${shop.name}`}
+                className="block w-full relative group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                style={{ aspectRatio: '16/9' }}
+              >
+                <ShopImage
+                  src={shop.image_url}
+                  alt={shop.name}
+                  targetWidth={800}
+                  quality={75}
+                  loading="eager"
+                  fetchPriority="high"
+                  onError={() => setImgError(true)}
+                />
+                {/* Subtle hover hint */}
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors pointer-events-none" />
+                {/* Bottom gradient for visual depth */}
+                <div
+                  className="absolute inset-x-0 bottom-0 h-16 pointer-events-none"
+                  style={{ background: 'linear-gradient(to top, hsl(var(--card) / 0.65), transparent)' }}
+                />
+                {/* Multi-image indicator */}
+                {multi && (
+                  <div className="absolute bottom-3 left-3 text-xs font-semibold px-2.5 py-1 rounded-full bg-black/55 text-white backdrop-blur-sm">
+                    1 / {galleryImages.length}
+                  </div>
+                )}
+                {/* OPEN/CLOSED badge overlaid on image */}
+                <div
+                  className={`absolute top-3 right-3 flex flex-col items-center justify-center px-3 py-1.5 rounded-full text-sm font-bold border backdrop-blur-sm min-w-[80px] text-center ${
+                    open ? 'border-success/40 text-success' : 'border-destructive/30 text-destructive'
+                  }`}
+                  style={{ background: 'hsl(var(--card) / 0.88)' }}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${open ? 'animate-pulse-open' : ''}`}
+                      style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--destructive))' }}
+                    />
+                    <span>{open ? 'OPEN' : 'CLOSED'}</span>
+                  </div>
+                  {!open && shop.opening_time && (
+                    <span className="text-[10px] font-medium mt-0.5 opacity-80 whitespace-nowrap">
+                      Open at {formatTime(shop.opening_time)}
+                    </span>
+                  )}
+                </div>
+              </button>
+              {lightboxOpen && (
+                <ImageLightbox
+                  images={galleryImages}
+                  alt={shop.name}
+                  onClose={() => setLightboxOpen(false)}
+                />
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Name + Status */}
+        <div className="bg-card rounded-xl border border-border p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-xl font-bold text-foreground" aria-hidden="true">{shop.name}</p>
+
+                {/* Verified badge — CSS tooltip on hover/focus */}
+                {isVerified && (
+                  <div className="relative group">
+                    <span
+                      className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-semibold cursor-default select-none"
+                      style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" /> Verified
+                    </span>
+                    {/* Tooltip */}
+                    <div
+                      className="absolute left-0 top-full mt-1.5 z-20 w-max max-w-[200px] rounded-lg px-2.5 py-1.5 text-xs font-medium shadow-md pointer-events-none
+                                 invisible opacity-0 translate-y-1
+                                 group-hover:visible group-hover:opacity-100 group-hover:translate-y-0
+                                 transition-all duration-150"
+                      style={{
+                        background: 'hsl(var(--primary))',
+                        color: 'hsl(var(--primary-foreground))',
+                      }}
+                    >
+                      ✓ Verified by Muktainagar Daily
+                      {/* Arrow */}
+                      <span
+                        className="absolute -top-1 left-3 w-2 h-2 rotate-45"
+                        style={{ background: 'hsl(var(--primary))' }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Claimed chip — sibling to Verified, hover tooltip */}
+                {isClaimed && <ClaimedBadge size="md" />}
+              </div>
+
+              {/* Clickable category chips */}
+              {allCats.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-2">
+                  {allCats.map((c, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => navigate(`/shops?category=${encodeURIComponent(c.name)}`)}
+                      className="flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium transition-all hover:opacity-80 active:scale-95"
+                      style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
+                    >
+                      <span>{c.icon}</span> {localizeCat(c.id, c.name)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Open/Closed indicator — only shown when no image (image has its own overlay badge) */}
+            {(!shop.image_url || imgError) && (
+              <div
+                className={`shrink-0 flex flex-col items-center justify-center px-3 py-1.5 rounded-full text-sm font-bold border min-w-[80px] text-center ${
+                  open
+                    ? 'border-success/30 text-success'
+                    : 'border-destructive/20 text-destructive'
+                }`}
+                style={{
+                  background: open ? 'hsl(var(--success) / 0.1)' : 'hsl(var(--destructive) / 0.08)',
+                }}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${open ? 'animate-pulse-open' : ''}`}
+                    style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--destructive))' }}
+                  />
+                  <span>{open ? 'OPEN' : 'CLOSED'}</span>
+                </div>
+                {!open && shop.opening_time && (
+                  <span className="text-[10px] font-medium mt-0.5 opacity-80 whitespace-nowrap">
+                    Open at {formatTime(shop.opening_time)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Description — only when present */}
+        {shop.description && shop.description.trim() && (
+          <div className="bg-card rounded-xl border border-border p-4">
+            <h2 className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1.5">
+              About
+            </h2>
+            <p className="text-foreground text-sm leading-relaxed whitespace-pre-line break-words">
+              {shop.description}
+            </p>
+          </div>
+        )}
+
+        {/* Inline ad — hidden for owner/admin */}
+        {!isOwner && !isAdmin && (
+          <BannerSlot placement="shop_detail_inline" fallback="homepage_inline" />
+        )}
+
+
+
+        {/* Amenities — only when present. Accepts text[] or comma-separated string. */}
+        {(() => {
+          const raw = (shop as any).amenities;
+          const items: string[] = Array.isArray(raw)
+            ? raw.map((s) => String(s).trim()).filter(Boolean)
+            : typeof raw === 'string'
+            ? raw.split(',').map((s) => s.trim()).filter(Boolean)
+            : [];
+          if (items.length === 0) return null;
+          return (
+            <div className="bg-card rounded-xl border border-border p-4">
+              <div className="flex items-center gap-1.5 mb-2.5">
+                <Sparkles className="w-4 h-4 text-primary" />
+                <h2 className="text-xs text-muted-foreground font-medium uppercase tracking-wide">
+                  Amenities
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {items.map((label, i) => (
+                  <span
+                    key={`${label}-${i}`}
+                    className="text-xs px-2.5 py-1 rounded-full font-medium border border-border bg-muted text-foreground"
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Details */}
+        <div className="bg-card rounded-xl border border-border divide-y divide-border">
+          {/* Merge address + sub_area + area into one Location row */}
+          {(() => {
+            const parts = [shop.address, (shop as any).sub_area, shop.area].filter(
+              (p) => p && String(p).trim()
+            );
+            if (parts.length === 0) return null;
+            const label = parts.length === 1 && shop.address ? 'Address'
+              : parts.length === 1 && shop.area ? 'Area'
+              : 'Location';
+            return (
+              <DetailRow
+                icon={<MapPin className="w-5 h-5 text-primary" />}
+                label={label}
+                value={parts.join(', ')}
+              />
+            );
+          })()}
+          {(shop.opening_time || shop.closing_time) && (
+            <DetailRow
+              icon={<Clock className="w-5 h-5 text-primary" />}
+              label="Hours"
+              value={`${formatTime(shop.opening_time) || '--'} – ${formatTime(shop.closing_time) || '--'}`}
+            />
+          )}
+          {allCats.length > 0 && (
+            <DetailRow
+              icon={<Tag className="w-5 h-5 text-primary" />}
+              label="Categories"
+              value={allCats.map((c) => `${c.icon} ${c.name}`).join('  •  ')}
+            />
+          )}
+        </div>
+
+        
+        {!isOwner && !isAdmin && !isClaimed && (
+          <button
+            onClick={() => {
+              if (!user) {
+                navigate(`/auth?next=/shop/${(shop as any).slug || shop.id}&claim=1`);
+              } else {
+                setShowClaim(true);
+              }
+            }}
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 text-primary font-semibold text-sm hover:bg-primary/10 active:scale-[0.99] transition-all"
+          >
+            <BadgePlus className="w-4 h-4" />
+            Is this your shop? Claim it
+          </button>
+        )}
+        {isOwner && (
+          <button
+            onClick={() => navigate(`/my-shop?id=${shop.id}`)}
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-success/10 text-success font-semibold text-sm border border-success/30"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            You own this shop — Manage
+          </button>
+        )}
+      </main>
+
+      {showClaim && shop && (
+        <ClaimShopModal shopId={shop.id} shopName={shop.name} onClose={() => setShowClaim(false)} />
+      )}
+
+      {/* ── Sticky Bottom Action Bar ── */}
+      <div
+        className="fixed bottom-0 left-0 right-0 z-20 border-t border-border shadow-2xl"
+        style={{ background: 'hsl(var(--card))' }}
+      >
+        {/* iOS safe-area bottom */}
+        <div className={`max-w-lg mx-auto px-3 py-2.5 grid gap-2 ${gridCols}`}>
+          {shop.phone && (
+            <a
+              href={`tel:${shop.phone}`}
+              onClick={() => logEngagement(shop.id, 'call')}
+              className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl font-semibold text-[11px] active:scale-95 transition-all"
+              style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
+            >
+              <Phone className="w-5 h-5" />
+              <span>Call</span>
+            </a>
+          )}
+          {waNumber && (
+            <a
+              href={`https://wa.me/${waNumber}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => logEngagement(shop.id, 'whatsapp')}
+              className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl font-semibold text-[11px] active:scale-95 transition-all"
+              style={{ background: 'hsl(142 70% 45% / 0.12)', color: 'hsl(142 70% 35%)' }}
+            >
+              <MessageCircle className="w-5 h-5" />
+              <span>WhatsApp</span>
+            </a>
+          )}
+          {mapsUrl && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl font-semibold text-[11px] active:scale-95 transition-all"
+              style={{ background: 'hsl(211 100% 45% / 0.1)', color: 'hsl(211 100% 40%)' }}
+            >
+              <Navigation className="w-5 h-5" />
+              <span>Maps</span>
+            </a>
+          )}
+          <button
+            onClick={handleShare}
+            className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl font-semibold text-[11px] active:scale-95 transition-all"
+            style={{
+              background: 'hsl(var(--muted))',
+              color: 'hsl(var(--muted-foreground))',
+            }}
+          >
+            <Share2 className="w-5 h-5" />
+            <span>Share</span>
+          </button>
+        </div>
+        {/* iOS safe-area spacer */}
+        <div className="pb-safe" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }} />
+      </div>
+    </div>
+  );
+}
+
+function DetailRow({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex items-start gap-3 px-4 py-3">
+      <div className="mt-0.5 shrink-0">{icon}</div>
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{label}</p>
+        <p className="text-foreground font-medium mt-0.5 break-words">{value}</p>
+      </div>
+    </div>
+  );
+}
