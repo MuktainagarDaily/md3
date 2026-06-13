@@ -11,7 +11,7 @@
  *   t('shop.openUntil', { time: '9:00 PM' })
  */
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from 'react';
 import en from './en.json';
 import mr from './mr.json';
