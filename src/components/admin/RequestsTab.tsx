@@ -78,17 +78,21 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     setActionLoading(req.id);
 
     const normPhone = normalizePhone(req.phone);
-    // B5: check duplicates against both phone AND whatsapp columns
-    const { data: allShops } = await supabase.from('shops').select('id, name, phone, whatsapp');
-    const dupeShop = (allShops || []).find((s) => {
-      const p = s.phone ? normalizePhone(s.phone) : '';
-      const w = s.whatsapp ? normalizePhone(s.whatsapp) : '';
-      return p === normPhone || w === normPhone;
-    });
-    if (dupeShop) {
-      toast.error(`Phone ${req.phone} is already registered to "${dupeShop.name}". Resolve before approving.`);
-      setActionLoading(null);
-      return;
+    // B5: check duplicates against both phone AND whatsapp columns.
+    // Skip when normPhone is empty — otherwise every shop without a phone
+    // would match and block approval (false dupe).
+    if (normPhone) {
+      const { data: allShops } = await supabase.from('shops').select('id, name, phone, whatsapp');
+      const dupeShop = (allShops || []).find((s) => {
+        const p = s.phone ? normalizePhone(s.phone) : '';
+        const w = s.whatsapp ? normalizePhone(s.whatsapp) : '';
+        return (p && p === normPhone) || (w && w === normPhone);
+      });
+      if (dupeShop) {
+        toast.error(`Phone ${req.phone} is already registered to "${dupeShop.name}". Resolve before approving.`);
+        setActionLoading(null);
+        return;
+      }
     }
 
     let resolvedCategoryId: string | null = null;

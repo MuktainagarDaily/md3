@@ -57,27 +57,31 @@ function ProtectedRoute({
   const { toast } = useToast();
   const notifiedRef = useRef(false);
 
-  if (loading || (user && requireRole && rolesLoading)) return (
+  const stillLoading = loading || (user && requireRole && rolesLoading);
+  const ok =
+    !requireRole ||
+    (requireRole === 'admin' && isAdmin) ||
+    (requireRole === 'shopkeeper' && (isShopkeeper || isAdmin));
+
+  // Fire the toast in an effect — calling toast() during render triggers
+  // a React state-update-during-render warning and can loop.
+  useEffect(() => {
+    if (stillLoading || !user || ok || notifiedRef.current) return;
+    notifiedRef.current = true;
+    toast({
+      title: requireRole === 'admin' ? 'Admin access required' : 'Shop owner access required',
+      description: 'You do not have permission to view that page.',
+      variant: 'destructive',
+    });
+  }, [stillLoading, user, ok, requireRole, toast]);
+
+  if (stillLoading) return (
     <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground">
       Loading...
     </div>
   );
   if (!user) return <Navigate to="/auth" replace />;
-  const ok =
-    !requireRole ||
-    (requireRole === 'admin' && isAdmin) ||
-    (requireRole === 'shopkeeper' && (isShopkeeper || isAdmin));
-  if (!ok) {
-    if (!notifiedRef.current) {
-      notifiedRef.current = true;
-      toast({
-        title: requireRole === 'admin' ? 'Admin access required' : 'Shop owner access required',
-        description: 'You do not have permission to view that page.',
-        variant: 'destructive',
-      });
-    }
-    return <Navigate to="/" replace />;
-  }
+  if (!ok) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 

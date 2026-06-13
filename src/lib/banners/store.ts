@@ -91,8 +91,19 @@ export async function fetchAllBanners(): Promise<Banner[]> {
   return ((data ?? []) as unknown as BannerRow[]).map(rowToBanner);
 }
 
+/** Build YYYY-MM-DD in local time (not UTC). Keeps DB filter and
+ *  `isBannerLive` in the same timezone so banners don't appear/expire
+ *  a day early/late for users east/west of UTC. */
+function todayLocalISO(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export async function fetchLiveBanners(): Promise<Banner[]> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalISO();
   const { data, error } = await supabase
     .from('banners')
     .select('*')
@@ -191,12 +202,15 @@ export async function reorderBanners(ids: string[]): Promise<void> {
 /* ---------------- Tracking ---------------- */
 
 export function trackView(id: string): void {
+  // Only fire the RPC after we've successfully marked this view as seen for
+  // the session. If setItem throws (private mode, quota), bailing out keeps
+  // us from double-counting on every render.
   try {
     const key = SESSION_VIEW_PREFIX + id;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, '1');
-  } catch { /* ignore */ }
-  void (supabase as any).rpc('increment_banner_view', { _id: id }).then(() => {}, () => {});
+    void (supabase as any).rpc('increment_banner_view', { _id: id }).then(() => {}, () => {});
+  } catch { /* storage unavailable — skip view-count to avoid inflation */ }
 }
 
 export function trackClick(id: string): void {

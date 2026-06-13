@@ -11,7 +11,7 @@
  *   t('shop.openUntil', { time: '9:00 PM' })
  */
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from 'react';
 import en from './en.json';
 import mr from './mr.json';
@@ -84,6 +84,12 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   // resolve on mount with the same user, and `TOKEN_REFRESHED` fires again
   // for the same user shortly after. Without this guard we were re-fetching
   // profiles.locale on every event, which looked like the page loaded twice.
+  // Keep latest `locale` in a ref so the async profile sync (which only
+  // mounts once) reads the current value rather than the stale closure —
+  // otherwise a manual user pick can be overwritten mid-fetch.
+  const localeRef = useRef(locale);
+  useEffect(() => { localeRef.current = locale; }, [locale]);
+
   useEffect(() => {
     let cancelled = false;
     let lastSyncedUserId: string | null | undefined = undefined;
@@ -99,7 +105,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
           .maybeSingle();
         if (cancelled) return;
         const dbLocale = (data as any)?.locale as Locale | undefined;
-        if (dbLocale && dbLocale !== locale) setLocaleState(dbLocale);
+        if (dbLocale && dbLocale !== localeRef.current) setLocaleState(dbLocale);
       } catch { /* table/column may not exist yet — silently ignore */ }
     };
 
@@ -110,7 +116,6 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       sync(session?.user?.id ?? null);
     });
     return () => { cancelled = true; sub.subscription.unsubscribe(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setLocale = useCallback((next: Locale) => {

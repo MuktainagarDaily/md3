@@ -24,17 +24,20 @@ export default function ResetPassword() {
     if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
   }, []);
 
-  // Verify the user landed here via a recovery link (Supabase puts a session in URL hash).
+  // Verify the user landed here via a recovery link. Supabase parses the
+  // `#access_token` hash asynchronously and emits PASSWORD_RECOVERY — calling
+  // getSession() too early races that parse and shows a false "Invalid link".
+  // Trust the auth event; fall back to "invalid" after 3s if nothing arrives.
   useEffect(() => {
-    const check = async () => {
-      const { data } = await supabase.auth.getSession();
-      setHasRecoverySession(!!data.session);
-    };
-    check();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') setHasRecoverySession(true);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || session) {
+        setHasRecoverySession(true);
+      }
     });
-    return () => subscription.unsubscribe();
+    const timer = window.setTimeout(() => {
+      setHasRecoverySession((prev) => (prev === null ? false : prev));
+    }, 3000);
+    return () => { subscription.unsubscribe(); window.clearTimeout(timer); };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {

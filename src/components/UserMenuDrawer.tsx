@@ -239,7 +239,7 @@ export function UserMenuDrawer() {
               icon={<Bookmark className="w-4 h-4" />}
               label="Saved Shops"
               desc="Your bookmarked local shops"
-              onClick={() => { setOpen(false); navigate(user ? '/saved-shops' : '/auth?redirect=/saved-shops'); }}
+              onClick={() => { setOpen(false); navigate(user ? '/saved-shops' : '/auth?next=/saved-shops'); }}
             />
             <MenuRow
               icon={<MapPin className="w-4 h-4" />}

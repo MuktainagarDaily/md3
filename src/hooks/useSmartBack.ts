@@ -72,7 +72,7 @@ export function useSmartBack() {
           if (after === before) {
             navigate(prevIsUsable ? prev! : fallback, { replace: true });
           }
-        }, 120);
+        }, 400);
         return;
       }
 

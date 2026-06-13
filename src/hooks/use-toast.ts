@@ -174,7 +174,9 @@ function useToast() {
         listeners.splice(index, 1);
       }
     };
-  }, [state]);
+    // setState is stable; subscribing once on mount avoids constant
+    // listener churn (and dropped dispatches) on every state update.
+  }, []);
 
   return {
     ...state,

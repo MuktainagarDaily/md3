@@ -249,7 +249,19 @@ export function RequestListingModal({ onClose }: Props) {
     e.preventDefault();
     if (!validate()) return;
     setSaving(true);
-    const finalImageUrl = await uploadCroppedBlob();
+    let finalImageUrl = '';
+    try {
+      finalImageUrl = await uploadCroppedBlob();
+    } catch {
+      finalImageUrl = '';
+    }
+    // If the user attached a photo but upload failed, bail out instead of
+    // silently submitting a listing with no image.
+    if (croppedBlob && !finalImageUrl) {
+      setSaving(false);
+      toast.error('Image upload failed. Please try again or remove the photo.');
+      return;
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: inserted, error } = await (supabase.from('shop_requests') as any).insert({
       name: form.name.trim(),

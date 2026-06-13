@@ -73,10 +73,12 @@ export default function ShopDetail() {
   // Overlay Marathi translations (name/address/area/desc) when locale = mr.
   const shop = useLocalizedShop(rawShop) || rawShop;
 
-  // If loaded by UUID and has a slug, redirect to clean slug URL
+  // If loaded by UUID and has a slug, redirect to clean slug URL.
+  // Preserve query (?claim=1, etc.) and hash so deep-links still fire.
   useEffect(() => {
     if (shop && UUID_RE.test(id!) && (shop as any).slug) {
-      navigate(`/shop/${(shop as any).slug}`, { replace: true });
+      const { search, hash } = window.location;
+      navigate(`/shop/${(shop as any).slug}${search}${hash}`, { replace: true });
     }
   }, [shop, id, navigate]);
 
