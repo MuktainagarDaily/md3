@@ -10,11 +10,17 @@
  *     (so Excel opens it cleanly with non-ASCII characters like Marathi text).
  */
 
-/** Parse a single CSV line, respecting quoted fields and escaped quotes (""). */
-export function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
+/**
+ * Parse a single CSV line, respecting quoted fields and escaped quotes ("").
+ * Returns each field along with whether it was quoted, so callers can decide
+ * whether to trim (unquoted fields get trimmed; quoted fields preserve their
+ * intentional padding).
+ */
+export function parseCsvLineRaw(line: string): { value: string; quoted: boolean }[] {
+  const result: { value: string; quoted: boolean }[] = [];
   let current = '';
   let inQuote = false;
+  let fieldWasQuoted = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (inQuote) {
@@ -29,16 +35,23 @@ export function parseCsvLine(line: string): string[] {
     } else {
       if (ch === '"') {
         inQuote = true;
+        fieldWasQuoted = true;
       } else if (ch === ',') {
-        result.push(current.trim());
+        result.push({ value: current, quoted: fieldWasQuoted });
         current = '';
+        fieldWasQuoted = false;
       } else {
         current += ch;
       }
     }
   }
-  result.push(current.trim());
+  result.push({ value: current, quoted: fieldWasQuoted });
   return result;
+}
+
+/** Back-compat: returns trimmed string values (quoted fields preserve padding). */
+export function parseCsvLine(line: string): string[] {
+  return parseCsvLineRaw(line).map((f) => (f.quoted ? f.value : f.value.trim()));
 }
 
 /**
@@ -55,10 +68,12 @@ export function parseCsv(text: string): Record<string, string>[] {
   if (lines.length < 2) return [];
   const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
   return lines.slice(1).map((line) => {
-    const vals = parseCsvLine(line);
+    const vals = parseCsvLineRaw(line);
     const obj: Record<string, string> = {};
     headers.forEach((h, i) => {
-      obj[h] = (vals[i] ?? '').trim();
+      const f = vals[i];
+      // Only trim unquoted fields — quoted fields keep their intentional padding.
+      obj[h] = f ? (f.quoted ? f.value : f.value.trim()) : '';
     });
     return obj;
   });

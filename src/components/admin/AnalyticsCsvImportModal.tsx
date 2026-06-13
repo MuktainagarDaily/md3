@@ -70,14 +70,17 @@ export function AnalyticsCsvImportModal({ onClose, onDone }: Props) {
 
   const handleImport = async () => {
     setImporting(true); let eventsInserted = 0; let failed = 0;
+    const CHUNK = 500;
     for (const row of importableRows) {
       if (!row.shopId) continue;
       const events: { shop_id: string; event_type: string }[] = [];
       for (let i = 0; i < row.calls; i++) events.push({ shop_id: row.shopId, event_type: 'call' });
       for (let i = 0; i < row.whatsapp; i++) events.push({ shop_id: row.shopId, event_type: 'whatsapp' });
-      if (events.length > 0) {
-        const { error } = await supabase.from('shop_engagement').insert(events);
-        if (error) { failed += events.length; } else { eventsInserted += events.length; }
+      // Chunk to avoid payload-size / timeout failures on high-traffic shops.
+      for (let i = 0; i < events.length; i += CHUNK) {
+        const slice = events.slice(i, i + CHUNK);
+        const { error } = await supabase.from('shop_engagement').insert(slice);
+        if (error) { failed += slice.length; } else { eventsInserted += slice.length; }
       }
     }
     setResult({ eventsInserted, shopsMatched: importableRows.length, skipped: errorRows.length, failed });

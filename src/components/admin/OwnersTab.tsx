@@ -73,8 +73,11 @@ function PendingClaims() {
   }
 
   async function reject(id: string) {
-    const notes = window.prompt('Reason for rejection (optional):') ?? '';
+    // Set busy BEFORE opening the prompt so a second click on the same row
+    // (while the modal is open) is ignored — prevents double-reject races.
+    if (busy === id) return;
     setBusy(id);
+    const notes = window.prompt('Reason for rejection (optional):') ?? '';
     const { error } = await supabase.rpc('reject_shop_claim' as any, { _claim_id: id, _notes: notes || null });
     setBusy(null);
     if (error) { toast.error(error.message); return; }

@@ -55,15 +55,19 @@ export function isValidTargetUrl(raw: string): boolean {
   }
 }
 
+/** Today as YYYY-MM-DD in the viewer's local timezone — must match the
+ *  format used by the DB-side `fetchLiveBanners` filter. */
+function localISODate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function isBannerLive(b: Banner, now = new Date()): boolean {
   if (!b.is_active) return false;
-  if (b.start_date) {
-    const s = new Date(b.start_date + 'T00:00:00');
-    if (now < s) return false;
-  }
-  if (b.end_date) {
-    const e = new Date(b.end_date + 'T23:59:59');
-    if (now > e) return false;
-  }
+  const today = localISODate(now);
+  if (b.start_date && b.start_date > today) return false;
+  if (b.end_date && b.end_date < today) return false;
   return true;
 }

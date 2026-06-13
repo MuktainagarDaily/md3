@@ -367,19 +367,31 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
     setSaving(true);
     const normalizedPhone = normalizePhone(form.phone);
     if (normalizedPhone) {
-      // B7 fix: targeted server-side query instead of fetching every shop + categories
-      const { data: candidates } = await supabase
-        .from('shops')
-        .select('id, name, phone, area, shop_categories(categories(name, icon))')
-        .eq('phone', normalizedPhone)
-        .neq('id', shop.id || '00000000-0000-0000-0000-000000000000')
-        .limit(1);
-      const dupeRaw = candidates?.[0];
-      if (dupeRaw) {
-        const cats = ((dupeRaw as any).shop_categories || []).map((sc: any) => sc.categories).filter(Boolean) as { name: string; icon: string }[];
-        setDupePhoneShop({ id: dupeRaw.id, name: dupeRaw.name, phone: dupeRaw.phone, area: dupeRaw.area, categories: cats });
-        setPendingSave(() => executeSave);
-        setSaving(false); return;
+      // Wrap dupe-check so a network throw can't leave `saving=true` and
+      // lock the form. try/finally guarantees we always reset it before
+      // returning control to the user.
+      try {
+        // B7 fix: targeted server-side query instead of fetching every shop + categories
+        const { data: candidates } = await supabase
+          .from('shops')
+          .select('id, name, phone, area, shop_categories(categories(name, icon))')
+          .eq('phone', normalizedPhone)
+          .neq('id', shop.id || '00000000-0000-0000-0000-000000000000')
+          .limit(1);
+        const dupeRaw = candidates?.[0];
+        if (dupeRaw) {
+          const cats = ((dupeRaw as any).shop_categories || []).map((sc: any) => sc.categories).filter(Boolean) as { name: string; icon: string }[];
+          setDupePhoneShop({ id: dupeRaw.id, name: dupeRaw.name, phone: dupeRaw.phone, area: dupeRaw.area, categories: cats });
+          setPendingSave(() => executeSave);
+          return;
+        }
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error('[ShopModal] dupe-check failed', err);
+        toast.error('Could not check for duplicate phone. Please try again.');
+        return;
+      } finally {
+        setSaving(false);
       }
     }
     setSaving(false);

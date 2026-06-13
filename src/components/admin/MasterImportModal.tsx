@@ -64,21 +64,27 @@ function coerceRow(table: string, row: Record<string, string>): Record<string, a
   return out;
 }
 
+// Tables that use a composite primary key — `id`-based upsert would fail.
+const CONFLICT_TARGETS: Record<string, string> = {
+  shop_categories: 'shop_id,category_id',
+};
+
 async function importDataset(table: string, rows: Record<string, string>[], upsert: boolean) {
   if (rows.length === 0) return { inserted: 0, errors: 0 };
   const payload = rows.map((r) => coerceRow(table, r));
+  const onConflict = CONFLICT_TARGETS[table] ?? 'id';
   let inserted = 0, errors = 0;
   const CHUNK = 200;
   for (let i = 0; i < payload.length; i += CHUNK) {
     const slice = payload.slice(i, i + CHUNK);
     const { error } = upsert
-      ? await supabase.from(table as any).upsert(slice, { onConflict: 'id', ignoreDuplicates: false })
+      ? await supabase.from(table as any).upsert(slice, { onConflict, ignoreDuplicates: false })
       : await supabase.from(table as any).insert(slice);
     if (error) {
       // Fall back to per-row so partial success still works
       for (const one of slice) {
         const r = upsert
-          ? await supabase.from(table as any).upsert(one, { onConflict: 'id' })
+          ? await supabase.from(table as any).upsert(one, { onConflict })
           : await supabase.from(table as any).insert(one);
         if (r.error) errors++; else inserted++;
       }

@@ -145,7 +145,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    // Clear all session-derived state together to avoid a transient window
+    // where user/session still look signed-in but roles are empty.
     setRoles([]);
+    setUser(null);
+    setSession(null);
   };
 
   const refreshRoles = () => fetchRoles(user?.id);

@@ -30,7 +30,9 @@ function normalize(s: string): string {
 }
 
 function cacheKey(text: string, dir: Direction): string {
-  return `${dir}::${normalize(text)}`;
+  // Lowercase the direction defensively so callers passing 'EN|MR' (etc.)
+  // don't create duplicate entries from the normalized variant.
+  return `${dir.toLowerCase()}::${normalize(text)}`;
 }
 
 function loadCache(): Map<string, string> {

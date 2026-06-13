@@ -215,12 +215,19 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
         continue;
       }
 
-      // Map inserted IDs back to source rows (positional — Postgres preserves insert order).
+      // Map inserted IDs back to source rows by name (case-insensitive) —
+      // PG returns rows in insert order today, but relying on that is fragile.
+      // Names within a chunk are unique because pre-flight dedupe already ran.
+      const byName = new Map<string, string>();
+      for (const ins of insertedRows) {
+        if (ins?.name && ins.id) byName.set(ins.name.trim().toLowerCase(), ins.id);
+      }
       const catLinks: { shop_id: string; category_id: string }[] = [];
-      slice.forEach(({ row }, idx) => {
-        const ins = insertedRows[idx];
-        if (!ins) { failedInserts++; return; }
-        if (row.resolvedCategoryId) catLinks.push({ shop_id: ins.id, category_id: row.resolvedCategoryId });
+      slice.forEach(({ row, payload }) => {
+        const nameKey = String((payload as any).name ?? '').trim().toLowerCase();
+        const insId = byName.get(nameKey);
+        if (!insId) { failedInserts++; return; }
+        if (row.resolvedCategoryId) catLinks.push({ shop_id: insId, category_id: row.resolvedCategoryId });
         if (row.status === 'warning') importedWithWarnings++; else imported++;
       });
 

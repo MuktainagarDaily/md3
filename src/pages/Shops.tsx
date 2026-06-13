@@ -119,8 +119,9 @@ export default function Shops() {
   const [sheetVerifiedOnly, setSheetVerifiedOnly] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(localSearch), 300);
-    return () => clearTimeout(t);
+    // Renamed from `t` to avoid shadowing the i18n `t` translator.
+    const timer = setTimeout(() => setDebouncedSearch(localSearch), 300);
+    return () => clearTimeout(timer);
   }, [localSearch]);
 
   // Reset page whenever filters or search change (skip on first run so we
