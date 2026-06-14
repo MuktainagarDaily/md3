@@ -29,11 +29,11 @@ const InternalError     = lazy(() => import("./pages/InternalError"));
 const BadGateway        = lazy(() => import("./pages/BadGateway"));
 const ServiceUnavailable= lazy(() => import("./pages/ServiceUnavailable"));
 
-const RouteFallback = () => (
-  <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground text-sm">
-    Loading…
-  </div>
-);
+// Render nothing while the lazy chunk downloads. Each page already shows
+// its own skeleton as soon as it mounts, so an extra centered "Loading…"
+// here just stacks a second loading state on top of the page skeleton and
+// makes navigation feel like it loads twice.
+const RouteFallback = () => null;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,11 +75,11 @@ function ProtectedRoute({
     });
   }, [stillLoading, user, ok, requireRole, toast]);
 
-  if (stillLoading) return (
-    <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground">
-      Loading...
-    </div>
-  );
+  // Render nothing while auth/role resolves. The protected page mounts
+  // immediately after and shows its own skeleton. Showing a centered
+  // "Loading..." here makes navigation feel like it loads twice (chunk
+  // fallback → this → page skeleton).
+  if (stillLoading) return null;
   if (!user) return <Navigate to="/auth" replace />;
   if (!ok) return <Navigate to="/" replace />;
   return <>{children}</>;
@@ -121,11 +121,9 @@ function CategoryRedirect() {
       () => navigate('/shops', { replace: true }),
     );
   }, [id, navigate]);
-  return (
-    <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground text-sm">
-      Loading…
-    </div>
-  );
+  // Render nothing during the brief redirect; Shops mounts immediately
+  // after and shows its own skeleton.
+  return null;
 }
 
 const App = () => (
