@@ -451,8 +451,8 @@ export default function ShopDetail() {
           </div>
         )}
 
-        {/* Inline ad — hidden for owner/admin */}
-        {!isOwner && !isAdmin && (
+        {/* Inline ad — hidden only for the shop owner */}
+        {!isOwner && (
           <BannerSlot placement="shop_detail_inline" fallback="homepage_inline" />
         )}
 
