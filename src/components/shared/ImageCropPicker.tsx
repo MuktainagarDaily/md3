@@ -1,218 +1,224 @@
 /**
- * Shared image selection + basic crop component.
- * - No external library — uses canvas for cropping
- * - Crop overlay is draggable/resizable via mouse and touch
- * - On "Crop & Use" → produces WebP Blob → calls onCropComplete
- * - Parent handles the actual Supabase upload
+ * Modern image crop tool for shop forms.
+ * - Powered by react-easy-crop (pinch/drag/wheel zoom, smooth touch)
+ * - Aspect-ratio presets (1:1, 4:3, 16:9 = shop card, free)
+ * - Rotation, zoom slider, reset
+ * - Live ShopCard-style preview (desktop + mobile + banner tabs)
+ * - Resolution / safe-area warnings
+ * - Keyboard shortcuts: + / - zoom, R rotate, 0 reset, Enter crop
+ *
+ * Public API is unchanged so existing call sites (ShopModal, SpeedShopModal,
+ * MyShop, RequestListingModal, BannerModal) keep working with no edits.
  */
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Loader2, Crop, RefreshCw } from 'lucide-react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import Cropper, { Area } from 'react-easy-crop';
+import {
+  Loader2, Crop as CropIcon, RefreshCw, RotateCw, ZoomIn, ZoomOut,
+  Monitor, Smartphone, Image as ImageIcon, AlertTriangle, Check,
+} from 'lucide-react';
+import { Slider } from '@/components/ui/slider';
 
 interface Props {
   onCropComplete: (blob: Blob, previewUrl: string) => void;
   onClear: () => void;
-  previewUrl?: string;   // already-uploaded final image url (shows preview)
+  previewUrl?: string;
   uploading?: boolean;
   maxMB?: number;
+  /** Default aspect preset. Defaults to 16/9 (shop card). Pass null to start in Free mode. */
+  defaultAspect?: number | null;
 }
 
-type CropRect = { x: number; y: number; w: number; h: number };
-type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se' | null;
+type AspectKey = 'card' | 'square' | 'four-three' | 'wide' | 'free';
+const ASPECTS: { key: AspectKey; label: string; value: number | undefined }[] = [
+  { key: 'card', label: 'Shop Card (16:9)', value: 16 / 9 },
+  { key: 'square', label: '1:1', value: 1 },
+  { key: 'four-three', label: '4:3', value: 4 / 3 },
+  { key: 'wide', label: '16:9', value: 16 / 9 },
+  { key: 'free', label: 'Free', value: undefined },
+];
 
-const MIN_SIZE = 40;
-const HANDLE = 10;
+type PreviewTab = 'desktop' | 'mobile' | 'banner';
 
-function clamp(val: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, val));
+/** Crop the source image to a WebP blob at up to MAX_OUT on the longest side. */
+async function cropImageToBlob(
+  imageSrc: string,
+  pixelCrop: Area,
+  rotation: number,
+  quality = 0.9,
+  maxOut = 1600,
+): Promise<{ blob: Blob; dataUrl: string; width: number; height: number }> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image();
+    i.crossOrigin = 'anonymous';
+    i.onload = () => resolve(i);
+    i.onerror = reject;
+    i.src = imageSrc;
+  });
+
+  const rad = (rotation * Math.PI) / 180;
+  const sin = Math.abs(Math.sin(rad));
+  const cos = Math.abs(Math.cos(rad));
+  const bBoxW = img.width * cos + img.height * sin;
+  const bBoxH = img.width * sin + img.height * cos;
+
+  // First render the rotated image into an intermediate canvas, then crop.
+  const rot = document.createElement('canvas');
+  rot.width = bBoxW;
+  rot.height = bBoxH;
+  const rctx = rot.getContext('2d')!;
+  rctx.translate(bBoxW / 2, bBoxH / 2);
+  rctx.rotate(rad);
+  rctx.drawImage(img, -img.width / 2, -img.height / 2);
+
+  const cropped = document.createElement('canvas');
+  const outScale = Math.min(1, maxOut / pixelCrop.width, maxOut / pixelCrop.height);
+  cropped.width = Math.round(pixelCrop.width * outScale);
+  cropped.height = Math.round(pixelCrop.height * outScale);
+  const cctx = cropped.getContext('2d')!;
+  cctx.imageSmoothingQuality = 'high';
+  cctx.drawImage(
+    rot,
+    pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height,
+    0, 0, cropped.width, cropped.height,
+  );
+
+  const blob: Blob = await new Promise((res, rej) => {
+    cropped.toBlob((b) => (b ? res(b) : rej(new Error('toBlob failed'))), 'image/webp', quality);
+  });
+  const dataUrl = cropped.toDataURL('image/webp', Math.min(0.85, quality));
+  return { blob, dataUrl, width: cropped.width, height: cropped.height };
 }
 
-export function ImageCropPicker({ onCropComplete, onClear, previewUrl, uploading, maxMB = 5 }: Props) {
+export function ImageCropPicker({
+  onCropComplete, onClear, previewUrl, uploading, maxMB = 5, defaultAspect = 16 / 9,
+}: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const canvasRef    = useRef<HTMLCanvasElement>(null);
-  const imgRef       = useRef<HTMLImageElement | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [srcUrl, setSrcUrl] = useState<string | null>(null);
 
-  const [srcUrl, setSrcUrl]       = useState<string | null>(null);  // object URL for current file
-  const [crop, setCrop]           = useState<CropRect>({ x: 0, y: 0, w: 0, h: 0 });
-  const [dragMode, setDragMode]   = useState<DragMode>(null);
-  const [dragStart, setDragStart] = useState<{ mx: number; my: number; crop: CropRect } | null>(null);
-  const [cropping, setCropping]   = useState(false);
-  const [imgSize, setImgSize]     = useState({ w: 0, h: 0 }); // rendered size of canvas container
+  const [aspectKey, setAspectKey] = useState<AspectKey>(
+    defaultAspect === null ? 'free'
+      : defaultAspect === 1 ? 'square'
+      : Math.abs(defaultAspect - 4 / 3) < 0.01 ? 'four-three'
+      : 'card',
+  );
+  const aspect = useMemo(
+    () => ASPECTS.find((a) => a.key === aspectKey)?.value,
+    [aspectKey],
+  );
 
-  // Draw image + overlay onto canvas
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current;
-    const img    = imgRef.current;
-    if (!canvas || !img || imgSize.w === 0) return;
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [pixelCrop, setPixelCrop] = useState<Area | null>(null);
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
+  const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+  const [previewTab, setPreviewTab] = useState<PreviewTab>('desktop');
+  const [cropping, setCropping] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-    const ctx = canvas.getContext('2d')!;
-    canvas.width  = imgSize.w;
-    canvas.height = imgSize.h;
-
-    // Draw image scaled to fit
-    ctx.drawImage(img, 0, 0, imgSize.w, imgSize.h);
-
-    // Dim outside crop
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(0, 0, imgSize.w, imgSize.h);
-
-    // Clear crop area
-    ctx.clearRect(crop.x, crop.y, crop.w, crop.h);
-    ctx.drawImage(img, 0, 0, imgSize.w, imgSize.h);
-
-    // Crop border
-    ctx.strokeStyle = 'hsl(var(--primary))';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(crop.x, crop.y, crop.w, crop.h);
-
-    // Grid lines (rule of thirds)
-    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 3; i++) {
-      ctx.beginPath(); ctx.moveTo(crop.x + (crop.w / 3) * i, crop.y); ctx.lineTo(crop.x + (crop.w / 3) * i, crop.y + crop.h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(crop.x, crop.y + (crop.h / 3) * i); ctx.lineTo(crop.x + crop.w, crop.y + (crop.h / 3) * i); ctx.stroke();
-    }
-
-    // Corner handles
-    const corners = [
-      { x: crop.x, y: crop.y },
-      { x: crop.x + crop.w, y: crop.y },
-      { x: crop.x, y: crop.y + crop.h },
-      { x: crop.x + crop.w, y: crop.y + crop.h },
-    ];
-    corners.forEach(({ x, y }) => {
-      ctx.fillStyle = 'hsl(var(--primary))';
-      ctx.fillRect(x - HANDLE / 2, y - HANDLE / 2, HANDLE, HANDLE);
-    });
-  }, [crop, imgSize]);
-
-  useEffect(() => { draw(); }, [draw]);
-
-  const loadImage = (url: string) => {
-    const img = new Image();
-    img.onload = () => {
-      imgRef.current = img;
-      // Determine rendered size (fit inside container width, max 600px)
-      const container = containerRef.current;
-      const maxW = container ? container.clientWidth : 600;
-      const scale = Math.min(1, maxW / img.naturalWidth, 400 / img.naturalHeight);
-      const w = Math.round(img.naturalWidth * scale);
-      const h = Math.round(img.naturalHeight * scale);
-      setImgSize({ w, h });
-      // Default crop: full image
-      setCrop({ x: 0, y: 0, w, h });
-    };
-    img.src = url;
-  };
+  // Reset transient state on new image
+  const resetTransforms = useCallback(() => {
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
+    setRotation(0);
+  }, []);
 
   const handleFile = (file: File) => {
-    if (!file.type.startsWith('image/')) return;
+    setError(null);
+    if (!file.type.startsWith('image/')) { setError('Please choose an image file.'); return; }
     const mb = file.size / (1024 * 1024);
-    if (mb > maxMB) { alert(`Image too large (${mb.toFixed(1)} MB). Max ${maxMB} MB.`); return; }
+    if (mb > maxMB) { setError(`Image too large (${mb.toFixed(1)} MB). Max ${maxMB} MB.`); return; }
     if (srcUrl) URL.revokeObjectURL(srcUrl);
     const url = URL.createObjectURL(file);
     setSrcUrl(url);
-    loadImage(url);
+    resetTransforms();
+
+    const i = new Image();
+    i.onload = () => setNaturalSize({ w: i.naturalWidth, h: i.naturalHeight });
+    i.src = url;
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) handleFile(file);
     e.target.value = '';
   };
 
-  // --- Pointer events ---
-  const getPos = (e: React.MouseEvent | React.TouchEvent): { mx: number; my: number } => {
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    const clientX = 'touches' in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY = 'touches' in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-    return { mx: clientX - rect.left, my: clientY - rect.top };
-  };
+  const onCropChange = useCallback((c: { x: number; y: number }) => setCrop(c), []);
+  const onZoomChange = useCallback((z: number) => setZoom(z), []);
+  const onCropAreaComplete = useCallback((_a: Area, px: Area) => setPixelCrop(px), []);
 
-  const getMode = (mx: number, my: number): DragMode => {
-    const { x, y, w, h } = crop;
-    const near = (a: number, b: number) => Math.abs(a - b) <= HANDLE;
-    if (near(mx, x)     && near(my, y))     return 'nw';
-    if (near(mx, x + w) && near(my, y))     return 'ne';
-    if (near(mx, x)     && near(my, y + h)) return 'sw';
-    if (near(mx, x + w) && near(my, y + h)) return 'se';
-    if (mx > x && mx < x + w && my > y && my < y + h) return 'move';
-    return null;
-  };
+  // Debounced live preview generation
+  useEffect(() => {
+    if (!srcUrl || !pixelCrop) return;
+    let cancelled = false;
+    const id = window.setTimeout(async () => {
+      try {
+        const { dataUrl } = await cropImageToBlob(srcUrl, pixelCrop, rotation, 0.7, 600);
+        if (!cancelled) setPreviewDataUrl(dataUrl);
+      } catch { /* ignore preview errors */ }
+    }, 120);
+    return () => { cancelled = true; window.clearTimeout(id); };
+  }, [srcUrl, pixelCrop, rotation]);
 
-  const onPointerDown = (e: React.MouseEvent | React.TouchEvent) => {
-    e.preventDefault();
-    const { mx, my } = getPos(e);
-    const mode = getMode(mx, my);
-    if (!mode) return;
-    setDragMode(mode);
-    setDragStart({ mx, my, crop: { ...crop } });
-  };
-
-  const onPointerMove = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!dragMode || !dragStart) return;
-    e.preventDefault();
-    const { mx, my } = getPos(e);
-    const dx = mx - dragStart.mx;
-    const dy = my - dragStart.my;
-    const { x, y, w, h } = dragStart.crop;
-    const IW = imgSize.w; const IH = imgSize.h;
-    let nx = x, ny = y, nw = w, nh = h;
-
-    if (dragMode === 'move') {
-      nx = clamp(x + dx, 0, IW - w);
-      ny = clamp(y + dy, 0, IH - h);
-    } else {
-      if (dragMode === 'nw') { nx = clamp(x + dx, 0, x + w - MIN_SIZE); ny = clamp(y + dy, 0, y + h - MIN_SIZE); nw = w - (nx - x); nh = h - (ny - y); }
-      if (dragMode === 'ne') { nw = clamp(w + dx, MIN_SIZE, IW - x); ny = clamp(y + dy, 0, y + h - MIN_SIZE); nh = h - (ny - y); }
-      if (dragMode === 'sw') { nx = clamp(x + dx, 0, x + w - MIN_SIZE); nw = w - (nx - x); nh = clamp(h + dy, MIN_SIZE, IH - y); }
-      if (dragMode === 'se') { nw = clamp(w + dx, MIN_SIZE, IW - x); nh = clamp(h + dy, MIN_SIZE, IH - y); }
-    }
-    setCrop({ x: nx, y: ny, w: nw, h: nh });
-  };
-
-  const onPointerUp = () => { setDragMode(null); setDragStart(null); };
-
-  // --- Crop & produce Blob ---
-  const handleCropAndUse = () => {
-    const img = imgRef.current;
-    if (!img) return;
+  const handleCropAndUse = async () => {
+    if (!srcUrl || !pixelCrop) return;
     setCropping(true);
-
-    // Scale crop rect back to natural image coords
-    const scaleX = img.naturalWidth  / imgSize.w;
-    const scaleY = img.naturalHeight / imgSize.h;
-    const sx = crop.x * scaleX;
-    const sy = crop.y * scaleY;
-    const sw = crop.w * scaleX;
-    const sh = crop.h * scaleY;
-
-    const out = document.createElement('canvas');
-    const MAX_OUT = 1200;
-    const outScale = Math.min(1, MAX_OUT / sw, MAX_OUT / sh);
-    out.width  = Math.round(sw * outScale);
-    out.height = Math.round(sh * outScale);
-    out.getContext('2d')!.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
-
-    out.toBlob((blob) => {
-      if (blob) {
-        const previewDataUrl = out.toDataURL('image/webp', 0.85);
-        onCropComplete(blob, previewDataUrl);
-      }
+    setError(null);
+    try {
+      const { blob, dataUrl } = await cropImageToBlob(srcUrl, pixelCrop, rotation, 0.9, 1600);
+      onCropComplete(blob, dataUrl);
+    } catch (e: any) {
+      setError(e?.message || 'Crop failed');
+    } finally {
       setCropping(false);
-    }, 'image/webp', 0.82);
+    }
   };
 
   const handleChange = () => {
-    if (srcUrl) { URL.revokeObjectURL(srcUrl); setSrcUrl(null); }
-    imgRef.current = null;
-    setImgSize({ w: 0, h: 0 });
+    if (srcUrl) URL.revokeObjectURL(srcUrl);
+    setSrcUrl(null);
+    setPreviewDataUrl(null);
+    setPixelCrop(null);
+    setNaturalSize(null);
+    resetTransforms();
     onClear();
     setTimeout(() => fileInputRef.current?.click(), 50);
   };
 
-  // If parent already has a final image url (persisted), just show preview + change button
+  // Keyboard shortcuts while editing
+  useEffect(() => {
+    if (!srcUrl) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === '+' || e.key === '=') { setZoom((z) => Math.min(4, z + 0.1)); e.preventDefault(); }
+      else if (e.key === '-' || e.key === '_') { setZoom((z) => Math.max(1, z - 0.1)); e.preventDefault(); }
+      else if (e.key === 'r' || e.key === 'R') { setRotation((r) => (r + 90) % 360); e.preventDefault(); }
+      else if (e.key === '0') { resetTransforms(); e.preventDefault(); }
+      else if (e.key === 'Enter' && !cropping && !uploading) { handleCropAndUse(); e.preventDefault(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [srcUrl, cropping, uploading, pixelCrop, rotation]);
+
+  // Cleanup object URLs
+  useEffect(() => () => { if (srcUrl) URL.revokeObjectURL(srcUrl); }, [srcUrl]);
+
+  // Warnings
+  const warnings = useMemo(() => {
+    const out: string[] = [];
+    if (pixelCrop && (pixelCrop.width < 600 || pixelCrop.height < 400)) {
+      out.push('Cropped area is low resolution — may look blurry on large screens.');
+    }
+    if (naturalSize && (naturalSize.w < 800 || naturalSize.h < 600)) {
+      out.push('Original image is small. For best quality, upload at least 1200×800.');
+    }
+    return out;
+  }, [pixelCrop, naturalSize]);
+
+  // ---- Render: persisted preview (already uploaded) ----
   if (previewUrl && !srcUrl) {
     return (
       <div className="space-y-2">
@@ -225,41 +231,181 @@ export function ImageCropPicker({ onCropComplete, onClear, previewUrl, uploading
         >
           <RefreshCw className="w-3.5 h-3.5" /> Change photo
         </button>
-        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} className="sr-only" />
+        <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} className="sr-only" />
       </div>
     );
   }
 
-  // Crop editing mode
-  if (srcUrl && imgSize.w > 0) {
+  // ---- Render: crop editor ----
+  if (srcUrl) {
     return (
-      <div className="space-y-2" ref={containerRef}>
-        <p className="text-xs text-muted-foreground">Drag the crop area, then tap <strong>Crop & Use</strong>.</p>
-        <div className="relative rounded-xl overflow-hidden border border-border" style={{ width: imgSize.w, maxWidth: '100%' }}>
-          <canvas
-            ref={canvasRef}
-            width={imgSize.w}
-            height={imgSize.h}
-            style={{ display: 'block', maxWidth: '100%', touchAction: 'none', cursor: dragMode ? 'grabbing' : 'crosshair' }}
-            onMouseDown={onPointerDown}
-            onMouseMove={onPointerMove}
-            onMouseUp={onPointerUp}
-            onMouseLeave={onPointerUp}
-            onTouchStart={onPointerDown}
-            onTouchMove={onPointerMove}
-            onTouchEnd={onPointerUp}
-          />
+      <div className="space-y-3">
+        {/* Aspect presets */}
+        <div className="flex flex-wrap gap-1.5">
+          {ASPECTS.map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              onClick={() => setAspectKey(a.key)}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                aspectKey === a.key
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-background text-foreground border-border hover:border-primary/40'
+              }`}
+            >
+              {a.label}
+            </button>
+          ))}
         </div>
-        <div className="flex gap-2">
+
+        <div className="grid gap-3 md:grid-cols-[1fr_240px]">
+          {/* Cropper surface */}
+          <div className="space-y-2">
+            <div
+              className="relative w-full rounded-xl overflow-hidden border border-border bg-muted"
+              style={{ height: 320 }}
+            >
+              <Cropper
+                image={srcUrl}
+                crop={crop}
+                zoom={zoom}
+                rotation={rotation}
+                aspect={aspect}
+                showGrid
+                restrictPosition
+                onCropChange={onCropChange}
+                onZoomChange={onZoomChange}
+                onCropComplete={onCropAreaComplete}
+                objectFit="contain"
+              />
+            </div>
+
+            {/* Zoom + rotate + reset controls */}
+            <div className="flex items-center gap-2">
+              <ZoomOut className="w-4 h-4 text-muted-foreground shrink-0" />
+              <Slider
+                value={[zoom]}
+                min={1}
+                max={4}
+                step={0.01}
+                onValueChange={(v) => setZoom(v[0])}
+                className="flex-1"
+              />
+              <ZoomIn className="w-4 h-4 text-muted-foreground shrink-0" />
+              <button
+                type="button"
+                onClick={() => setRotation((r) => (r + 90) % 360)}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border border-border hover:bg-muted transition-colors"
+                title="Rotate 90° (R)"
+              >
+                <RotateCw className="w-3.5 h-3.5" /> Rotate
+              </button>
+              <button
+                type="button"
+                onClick={resetTransforms}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border border-border hover:bg-muted transition-colors"
+                title="Reset (0)"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Reset
+              </button>
+            </div>
+
+            <p className="text-[11px] text-muted-foreground">
+              Drag to position · pinch / scroll / slider to zoom · <kbd className="px-1 py-0.5 rounded bg-muted text-[10px]">R</kbd> rotate · <kbd className="px-1 py-0.5 rounded bg-muted text-[10px]">0</kbd> reset · <kbd className="px-1 py-0.5 rounded bg-muted text-[10px]">Enter</kbd> use
+            </p>
+          </div>
+
+          {/* Live preview panel */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-1 rounded-md border border-border bg-background p-0.5">
+              {([
+                { k: 'desktop', icon: <Monitor className="w-3 h-3" />, label: 'Desktop' },
+                { k: 'mobile', icon: <Smartphone className="w-3 h-3" />, label: 'Mobile' },
+                { k: 'banner', icon: <ImageIcon className="w-3 h-3" />, label: 'Banner' },
+              ] as { k: PreviewTab; icon: React.ReactNode; label: string }[]).map((t) => (
+                <button
+                  key={t.k}
+                  type="button"
+                  onClick={() => setPreviewTab(t.k)}
+                  className={`flex-1 flex items-center justify-center gap-1 px-1.5 py-1 rounded text-[10px] font-semibold transition-colors ${
+                    previewTab === t.k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  {t.icon}{t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Mock shop-card preview */}
+            {previewTab !== 'banner' ? (
+              <div
+                className={`bg-card rounded-xl border border-border overflow-hidden ${
+                  previewTab === 'mobile' ? 'max-w-[180px] mx-auto' : ''
+                }`}
+              >
+                <div className="relative w-full bg-muted" style={{ aspectRatio: '16/9' }}>
+                  {previewDataUrl ? (
+                    <img src={previewDataUrl} alt="Card preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[10px] text-muted-foreground">
+                      Rendering…
+                    </div>
+                  )}
+                </div>
+                <div className="p-2.5">
+                  <div className="h-2.5 w-3/4 rounded bg-muted mb-1.5" />
+                  <div className="h-2 w-1/2 rounded bg-muted/70" />
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border overflow-hidden bg-muted" style={{ aspectRatio: '3/1' }}>
+                {previewDataUrl ? (
+                  <img src={previewDataUrl} alt="Banner preview" className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-[10px] text-muted-foreground">
+                    Rendering…
+                  </div>
+                )}
+              </div>
+            )}
+
+            <p className="text-[10px] text-muted-foreground text-center">
+              Live preview · {previewTab === 'desktop' ? 'Desktop card' : previewTab === 'mobile' ? 'Mobile card' : 'Featured banner'}
+            </p>
+
+            {pixelCrop && (
+              <p className="text-[10px] text-muted-foreground text-center">
+                Output: {Math.round(pixelCrop.width)} × {Math.round(pixelCrop.height)} px
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Warnings */}
+        {warnings.length > 0 && (
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <ul className="space-y-0.5">
+              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+            </ul>
+          </div>
+        )}
+
+        {error && (
+          <p className="text-xs text-destructive">{error}</p>
+        )}
+
+        {/* Actions */}
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={handleCropAndUse}
-            disabled={cropping || uploading}
+            disabled={cropping || uploading || !pixelCrop}
             className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-60"
           >
             {cropping || uploading
               ? <><Loader2 className="w-4 h-4 animate-spin" /> {uploading ? 'Uploading…' : 'Cropping…'}</>
-              : <><Crop className="w-4 h-4" /> Crop & Use</>}
+              : <><Check className="w-4 h-4" /> Save &amp; Continue</>}
           </button>
           <button
             type="button"
@@ -269,20 +415,24 @@ export function ImageCropPicker({ onCropComplete, onClear, previewUrl, uploading
             <RefreshCw className="w-3.5 h-3.5" /> Change
           </button>
         </div>
-        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} className="sr-only" />
+        <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} className="sr-only" />
       </div>
     );
   }
 
-  // Initial pick state
+  // ---- Render: initial picker ----
   return (
-    <div ref={containerRef}>
+    <div>
       <label className={`flex items-center gap-3 px-4 py-3 rounded-xl border cursor-pointer transition-colors hover:border-primary/40 border-border bg-background ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
         <span className="text-2xl">📷</span>
         <span className="text-sm text-foreground font-medium">Choose photo</span>
-        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} disabled={uploading} className="sr-only" />
+        <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} disabled={uploading} className="sr-only" />
       </label>
       <p className="text-[11px] text-muted-foreground mt-1">JPEG, PNG, or WebP · max {maxMB} MB · you can crop after selection</p>
+      {error && <p className="text-xs text-destructive mt-1">{error}</p>}
     </div>
   );
 }
+
+// Backwards-compat: keep the old icon import path expectation
+export { CropIcon as Crop };
