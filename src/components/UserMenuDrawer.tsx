@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Bookmark, MapPin, Bell, Settings, HelpCircle, LogOut, LogIn, UserPlus, ChevronRight, Sparkles, ShieldCheck, Store, PlusCircle, Languages } from 'lucide-react';
+import { User, Bookmark, MapPin, Bell, Settings, HelpCircle, LogOut, LogIn, UserPlus, ChevronRight, Sparkles, ShieldCheck, Store, PlusCircle, Languages, ChevronLeft, Moon, Info, Trash2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
-import { useT } from '@/i18n';
+import { toast } from 'sonner';
 import {
   Drawer,
   DrawerContent,
@@ -11,6 +11,7 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from '@/components/ui/drawer';
+import { Switch } from '@/components/ui/switch';
 
 /* ─── Access tier badge ──────────────────────────────────────────────── */
 function TierBadge({ tier }: { tier: 'guest' | 'member' | 'admin' }) {
@@ -38,8 +39,9 @@ interface MenuRowProps {
   soon?: boolean;
   danger?: boolean;
   onClick?: () => void;
+  right?: React.ReactNode;
 }
-function MenuRow({ icon, label, desc, soon, danger, onClick }: MenuRowProps) {
+function MenuRow({ icon, label, desc, soon, danger, onClick, right }: MenuRowProps) {
   return (
     <button
       onClick={onClick}
@@ -66,7 +68,9 @@ function MenuRow({ icon, label, desc, soon, danger, onClick }: MenuRowProps) {
         </p>
         {desc && <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">{desc}</p>}
       </div>
-      {soon ? (
+      {right ? (
+        <div className="shrink-0" onClick={(e) => e.stopPropagation()}>{right}</div>
+      ) : soon ? (
         <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border tracking-wider uppercase"
           style={{ background: 'hsl(38 95% 52% / 0.12)', color: 'hsl(30 80% 38%)', borderColor: 'hsl(38 95% 52% / 0.3)' }}>
           Soon
@@ -86,6 +90,8 @@ function MenuDivider() {
 /* ─── Main component ─────────────────────────────────────────────────── */
 export function UserMenuDrawer() {
   const [open, setOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notifEnabled, setNotifEnabled] = useState(false);
   const { user, isAdmin, isShopkeeper, signOut } = useAuth();
   const navigate = useNavigate();
 
@@ -95,6 +101,7 @@ export function UserMenuDrawer() {
   const tier: 'guest' | 'member' | 'admin' = !user ? 'guest' : isAdmin ? 'admin' : 'member';
 
   const handleSignOut = async () => {
+    setSettingsOpen(false);
     setOpen(false);
     await signOut();
     navigate('/');
@@ -103,6 +110,22 @@ export function UserMenuDrawer() {
   const handleAdminDashboard = () => {
     setOpen(false);
     navigate('/admin');
+  };
+
+  const handleClearCache = () => {
+    try {
+      const keepKeys = ['supabase.auth.token'];
+      const saved: Record<string, string> = {};
+      keepKeys.forEach(k => { const v = localStorage.getItem(k); if (v) saved[k] = v; });
+      // Clear non-auth caches only
+      Object.keys(localStorage).forEach(k => {
+        if (!k.startsWith('sb-') && !keepKeys.includes(k)) localStorage.removeItem(k);
+      });
+      sessionStorage.clear();
+      toast.success('Cache cleared');
+    } catch {
+      toast.error('Failed to clear cache');
+    }
   };
 
   return (
@@ -119,7 +142,6 @@ export function UserMenuDrawer() {
         ) : (
           <User className="w-4 h-4 text-primary-foreground" />
         )}
-        {/* Online dot — only for logged-in users */}
         {user && (
           <span
             className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2"
@@ -131,11 +153,10 @@ export function UserMenuDrawer() {
         )}
       </button>
 
-      {/* ── Drawer ── */}
+      {/* ── Profile Drawer ── */}
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
 
-          {/* Animated gradient banner */}
           <div
             className="h-2 w-full"
             style={{
@@ -145,12 +166,11 @@ export function UserMenuDrawer() {
             }}
           />
 
-          <DrawerHeader className="sr-only"><DrawerTitle>User Menu</DrawerTitle><DrawerDescription>Account, language, and quick navigation</DrawerDescription></DrawerHeader>
+          <DrawerHeader className="sr-only"><DrawerTitle>User Menu</DrawerTitle><DrawerDescription>Account and quick navigation</DrawerDescription></DrawerHeader>
 
           {/* User identity section */}
           <div className="px-4 pt-4 pb-3">
             <div className="flex items-center gap-3.5">
-              {/* Avatar */}
               <div
                 className="relative w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 shadow-md"
                 style={{
@@ -174,7 +194,6 @@ export function UserMenuDrawer() {
                 )}
               </div>
 
-              {/* Name / status */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="font-bold text-base text-foreground leading-tight truncate">{displayName}</p>
@@ -188,7 +207,6 @@ export function UserMenuDrawer() {
               </div>
             </div>
 
-            {/* Guest CTA */}
             {!user && (
               <div
                 className="mt-3 rounded-xl p-3 flex items-start gap-2.5"
@@ -214,10 +232,6 @@ export function UserMenuDrawer() {
               label="List a New Shop"
               desc="Add your business to the directory"
               onClick={() => {
-                // Close the drawer first; wait for Vaul to finish its history
-                // cleanup before navigating or dispatching, otherwise Vaul's
-                // internal history.back() races with our navigation and reverts
-                // the URL — which made the modal flash open then disappear.
                 setOpen(false);
                 const openModal = () => {
                   if (user) {
@@ -247,18 +261,111 @@ export function UserMenuDrawer() {
               desc="Set your preferred neighbourhood"
               soon
             />
-            <MenuRow
-              icon={<Bell className="w-4 h-4" />}
-              label="Notifications"
-              desc="New shops & offers near you"
-              soon
-            />
           </div>
 
           <MenuDivider />
 
           <div className="py-1">
-            {/* Language row — inline switcher, no nav */}
+            <MenuRow
+              icon={<Settings className="w-4 h-4" />}
+              label="Settings"
+              desc="Language, notifications & more"
+              onClick={() => setSettingsOpen(true)}
+            />
+            <MenuRow
+              icon={<HelpCircle className="w-4 h-4" />}
+              label="Help & Feedback"
+              desc="Report issues or suggest features"
+              soon
+            />
+            {user && (
+              <MenuRow
+                icon={<Store className="w-4 h-4" />}
+                label="My Shop"
+                desc={isShopkeeper || isAdmin ? 'Manage your shop & requests' : 'Track your listing requests'}
+                onClick={() => { setOpen(false); navigate('/my-shop'); }}
+              />
+            )}
+            {user && isAdmin && (
+              <MenuRow
+                icon={<ShieldCheck className="w-4 h-4" />}
+                label="Admin Dashboard"
+                desc="Manage shops & listings"
+                onClick={handleAdminDashboard}
+              />
+            )}
+          </div>
+
+          {/* Auth actions — guests only (Sign Out moved into Settings) */}
+          {!user && (
+            <>
+              <MenuDivider />
+              <div className="py-1 pb-2">
+                <div className="flex gap-2 px-4 py-2">
+                  <button
+                    onClick={() => { setOpen(false); navigate('/auth'); }}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95"
+                    style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}
+                  >
+                    <LogIn className="w-4 h-4" />
+                    Sign In
+                  </button>
+                  <button
+                    onClick={() => { setOpen(false); navigate('/auth'); }}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-semibold transition-all active:scale-95"
+                    style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))', background: 'hsl(var(--muted))' }}
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    Sign Up
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+          {user && <div className="pb-2" />}
+        </DrawerContent>
+      </Drawer>
+
+      {/* ── Settings Drawer ── */}
+      <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
+          <div
+            className="h-2 w-full"
+            style={{
+              background: 'linear-gradient(90deg, hsl(var(--primary)), hsl(var(--secondary)), hsl(var(--primary)))',
+              backgroundSize: '200% 100%',
+              animation: 'gradient-shift 3s ease infinite',
+            }}
+          />
+
+          <DrawerHeader className="sr-only"><DrawerTitle>Settings</DrawerTitle><DrawerDescription>Language, notifications and preferences</DrawerDescription></DrawerHeader>
+
+          {/* Settings header */}
+          <div className="px-4 pt-4 pb-2 flex items-center gap-2">
+            <button
+              onClick={() => setSettingsOpen(false)}
+              className="flex items-center justify-center w-9 h-9 rounded-xl bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors active:scale-95"
+              aria-label="Back"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-base text-foreground leading-tight">Settings</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Customize your experience</p>
+            </div>
+            <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-primary/10 text-primary">
+              <Settings className="w-4 h-4" />
+            </span>
+          </div>
+
+          <MenuDivider />
+
+          {/* Preferences */}
+          <div className="px-4 pt-2 pb-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preferences</p>
+          </div>
+          <div className="py-1">
+            {/* Language */}
             <div className="flex items-center gap-3 px-4 py-3 rounded-xl">
               <span className="flex items-center justify-center w-9 h-9 rounded-xl shrink-0 bg-muted text-muted-foreground">
                 <Languages className="w-4 h-4" />
@@ -271,70 +378,69 @@ export function UserMenuDrawer() {
                 <LanguageSwitcher tone="onSurface" />
               </div>
             </div>
+
+            {/* Notifications */}
             <MenuRow
-              icon={<Settings className="w-4 h-4" />}
-              label="Settings"
-              desc="App preferences"
+              icon={<Bell className="w-4 h-4" />}
+              label="Notifications"
+              desc="New shops & offers near you"
+              right={
+                <Switch
+                  checked={notifEnabled}
+                  onCheckedChange={(v) => {
+                    setNotifEnabled(v);
+                    toast.message(v ? 'Notifications enabled' : 'Notifications disabled', {
+                      description: 'Push notifications coming soon.',
+                    });
+                  }}
+                />
+              }
+            />
+
+            {/* Theme — minor placeholder */}
+            <MenuRow
+              icon={<Moon className="w-4 h-4" />}
+              label="Dark Mode"
+              desc="Switch theme appearance"
               soon
             />
-            <MenuRow
-              icon={<HelpCircle className="w-4 h-4" />}
-              label="Help & Feedback"
-              desc="Report issues or suggest features"
-              soon
-            />
-            {/* My Shop — visible to any signed-in user; page shows owned shops + submitted requests */}
-            {user && (
-              <MenuRow
-                icon={<Store className="w-4 h-4" />}
-                label="My Shop"
-                desc={isShopkeeper || isAdmin ? 'Manage your shop & requests' : 'Track your listing requests'}
-                onClick={() => { setOpen(false); navigate('/my-shop'); }}
-              />
-            )}
-            {/* Admin shortcut — only shown to actual admins */}
-            {user && isAdmin && (
-              <MenuRow
-                icon={<ShieldCheck className="w-4 h-4" />}
-                label="Admin Dashboard"
-                desc="Manage shops & listings"
-                onClick={handleAdminDashboard}
-              />
-            )}
           </div>
 
           <MenuDivider />
 
-          {/* Auth actions */}
-          <div className="py-1 pb-2">
-            {user ? (
-              <MenuRow
-                icon={<LogOut className="w-4 h-4" />}
-                label="Sign Out"
-                danger
-                onClick={handleSignOut}
-              />
-            ) : (
-              <div className="flex gap-2 px-4 py-2">
-                <button
-                  onClick={() => { setOpen(false); navigate('/auth'); }}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95"
-                  style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}
-                >
-                  <LogIn className="w-4 h-4" />
-                  Sign In
-                </button>
-                <button
-                  onClick={() => { setOpen(false); navigate('/auth'); }}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-semibold transition-all active:scale-95"
-                  style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))', background: 'hsl(var(--muted))' }}
-                >
-                  <UserPlus className="w-4 h-4" />
-                  Sign Up
-                </button>
-              </div>
-            )}
+          {/* Data */}
+          <div className="px-4 pt-2 pb-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Data</p>
           </div>
+          <div className="py-1">
+            <MenuRow
+              icon={<Trash2 className="w-4 h-4" />}
+              label="Clear Cache"
+              desc="Free up space, keep you signed in"
+              onClick={handleClearCache}
+            />
+            <MenuRow
+              icon={<Info className="w-4 h-4" />}
+              label="About"
+              desc="Muktainagar Daily · v1.0"
+              onClick={() => toast.message('Muktainagar Daily', { description: 'Hyperlocal shop directory · v1.0' })}
+            />
+          </div>
+
+          {/* Sign out */}
+          {user && (
+            <>
+              <MenuDivider />
+              <div className="py-1 pb-2">
+                <MenuRow
+                  icon={<LogOut className="w-4 h-4" />}
+                  label="Sign Out"
+                  danger
+                  onClick={handleSignOut}
+                />
+              </div>
+            </>
+          )}
         </DrawerContent>
       </Drawer>
     </>
