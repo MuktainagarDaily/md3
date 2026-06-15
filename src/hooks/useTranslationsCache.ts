@@ -55,25 +55,32 @@ function readCatSnapshot(l: Locale): Map<string, CategoryTranslation> | undefine
   return arr ? new Map(arr) : undefined;
 }
 
-/** Fetch every shop_translations row for a locale and key by shop_id. */
+/**
+ * Fetch every shop_translations row and key by shop_id.
+ *
+ * We always load the Marathi rows (even when the UI locale is English) so
+ * that the search index can match queries typed in either script regardless
+ * of the currently selected language. Rendering helpers below still gate on
+ * `locale === 'en'`, so the EN UI continues to show English content.
+ */
 export function useShopTranslations() {
   const { locale } = useT();
+  const fetchLocale: Locale = locale === 'en' ? 'mr' : locale;
   return useQuery({
-    queryKey: SHOP_KEY(locale),
-    enabled: locale !== 'en',
+    queryKey: SHOP_KEY(fetchLocale),
     staleTime: 60 * 60_000,
     gcTime: 24 * 60 * 60_000,
     // Hydrate synchronously from last session so no English flash on reload/navigation.
-    initialData: () => readShopSnapshot(locale),
+    initialData: () => readShopSnapshot(fetchLocale),
     queryFn: async () => {
       const { data, error } = await supabase
         .from('shop_translations' as any)
         .select('shop_id, locale, name, description, address, area, sub_area, keywords')
-        .eq('locale', locale);
+        .eq('locale', fetchLocale);
       if (error) throw error;
       const map = new Map<string, ShopTranslation>();
       (data as any as ShopTranslation[]).forEach((r) => map.set(r.shop_id, r));
-      ss.set(SHOP_SS_KEY(locale), Array.from(map.entries()));
+      ss.set(SHOP_SS_KEY(fetchLocale), Array.from(map.entries()));
       return map;
     },
   });
@@ -81,21 +88,21 @@ export function useShopTranslations() {
 
 export function useCategoryTranslations() {
   const { locale } = useT();
+  const fetchLocale: Locale = locale === 'en' ? 'mr' : locale;
   return useQuery({
-    queryKey: CAT_KEY(locale),
-    enabled: locale !== 'en',
+    queryKey: CAT_KEY(fetchLocale),
     staleTime: 60 * 60_000,
     gcTime: 24 * 60 * 60_000,
-    initialData: () => readCatSnapshot(locale),
+    initialData: () => readCatSnapshot(fetchLocale),
     queryFn: async () => {
       const { data, error } = await supabase
         .from('category_translations' as any)
         .select('category_id, locale, name')
-        .eq('locale', locale);
+        .eq('locale', fetchLocale);
       if (error) throw error;
       const map = new Map<string, CategoryTranslation>();
       (data as any as CategoryTranslation[]).forEach((r) => map.set(r.category_id, r));
-      ss.set(CAT_SS_KEY(locale), Array.from(map.entries()));
+      ss.set(CAT_SS_KEY(fetchLocale), Array.from(map.entries()));
       return map;
     },
   });
