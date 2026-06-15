@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Bookmark, MapPin, Bell, Settings, HelpCircle, LogOut, LogIn, UserPlus, ChevronRight, Sparkles, ShieldCheck, Store, PlusCircle, Languages, ChevronLeft, Moon, Info, Trash2 } from 'lucide-react';
+import {
+  User, Bookmark, MapPin, Bell, Settings, HelpCircle, LogOut, LogIn, UserPlus,
+  ChevronRight, Sparkles, ShieldCheck, Store, PlusCircle, Languages, ChevronLeft,
+  Moon, Info, Trash2, Heart, Briefcase, Wrench, Phone, Newspaper, School,
+  Building2, Landmark, Stethoscope, Truck, Search, Users, Award, Coins,
+  ClipboardCheck, Zap, MapPinned, Megaphone
+} from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { toast } from 'sonner';
@@ -91,6 +97,7 @@ function MenuDivider() {
 export function UserMenuDrawer() {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [notifEnabled, setNotifEnabled] = useState(false);
   const { user, isAdmin, isShopkeeper, signOut } = useAuth();
   const navigate = useNavigate();
@@ -423,7 +430,7 @@ export function UserMenuDrawer() {
               icon={<Info className="w-4 h-4" />}
               label="About"
               desc="Muktainagar Daily · v1.0"
-              onClick={() => toast.message('Muktainagar Daily', { description: 'Hyperlocal shop directory · v1.0' })}
+              onClick={() => setAboutOpen(true)}
             />
           </div>
 
@@ -441,6 +448,154 @@ export function UserMenuDrawer() {
               </div>
             </>
           )}
+        </DrawerContent>
+      </Drawer>
+
+      {/* ── About Drawer ── */}
+      <Drawer open={aboutOpen} onOpenChange={setAboutOpen}>
+        <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
+          <div
+            className="h-2 w-full"
+            style={{
+              background: 'linear-gradient(90deg, hsl(var(--primary)), hsl(var(--secondary)), hsl(var(--primary)))',
+              backgroundSize: '200% 100%',
+              animation: 'gradient-shift 3s ease infinite',
+            }}
+          />
+
+          <DrawerHeader className="sr-only"><DrawerTitle>About Muktainagar Daily</DrawerTitle><DrawerDescription>Your hyperlocal guide to everything in Muktainagar</DrawerDescription></DrawerHeader>
+
+          {/* About header */}
+          <div className="px-4 pt-4 pb-2 flex items-center gap-2">
+            <button
+              onClick={() => setAboutOpen(false)}
+              className="flex items-center justify-center w-9 h-9 rounded-xl bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors active:scale-95"
+              aria-label="Back"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-base text-foreground leading-tight">About</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Muktainagar Daily · v1.0</p>
+            </div>
+            <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-primary/10 text-primary">
+              <Info className="w-4 h-4" />
+            </span>
+          </div>
+
+          <div className="px-4 pb-4 overflow-y-auto max-h-[70vh]">
+            {/* Hero */}
+            <div
+              className="rounded-xl p-4 mb-4"
+              style={{ background: 'hsl(var(--primary) / 0.07)', border: '1px solid hsl(var(--primary) / 0.15)' }}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <MapPinned className="w-5 h-5 text-primary" />
+                <h2 className="text-sm font-bold text-foreground">Muktainagar Daily</h2>
+              </div>
+              <p className="text-[12px] text-muted-foreground leading-relaxed">
+                The most trusted <strong className="text-foreground">hyperlocal business directory</strong> for
+                <strong className="text-foreground"> Muktainagar, Jalgaon District, Maharashtra</strong>.
+                Discover shops, services, and daily essentials — all in one place.
+              </p>
+            </div>
+
+            {/* Current Features */}
+            <div className="mb-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Zap className="w-4 h-4 text-primary" />
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">What we offer today</p>
+              </div>
+              <ul className="space-y-1.5">
+                {[
+                  { icon: <Search className="w-3.5 h-3.5" />, text: 'Search & browse shops by category and area' },
+                  { icon: <Phone className="w-3.5 h-3.5" />, text: 'One-tap call & WhatsApp for any business' },
+                  { icon: <MapPin className="w-3.5 h-3.5" />, text: 'Google Maps directions to every listing' },
+                  { icon: <Bookmark className="w-3.5 h-3.5" />, text: 'Save favourite shops for quick access' },
+                  { icon: <Users className="w-3.5 h-3.5" />, text: 'Free shop listing requests with admin moderation' },
+                ].map((item, i) => (
+                  <li key={i} className="flex items-start gap-2 text-[12px] text-muted-foreground">
+                    <span className="mt-0.5 text-primary shrink-0">{item.icon}</span>
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Future Roadmap */}
+            <div className="mb-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Megaphone className="w-4 h-4 text-primary" />
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Coming Soon</p>
+              </div>
+              <ul className="space-y-1.5">
+                {[
+                  { icon: <Briefcase className="w-3.5 h-3.5" />, text: 'Local Jobs & hiring — shops, factories & daily-wage openings near you' },
+                  { icon: <Wrench className="w-3.5 h-3.5" />, text: 'Quick Numbers — plumbers, electricians, masons, painters & more on speed dial' },
+                  { icon: <Truck className="w-3.5 h-3.5" />, text: 'E-rickshaw stands, timings & driver contacts' },
+                  { icon: <MapPin className="w-3.5 h-3.5" />, text: 'GPS Garbage Tracker — know when the khachra wali gadi is approaching your area' },
+                  { icon: <Megaphone className="w-3.5 h-3.5" />, text: 'Useful Announcements — water schedules, power cuts & civic alerts' },
+                  { icon: <Search className="w-3.5 h-3.5" />, text: 'Lost & Found — report and find missing items in the locality' },
+                  { icon: <Newspaper className="w-3.5 h-3.5" />, text: 'Local News — village and town headlines that actually matter to you' },
+                  { icon: <Landmark className="w-3.5 h-3.5" />, text: 'Banks, Government Offices & ATMs with hours and contacts' },
+                  { icon: <Stethoscope className="w-3.5 h-3.5" />, text: 'Hospitals, Clinics & Emergency services directory' },
+                  { icon: <School className="w-3.5 h-3.5" />, text: 'Schools, Colleges & Coaching centres with courses offered' },
+                  { icon: <Building2 className="w-3.5 h-3.5" />, text: 'Hostels, PGs & Rental spaces for students & migrants' },
+                  { icon: <Heart className="w-3.5 h-3.5" />, text: 'Promote your shop or product — small-business spotlight & offers' },
+                ].map((item, i) => (
+                  <li key={i} className="flex items-start gap-2 text-[12px] text-muted-foreground">
+                    <span className="mt-0.5 text-primary shrink-0">{item.icon}</span>
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Student Earning */}
+            <div
+              className="rounded-xl p-4 mb-4"
+              style={{ background: 'hsl(38 95% 52% / 0.08)', border: '1px solid hsl(38 95% 52% / 0.2)' }}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <Coins className="w-5 h-5" style={{ color: 'hsl(30 80% 38%)' }} />
+                <h3 className="text-sm font-bold text-foreground">Earn with Muktainagar Daily</h3>
+              </div>
+              <p className="text-[12px] text-muted-foreground leading-relaxed mb-2">
+                We are building a <strong className="text-foreground">Student Agent Network</strong> so anyone can earn small
+                side-income by helping grow and verify our local directory.
+              </p>
+              <ul className="space-y-1.5">
+                {[
+                  { icon: <ClipboardCheck className="w-3.5 h-3.5" />, text: 'Verify shops on-ground — check if a shop exists, collect photos & correct details' },
+                  { icon: <Award className="w-3.5 h-3.5" />, text: 'Earn points for every verified shop or approved data entry' },
+                  { icon: <Coins className="w-3.5 h-3.5" />, text: 'Convert points to real money — transparent payout system' },
+                  { icon: <Zap className="w-3.5 h-3.5" />, text: 'Pick tasks anytime — flexible micro-jobs that fit your schedule' },
+                ].map((item, i) => (
+                  <li key={i} className="flex items-start gap-2 text-[12px] text-muted-foreground">
+                    <span className="mt-0.5 shrink-0" style={{ color: 'hsl(30 80% 38%)' }}>{item.icon}</span>
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* SEO / Keywords blurb */}
+            <div className="rounded-xl p-3 bg-muted/40 border border-border mb-2">
+              <p className="text-[10px] text-muted-foreground leading-relaxed">
+                <strong>Keywords:</strong> Muktainagar shop directory, local business guide Jalgaon,
+                Muktainagar daily services, hyperlocal directory Maharashtra, shops near me Muktainagar,
+                local plumber electrician Muktainagar, Muktainagar jobs, khachra gadi timing,
+                Muktainagar news, lost and found Muktainagar, student earning Muktainagar,
+                Muktainagar hospitals, schools in Muktainagar, government offices Muktainagar.
+              </p>
+            </div>
+
+            {/* Footer */}
+            <div className="text-center pt-2 pb-1">
+              <p className="text-[10px] text-muted-foreground">Made with <Heart className="w-3 h-3 inline text-destructive" /> for Muktainagar</p>
+              <p className="text-[9px] text-muted-foreground/60 mt-0.5">© {new Date().getFullYear()} Muktainagar Daily. All rights reserved.</p>
+            </div>
+          </div>
         </DrawerContent>
       </Drawer>
     </>
