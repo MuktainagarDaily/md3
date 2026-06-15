@@ -28,13 +28,9 @@ interface Props {
   defaultAspect?: number | null;
 }
 
-type AspectKey = 'card' | 'square' | 'four-three' | 'wide' | 'free';
-const ASPECTS: { key: AspectKey; label: string; value: number | undefined }[] = [
+type AspectKey = 'card';
+const ASPECTS: { key: AspectKey; label: string; value: number }[] = [
   { key: 'card', label: 'Shop Card (16:9)', value: 16 / 9 },
-  { key: 'square', label: '1:1', value: 1 },
-  { key: 'four-three', label: '4:3', value: 4 / 3 },
-  { key: 'wide', label: '16:9', value: 16 / 9 },
-  { key: 'free', label: 'Free', value: undefined },
 ];
 
 type PreviewTab = 'desktop' | 'mobile' | 'banner';
@@ -95,14 +91,10 @@ export function ImageCropPicker({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [srcUrl, setSrcUrl] = useState<string | null>(null);
 
-  const [aspectKey, setAspectKey] = useState<AspectKey>(
-    defaultAspect === null ? 'free'
-      : defaultAspect === 1 ? 'square'
-      : Math.abs(defaultAspect - 4 / 3) < 0.01 ? 'four-three'
-      : 'card',
-  );
+  // Aspect is locked to 16:9 to match shop card + shop detail across all devices.
+  const [aspectKey, setAspectKey] = useState<AspectKey>('card');
   const aspect = useMemo(
-    () => ASPECTS.find((a) => a.key === aspectKey)?.value,
+    () => ASPECTS.find((a) => a.key === aspectKey)?.value ?? 16 / 9,
     [aspectKey],
   );
 
@@ -222,7 +214,7 @@ export function ImageCropPicker({
   if (previewUrl && !srcUrl) {
     return (
       <div className="space-y-2">
-        <img src={previewUrl} alt="Shop preview" className="w-full h-40 object-cover rounded-xl border border-border" />
+        <img src={previewUrl} alt="Shop preview" className="w-full object-cover rounded-xl border border-border" style={{ aspectRatio: '16 / 9' }} />
         <button
           type="button"
           onClick={handleChange}
@@ -240,23 +232,11 @@ export function ImageCropPicker({
   if (srcUrl) {
     return (
       <div className="space-y-3">
-        {/* Aspect presets */}
-        <div className="flex flex-wrap gap-1.5">
-          {ASPECTS.map((a) => (
-            <button
-              key={a.key}
-              type="button"
-              onClick={() => setAspectKey(a.key)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                aspectKey === a.key
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-background text-foreground border-border hover:border-primary/40'
-              }`}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
+        {/* Aspect is locked to 16:9 to match how the image renders on the shop card and shop detail page. */}
+        <p className="text-[11px] text-muted-foreground">
+          Locked to <strong>16:9</strong> — the exact shape used on the shop card and detail page, on every device.
+        </p>
+
 
         <div className="grid gap-3 md:grid-cols-[1fr_240px]">
           {/* Cropper surface */}

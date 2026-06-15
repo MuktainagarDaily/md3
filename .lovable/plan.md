@@ -1,41 +1,55 @@
-## Plan: Fix all findings from Bug Prospector report (2026-06-13)
+# Consistent Banner Image Aspect Ratio
 
-I'll apply the report's recommended fixes verbatim, in the suggested 5 phases. Each item is a small, localized edit.
+## Problem
 
-### Phase 1 — Critical UX blockers
-1. `src/pages/ResetPassword.tsx` — drop `getSession()` race; rely on `onAuthStateChange` (`PASSWORD_RECOVERY`) with a 3s timeout fallback before showing "Invalid or expired link".
-2. `src/App.tsx` `ProtectedRoute` — move the `toast()` call into a `useEffect` keyed on `ok`/`requireRole`, not invoked during render.
-3. `src/lib/imageUtils.ts` `compressImage` — add `img.onerror` that rejects so the upload promise can't hang.
-4. `src/components/RequestListingModal.tsx` — when `croppedBlob` exists but upload returned `''`, abort submit with a toast instead of saving without a photo.
+The shop banner image looks different in different places because the **upload form lets the user crop freeform**, but the **shop card and shop detail page force a fixed `16/9` frame with `object-cover`**. That mismatch crops the user's chosen image again at display time, and the visible area can differ between desktop and mobile (e.g. portrait crops get heavily cut on wide screens, panoramic crops get cut on phones).
 
-### Phase 2 — Admin data integrity
-5. `src/components/admin/ShopModal.tsx` — wrap the dupe-check in `try/finally { setSaving(false) }` so a network throw doesn't lock the form.
-6. `src/components/admin/MasterImportModal.tsx` — for `shop_categories` upsert, pass `onConflict: 'shop_id,category_id'`.
-9. `src/components/admin/RequestsTab.tsx` — skip phone dupe-check when normalized phone is empty.
-10. `src/components/admin/OwnersTab.tsx` — set `setBusy(c.id)` before opening `window.prompt` to block double-reject.
-13. `src/components/admin/AnalyticsCsvImportModal.tsx` — chunk synthetic-events insert into batches of 500.
+Today:
+- `ImageCropPicker` (form) — free aspect crop, defaults to full image.
+- `ShopCard` — wraps image in `aspectRatio: 16/9` + `object-cover`.
+- `ShopDetail` — wraps image in `aspectRatio: 16/9` + `object-cover`.
+- Preview thumbnails in the form use `h-40 object-cover` (different shape again).
 
-### Phase 3 — Navigation / claim deep-links
-7. `src/pages/ShopDetail.tsx` — UUID→slug `navigate` should append `location.search` (preserves `?claim=1`).
-8. `src/components/UserMenuDrawer.tsx` — change `?redirect=` to `?next=` to match the rest of the app.
+## Goal
 
-### Phase 4 — Banner correctness
-11. `src/lib/banners/store.ts` — move the view-count RPC inside the `try`, only after successful `localStorage.setItem`, so dedup isn't bypassed.
-12. `src/lib/banners/store.ts` + `src/lib/banners/types.ts` — build the today date-string from local `getFullYear/Month/Date` so DB filter and `isBannerLive` use the same timezone.
+What the user crops in the form is exactly what shows on the card and detail page, on every screen size.
 
-### Phase 5 — Fragile hardening (F1–F9)
-- F1 `src/hooks/use-toast.ts` — change effect deps `[state]` → `[]`.
-- F2 `src/i18n/index.tsx` — read latest `locale` via a ref inside the async profile sync.
-- F3 `src/hooks/useAuth.tsx` — in `signOut`, clear user/session alongside roles to avoid a transient inconsistent state.
-- F4 `src/hooks/useSmartBack.ts` — increase the 120ms polling guard (use a longer window, e.g. 400ms) to avoid double-nav on slow devices.
-- F5 `src/integrations/supabase/client.ts` — throw a clear error at boot if `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` are missing.
-- F6 `src/pages/Shops.tsx` — rename the debounce timer local from `t` to `timer` to stop shadowing the i18n `t`.
-- F7 `src/lib/csvUtils.ts` — only trim unquoted CSV fields; preserve padding inside quotes.
-- F8 `src/lib/translateApi.ts` — normalize the local cache key (trim + lowercase locale) before read/write.
-- F9 `src/components/admin/CsvImportModal.tsx` — match newly-inserted categories by `name` instead of relying on PG insert order.
+## Plan
 
-### Notes
-- All changes are presentation/business-logic on the frontend; no DB migrations.
-- No new dependencies.
-- After edits I'll skim the build output and run a quick smoke check (preview load, console clean).
-- Won't touch generated files (`routeTree.gen.ts`, `supabase/types.ts`) or UI primitives.
+1. **Lock the crop tool to 16:9.**
+   - In `src/components/shared/ImageCropPicker.tsx`:
+     - Add an optional `aspectRatio` prop (default `16/9`) so it stays reusable.
+     - On image load, initialize `crop` to the largest 16:9 rectangle that fits inside the rendered image (centered).
+     - In `onPointerMove`, when resizing from any corner, constrain `nh = nw / aspect` (and clamp inside bounds). Moves stay unchanged.
+     - Keep the minimum size logic but apply it on the width and derive height.
+
+2. **Make the form preview match the live display shape.**
+   - In `ImageCropPicker` "already uploaded" branch (line 219): change `w-full h-40 object-cover` → `w-full object-cover` with `style={{ aspectRatio: '16 / 9' }}`.
+   - In `RequestListingModal.tsx` line 591 cropped preview (`mt-2 w-full h-32 object-cover`): same change to 16/9.
+
+3. **Ensure card and detail page render the image identically.**
+   - `ShopCard.tsx` line 75 — already `aspectRatio: '16/9'` with `ShopImage` (`object-cover`). Confirm wrapper has no extra `max-height` overrides and that `ShopImage` fills with `w-full h-full object-cover` (it does, line 26). No change needed beyond verifying.
+   - `ShopDetail.tsx` line 298 — already `aspectRatio: '16/9'`. Verify the parent container doesn't impose a different max width that distorts it on desktop, and that no `md:` / `lg:` class overrides the ratio. Remove any responsive height overrides if present.
+
+4. **Other upload entry points using the same picker.**
+   - `ShopModal.tsx`, `MyShopEditPage`, etc. — because `ImageCropPicker` now defaults to 16:9, all callers automatically inherit the lock. No per-caller change required unless a caller passes a different `aspectRatio`.
+
+## Technical Notes
+
+- 16:9 is chosen because both display surfaces already use it; this minimizes visual change to existing listings (existing images keep rendering with `object-cover` as today).
+- Output blob still uses the cropped pixels at up to 1200px on the long edge — unchanged.
+- The aspect-lock only affects new crops; previously saved images are not re-cropped. They will continue to be `object-cover`'d into the 16:9 frame as today.
+- No backend / DB / RLS changes.
+
+## Files to Edit
+
+- `src/components/shared/ImageCropPicker.tsx` — add aspect lock + initial 16:9 crop + 16:9 thumbnail.
+- `src/components/RequestListingModal.tsx` — preview thumbnail to 16:9.
+- `src/components/ShopCard.tsx` — verify (likely no change).
+- `src/pages/ShopDetail.tsx` — verify (likely no change).
+
+## Out of Scope
+
+- Changing the display aspect ratio away from 16:9.
+- Re-cropping existing shop images.
+- Multi-image gallery layout changes.

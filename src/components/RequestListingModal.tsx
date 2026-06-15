@@ -588,7 +588,7 @@ export function RequestListingModal({ onClose }: Props) {
               maxMB={5}
             />
             {cropPreview && !imageUrl && (
-              <img src={cropPreview} alt="Cropped preview" className="mt-2 w-full h-32 object-cover rounded-xl border border-border" />
+              <img src={cropPreview} alt="Cropped preview" className="mt-2 w-full object-cover rounded-xl border border-border" style={{ aspectRatio: '16 / 9' }} />
             )}
           </Field>
 
