@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { isValidIndianPhone } from '@/lib/utils';
+import { useT } from '@/i18n';
 
 interface Props {
   shopId: string;
@@ -15,6 +16,7 @@ interface Props {
 
 /** Modal that lets a logged-in user claim ownership of a shop. */
 export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
+  const { t } = useT();
   const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -22,14 +24,12 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Pre-fill phone from profile
   useEffect(() => {
     if (!user) return;
     supabase.from('profiles').select('phone').eq('id', user.id).maybeSingle()
       .then(({ data }) => { if (data?.phone) setPhone(data.phone); });
   }, [user]);
 
-  // Has the user already submitted a pending claim for this shop?
   const { data: existing } = useQuery({
     queryKey: ['my-claim', shopId, user?.id],
     enabled: !!user && !!shopId,
@@ -47,16 +47,16 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
     return (
       <Backdrop onClose={onClose}>
         <div className="bg-card rounded-2xl max-w-sm w-full p-5">
-          <h3 className="font-bold text-lg mb-2 text-foreground">Sign in to claim</h3>
+          <h3 className="font-bold text-lg mb-2 text-foreground">{t('claim.signIn.title')}</h3>
           <p className="text-sm text-muted-foreground mb-4">
-            You need an account to claim <span className="font-semibold">{shopName}</span>.
+            {t('claim.signIn.desc', { shopName })}
           </p>
           <div className="flex gap-2">
-            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-border text-sm font-semibold">Cancel</button>
+            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-border text-sm font-semibold">{t('claim.cancel')}</button>
             <button
               onClick={() => navigate(`/auth?next=/shop/${shopId}&claim=1`)}
               className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
-            >Sign In</button>
+            >{t('claim.signInBtn')}</button>
           </div>
         </div>
       </Backdrop>
@@ -67,7 +67,7 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
   const valid = isValidIndianPhone(phone);
 
   async function submit() {
-    if (!valid) { toast.error('Enter a valid Indian mobile (10 digits, starts 6–9)'); return; }
+    if (!valid) { toast.error(t('claim.phoneInvalid')); return; }
     setSubmitting(true);
     const { error } = await supabase.from('shop_claims').insert({
       shop_id: shopId,
@@ -78,7 +78,7 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
     });
     setSubmitting(false);
     if (error) { toast.error(error.message); return; }
-    toast.success('Claim submitted — admin will review.');
+    toast.success(t('claim.toast.success'));
     qc.invalidateQueries({ queryKey: ['my-claim', shopId] });
     onClose();
   }
@@ -92,54 +92,54 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
               <ShieldCheck className="w-5 h-5 text-primary" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-foreground leading-tight">Claim this shop</h3>
+              <h3 className="font-bold text-base text-foreground leading-tight">{t('claim.title')}</h3>
               <p className="text-[11px] text-muted-foreground truncate max-w-[200px]">{shopName}</p>
             </div>
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg hover:bg-muted">
+          <button onClick={onClose} aria-label={t('claim.closeAria')} className="p-1.5 rounded-lg hover:bg-muted">
             <X className="w-4 h-4 text-muted-foreground" />
           </button>
         </div>
 
         {existing?.status === 'pending' ? (
           <div className="rounded-xl bg-muted/60 border border-border p-3 text-sm text-foreground">
-            You already have a pending claim for this shop. Please wait for admin review.
+            {t('claim.alreadyPending')}
           </div>
         ) : existing?.status === 'approved' ? (
           <div className="rounded-xl bg-success/10 border border-success/30 p-3 text-sm text-foreground">
-            Your claim was approved — manage it from <span className="font-semibold">My Shop</span>.
+            {t('claim.approved')}
           </div>
         ) : (
           <>
             <label className="block mb-3">
-              <span className="block text-xs font-semibold text-foreground mb-1">Your phone (10 digits) *</span>
+              <span className="block text-xs font-semibold text-foreground mb-1">{t('claim.phoneLabel')}</span>
               <input
                 type="tel" inputMode="numeric" value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="9876543210"
+                placeholder={t('claim.phonePlaceholder')}
                 className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
               <span className="text-[11px] text-muted-foreground mt-1 block">
-                Should match the shop's listed phone for fastest approval.
+                {t('claim.phoneHint')}
               </span>
             </label>
             <label className="block mb-4">
-              <span className="block text-xs font-semibold text-foreground mb-1">Note to admin (optional)</span>
+              <span className="block text-xs font-semibold text-foreground mb-1">{t('claim.noteLabel')}</span>
               <textarea
                 value={note} onChange={(e) => setNote(e.target.value)}
                 rows={3} maxLength={300}
-                placeholder="e.g. I am the owner since 2020…"
+                placeholder={t('claim.notePlaceholder')}
                 className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
               />
             </label>
             <div className="flex gap-2">
-              <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-border text-sm font-semibold">Cancel</button>
+              <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-border text-sm font-semibold">{t('claim.cancel')}</button>
               <button
                 onClick={submit} disabled={submitting || !valid}
                 className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-1.5"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                Submit Claim
+                {t('claim.submit')}
               </button>
             </div>
           </>

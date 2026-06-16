@@ -18,13 +18,15 @@ import {
   DrawerDescription,
 } from '@/components/ui/drawer';
 import { Switch } from '@/components/ui/switch';
+import { useT } from '@/i18n';
 
 /* ─── Access tier badge ──────────────────────────────────────────────── */
 function TierBadge({ tier }: { tier: 'guest' | 'member' | 'admin' }) {
+  const { t } = useT();
   const map = {
-    guest:  { label: 'Guest',  bg: 'hsl(38 95% 52% / 0.15)',  color: 'hsl(30 80% 38%)',  border: 'hsl(38 95% 52% / 0.35)' },
-    member: { label: 'Member', bg: 'hsl(214 85% 40% / 0.12)', color: 'hsl(214 85% 36%)', border: 'hsl(214 85% 40% / 0.30)' },
-    admin:  { label: 'Admin',  bg: 'hsl(142 72% 38% / 0.12)', color: 'hsl(142 72% 30%)', border: 'hsl(142 72% 38% / 0.30)' },
+    guest:  { label: t('user.tier.guest'),  bg: 'hsl(38 95% 52% / 0.15)',  color: 'hsl(30 80% 38%)',  border: 'hsl(38 95% 52% / 0.35)' },
+    member: { label: t('user.tier.member'), bg: 'hsl(214 85% 40% / 0.12)', color: 'hsl(214 85% 36%)', border: 'hsl(214 85% 40% / 0.30)' },
+    admin:  { label: t('user.tier.admin'),  bg: 'hsl(142 72% 38% / 0.12)', color: 'hsl(142 72% 30%)', border: 'hsl(142 72% 38% / 0.30)' },
   };
   const { label, bg, color, border } = map[tier];
   return (
@@ -48,6 +50,7 @@ interface MenuRowProps {
   right?: React.ReactNode;
 }
 function MenuRow({ icon, label, desc, soon, danger, onClick, right }: MenuRowProps) {
+  const { t } = useT();
   return (
     <button
       onClick={onClick}
@@ -79,7 +82,7 @@ function MenuRow({ icon, label, desc, soon, danger, onClick, right }: MenuRowPro
       ) : soon ? (
         <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border tracking-wider uppercase"
           style={{ background: 'hsl(38 95% 52% / 0.12)', color: 'hsl(30 80% 38%)', borderColor: 'hsl(38 95% 52% / 0.3)' }}>
-          Soon
+          {t('user.menu.soon')}
         </span>
       ) : (
         !danger && <ChevronRight className="w-4 h-4 text-muted-foreground/50 shrink-0 group-hover:text-primary/50 transition-colors" />
@@ -95,6 +98,7 @@ function MenuDivider() {
 
 /* ─── Main component ─────────────────────────────────────────────────── */
 export function UserMenuDrawer() {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -102,7 +106,7 @@ export function UserMenuDrawer() {
   const { user, isAdmin, isShopkeeper, signOut } = useAuth();
   const navigate = useNavigate();
 
-  const displayName  = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Guest User';
+  const displayName  = user?.user_metadata?.full_name || user?.email?.split('@')[0] || t('user.guestUser');
   const displayEmail = user?.email || null;
   const initials     = displayName.slice(0, 2).toUpperCase();
   const tier: 'guest' | 'member' | 'admin' = !user ? 'guest' : isAdmin ? 'admin' : 'member';
@@ -129,9 +133,9 @@ export function UserMenuDrawer() {
         if (!k.startsWith('sb-') && !keepKeys.includes(k)) localStorage.removeItem(k);
       });
       sessionStorage.clear();
-      toast.success('Cache cleared');
+      toast.success(t('user.settings.cacheCleared'));
     } catch {
-      toast.error('Failed to clear cache');
+      toast.error(t('user.settings.cacheClearFailed'));
     }
   };
 
@@ -140,7 +144,7 @@ export function UserMenuDrawer() {
       {/* ── Trigger button ── */}
       <button
         onClick={() => setOpen(true)}
-        aria-label="Open user menu"
+        aria-label={t('user.menu.openMenu')}
         className="relative flex items-center justify-center w-9 h-9 rounded-full shrink-0 transition-all active:scale-90 hover:ring-2 hover:ring-primary-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/50"
         style={{ background: 'hsl(var(--primary-foreground) / 0.15)', border: '2px solid hsl(var(--primary-foreground) / 0.25)' }}
       >
@@ -173,7 +177,7 @@ export function UserMenuDrawer() {
             }}
           />
 
-          <DrawerHeader className="sr-only"><DrawerTitle>User Menu</DrawerTitle><DrawerDescription>Account and quick navigation</DrawerDescription></DrawerHeader>
+          <DrawerHeader className="sr-only"><DrawerTitle>{t('user.menu.title')}</DrawerTitle><DrawerDescription>{t('user.menu.subtitle')}</DrawerDescription></DrawerHeader>
 
           {/* User identity section */}
           <div className="px-4 pt-4 pb-3">
@@ -209,7 +213,7 @@ export function UserMenuDrawer() {
                 {displayEmail ? (
                   <p className="text-xs text-muted-foreground mt-0.5 truncate">{displayEmail}</p>
                 ) : (
-                  <p className="text-xs text-muted-foreground mt-0.5">You're in Guest mode</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{t('user.guestMode')}</p>
                 )}
               </div>
             </div>
@@ -221,9 +225,9 @@ export function UserMenuDrawer() {
               >
                 <Sparkles className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'hsl(var(--primary))' }} />
                 <div>
-                  <p className="text-xs font-semibold text-foreground leading-tight">Sign in for full access</p>
+                  <p className="text-xs font-semibold text-foreground leading-tight">{t('user.signInPrompt')}</p>
                   <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
-                    Save shops, get notifications & more
+                    {t('user.signInDesc')}
                   </p>
                 </div>
               </div>
@@ -236,8 +240,8 @@ export function UserMenuDrawer() {
           <div className="py-1">
             <MenuRow
               icon={<PlusCircle className="w-4 h-4" />}
-              label="List a New Shop"
-              desc="Add your business to the directory"
+              label={t('user.menu.listShop')}
+              desc={t('user.menu.listShopDesc')}
               onClick={() => {
                 setOpen(false);
                 const openModal = () => {
@@ -258,14 +262,14 @@ export function UserMenuDrawer() {
             />
             <MenuRow
               icon={<Bookmark className="w-4 h-4" />}
-              label="Saved Shops"
-              desc="Your bookmarked local shops"
+              label={t('user.menu.savedShops')}
+              desc={t('user.menu.savedDesc')}
               onClick={() => { setOpen(false); navigate(user ? '/saved-shops' : '/auth?next=/saved-shops'); }}
             />
             <MenuRow
               icon={<MapPin className="w-4 h-4" />}
-              label="My Area"
-              desc="Set your preferred neighbourhood"
+              label={t('user.menu.myArea')}
+              desc={t('user.menu.myAreaDesc')}
               soon
             />
           </div>
@@ -275,29 +279,29 @@ export function UserMenuDrawer() {
           <div className="py-1">
             <MenuRow
               icon={<Settings className="w-4 h-4" />}
-              label="Settings"
-              desc="Language, notifications & more"
+              label={t('user.menu.settings')}
+              desc={t('user.menu.settingsDesc')}
               onClick={() => setSettingsOpen(true)}
             />
             <MenuRow
               icon={<HelpCircle className="w-4 h-4" />}
-              label="Help & Feedback"
-              desc="Report issues or suggest features"
+              label={t('user.menu.help')}
+              desc={t('user.menu.helpDesc')}
               soon
             />
             {user && (
               <MenuRow
                 icon={<Store className="w-4 h-4" />}
-                label="My Shop"
-                desc={isShopkeeper || isAdmin ? 'Manage your shop & requests' : 'Track your listing requests'}
+                label={t('user.menu.myShop')}
+                desc={isShopkeeper || isAdmin ? t('user.menu.myShopDesc.manage') : t('user.menu.myShopDesc.track')}
                 onClick={() => { setOpen(false); navigate('/my-shop'); }}
               />
             )}
             {user && isAdmin && (
               <MenuRow
                 icon={<ShieldCheck className="w-4 h-4" />}
-                label="Admin Dashboard"
-                desc="Manage shops & listings"
+                label={t('user.menu.adminDashboard')}
+                desc={t('user.menu.adminDesc')}
                 onClick={handleAdminDashboard}
               />
             )}
@@ -315,7 +319,7 @@ export function UserMenuDrawer() {
                     style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}
                   >
                     <LogIn className="w-4 h-4" />
-                    Sign In
+                    {t('common.signIn')}
                   </button>
                   <button
                     onClick={() => { setOpen(false); navigate('/auth'); }}
@@ -323,7 +327,7 @@ export function UserMenuDrawer() {
                     style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))', background: 'hsl(var(--muted))' }}
                   >
                     <UserPlus className="w-4 h-4" />
-                    Sign Up
+                    {t('common.signUp')}
                   </button>
                 </div>
               </div>
@@ -345,20 +349,20 @@ export function UserMenuDrawer() {
             }}
           />
 
-          <DrawerHeader className="sr-only"><DrawerTitle>Settings</DrawerTitle><DrawerDescription>Language, notifications and preferences</DrawerDescription></DrawerHeader>
+          <DrawerHeader className="sr-only"><DrawerTitle>{t('user.settings.title')}</DrawerTitle><DrawerDescription>{t('user.settings.subtitle')}</DrawerDescription></DrawerHeader>
 
           {/* Settings header */}
           <div className="px-4 pt-4 pb-2 flex items-center gap-2">
             <button
               onClick={() => setSettingsOpen(false)}
               className="flex items-center justify-center w-9 h-9 rounded-xl bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors active:scale-95"
-              aria-label="Back"
+              aria-label={t('user.menu.back')}
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <div className="flex-1 min-w-0">
-              <p className="font-bold text-base text-foreground leading-tight">Settings</p>
-              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Customize your experience</p>
+              <p className="font-bold text-base text-foreground leading-tight">{t('user.settings.title')}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">{t('user.settings.subtitle')}</p>
             </div>
             <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-primary/10 text-primary">
               <Settings className="w-4 h-4" />
@@ -369,7 +373,7 @@ export function UserMenuDrawer() {
 
           {/* Preferences */}
           <div className="px-4 pt-2 pb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preferences</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('user.settings.preferences')}</p>
           </div>
           <div className="py-1">
             {/* Language */}
@@ -378,8 +382,8 @@ export function UserMenuDrawer() {
                 <Languages className="w-4 h-4" />
               </span>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold leading-tight text-foreground">Language / भाषा</p>
-                <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">English / मराठी</p>
+                <p className="text-sm font-semibold leading-tight text-foreground">{t('user.settings.language')}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">{t('user.settings.languageDesc')}</p>
               </div>
               <div className="shrink-0">
                 <LanguageSwitcher tone="onSurface" />
@@ -389,15 +393,15 @@ export function UserMenuDrawer() {
             {/* Notifications */}
             <MenuRow
               icon={<Bell className="w-4 h-4" />}
-              label="Notifications"
-              desc="New shops & offers near you"
+              label={t('user.settings.notifications')}
+              desc={t('user.settings.notificationsDesc')}
               right={
                 <Switch
                   checked={notifEnabled}
                   onCheckedChange={(v) => {
                     setNotifEnabled(v);
-                    toast.message(v ? 'Notifications enabled' : 'Notifications disabled', {
-                      description: 'Push notifications coming soon.',
+                    toast.message(v ? t('user.settings.notifEnabled') : t('user.settings.notifDisabled'), {
+                      description: t('user.settings.notifSoon'),
                     });
                   }}
                 />
@@ -407,8 +411,8 @@ export function UserMenuDrawer() {
             {/* Theme — minor placeholder */}
             <MenuRow
               icon={<Moon className="w-4 h-4" />}
-              label="Dark Mode"
-              desc="Switch theme appearance"
+              label={t('user.settings.darkMode')}
+              desc={t('user.settings.darkModeDesc')}
               soon
             />
           </div>
@@ -417,19 +421,19 @@ export function UserMenuDrawer() {
 
           {/* Data */}
           <div className="px-4 pt-2 pb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Data</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('user.settings.data')}</p>
           </div>
           <div className="py-1">
             <MenuRow
               icon={<Trash2 className="w-4 h-4" />}
-              label="Clear Cache"
-              desc="Free up space, keep you signed in"
+              label={t('user.settings.clearCache')}
+              desc={t('user.settings.clearCacheDesc')}
               onClick={handleClearCache}
             />
             <MenuRow
               icon={<Info className="w-4 h-4" />}
-              label="About"
-              desc="Muktainagar Daily · v1.0"
+              label={t('user.menu.about')}
+              desc={t('user.menu.aboutDesc')}
               onClick={() => setAboutOpen(true)}
             />
           </div>
@@ -441,7 +445,7 @@ export function UserMenuDrawer() {
               <div className="py-1 pb-2">
                 <MenuRow
                   icon={<LogOut className="w-4 h-4" />}
-                  label="Sign Out"
+                  label={t('user.menu.signOut')}
                   danger
                   onClick={handleSignOut}
                 />
@@ -463,20 +467,20 @@ export function UserMenuDrawer() {
             }}
           />
 
-          <DrawerHeader className="sr-only"><DrawerTitle>About Muktainagar Daily</DrawerTitle><DrawerDescription>Your hyperlocal guide to everything in Muktainagar</DrawerDescription></DrawerHeader>
+          <DrawerHeader className="sr-only"><DrawerTitle>{t('user.about.title')}</DrawerTitle><DrawerDescription>{t('user.about.subtitle')}</DrawerDescription></DrawerHeader>
 
           {/* About header */}
           <div className="px-4 pt-4 pb-2 flex items-center gap-2">
             <button
               onClick={() => setAboutOpen(false)}
               className="flex items-center justify-center w-9 h-9 rounded-xl bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors active:scale-95"
-              aria-label="Back"
+              aria-label={t('user.menu.back')}
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <div className="flex-1 min-w-0">
-              <p className="font-bold text-base text-foreground leading-tight">About</p>
-              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Muktainagar Daily · v1.0</p>
+              <p className="font-bold text-base text-foreground leading-tight">{t('user.about.title')}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">{t('user.menu.aboutDesc')}</p>
             </div>
             <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-primary/10 text-primary">
               <Info className="w-4 h-4" />
@@ -491,12 +495,10 @@ export function UserMenuDrawer() {
             >
               <div className="flex items-center gap-2 mb-2">
                 <MapPinned className="w-5 h-5 text-primary" />
-                <h2 className="text-sm font-bold text-foreground">Muktainagar Daily</h2>
+                <h2 className="text-sm font-bold text-foreground">{t('app.name')}</h2>
               </div>
               <p className="text-[12px] text-muted-foreground leading-relaxed">
-                The most trusted <strong className="text-foreground">hyperlocal business directory</strong> for
-                <strong className="text-foreground"> Muktainagar, Jalgaon District, Maharashtra</strong>.
-                Discover shops, services, and daily essentials — all in one place.
+                {t('user.about.heroDesc')}
               </p>
             </div>
 
@@ -504,7 +506,7 @@ export function UserMenuDrawer() {
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
                 <Zap className="w-4 h-4 text-primary" />
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">What we offer today</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('user.about.whatWeOffer')}</p>
               </div>
               <ul className="space-y-1.5">
                 {[
@@ -526,7 +528,7 @@ export function UserMenuDrawer() {
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
                 <Megaphone className="w-4 h-4 text-primary" />
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Coming Soon</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{t('user.about.comingSoon')}</p>
               </div>
               <ul className="space-y-1.5">
                 {[
@@ -558,7 +560,7 @@ export function UserMenuDrawer() {
             >
               <div className="flex items-center gap-2 mb-2">
                 <Coins className="w-5 h-5" style={{ color: 'hsl(30 80% 38%)' }} />
-                <h3 className="text-sm font-bold text-foreground">Earn with Muktainagar Daily</h3>
+                <h3 className="text-sm font-bold text-foreground">{t('user.about.earn.title')}</h3>
               </div>
               <p className="text-[12px] text-muted-foreground leading-relaxed mb-2">
                 We are building a <strong className="text-foreground">Student Agent Network</strong> so anyone can earn small
@@ -592,8 +594,8 @@ export function UserMenuDrawer() {
 
             {/* Footer */}
             <div className="text-center pt-2 pb-1">
-              <p className="text-[10px] text-muted-foreground">Made with <Heart className="w-3 h-3 inline text-destructive" /> for Muktainagar</p>
-              <p className="text-[9px] text-muted-foreground/60 mt-0.5">© {new Date().getFullYear()} Muktainagar Daily. All rights reserved.</p>
+              <p className="text-[10px] text-muted-foreground">{t('user.about.footer').replace('❤', '')}<Heart className="w-3 h-3 inline text-destructive mx-1" /></p>
+              <p className="text-[9px] text-muted-foreground/60 mt-0.5">{t('user.about.copyright', { year: new Date().getFullYear() })}</p>
             </div>
           </div>
         </DrawerContent>

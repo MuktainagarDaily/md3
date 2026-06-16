@@ -483,5 +483,34 @@
   "error.502.title": "कनेक्शन त्रुटी",
   "error.502.desc": "आमच्या सर्व्हरमध्ये संवाद साधण्यात अडचण येत आहे. कृपया लवकरच पुन्हा प्रयत्न करा.",
   "error.503.title": "सेवा अनुपलब्ध",
-  "error.503.desc": "देखभालीसाठी सेवा तात्पुरती बंद आहे. कृपया नंतर पुन्हा तपासा."
+  "error.503.desc": "देखभालीसाठी सेवा तात्पुरती बंद आहे. कृपया नंतर पुन्हा तपासा.",
+
+  "user.guestUser": "पाहुणे वापरकर्ता",
+  "user.menu.openMenu": "वापरकर्ता मेनू उघडा",
+  "user.menu.back": "मागे",
+  "user.menu.title": "वापरकर्ता मेनू",
+  "user.menu.subtitle": "खाते आणि जलद नेव्हिगेशन",
+  "user.menu.listShop": "नवीन दुकान नोंदवा",
+  "user.menu.savedShops": "जतन केलेली दुकाने",
+  "user.menu.myShop": "माझे दुकान",
+  "user.menu.adminDashboard": "अ‍ॅडमिन डॅशबोर्ड",
+  "user.settings.title": "सेटिंग्ज",
+  "user.about.title": "बद्दल",
+  "user.about.subtitle": "मुक्ताईनगरमधील प्रत्येक गोष्टीसाठी तुमचा हायपरलोकल मार्गदर्शक",
+  "user.about.heroDesc": "मुक्ताईनगर, जळगाव जिल्हा, महाराष्ट्रासाठी सर्वात विश्वासार्ह हायपरलोकल व्यवसाय निर्देशिका. दुकाने, सेवा आणि दैनंदिन गरजा — सर्व एका ठिकाणी शोधा.",
+  "user.about.copyright": "© {year} मुक्ताईनगर डेली. सर्व हक्क राखीव.",
+
+  "saved.cancelSelection": "निवड रद्द करा",
+  "saved.unselect": "अनिवड करा",
+  "saved.cancel": "रद्द करा",
+  "saved.searchAria": "क्रमवारी",
+  "saved.browseShops": "दुकाने पहा",
+
+  "claim.signInBtn": "साइन इन",
+  "claim.cancel": "रद्द करा",
+  "claim.closeAria": "बंद करा",
+  "claim.phonePlaceholder": "9876543210",
+
+  "resetPassword.invalidLink.back": "साइन इनकडे परत",
+  "resetPassword.passwordPlaceholder": "••••••••"
 }

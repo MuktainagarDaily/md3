@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { MapPin, Mail, Lock, User as UserIcon, ArrowLeft, CheckCircle2, UserCircle2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { safeRelativePath } from '@/lib/utils';
+import { useT } from '@/i18n';
 
 type Mode = 'signin' | 'signup' | 'forgot';
 
@@ -61,6 +62,7 @@ const sanitize = (v: string) =>
 type FieldErrors = Partial<Record<'email' | 'password' | 'confirmPassword' | 'fullName', string>>;
 
 export default function Auth() {
+  const { t } = useT();
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -107,8 +109,7 @@ export default function Auth() {
   };
 
   const handleGuest = () => {
-    // Guest mode: no auth, simply browse the public app.
-    toast({ title: 'Browsing as guest', description: 'Some features need an account.' });
+    toast({ title: t('auth.browsingAsGuest'), description: t('auth.guestFeatureHint') });
     navigate(redirectTo);
   };
 
@@ -142,14 +143,14 @@ export default function Auth() {
       if (mode === 'signin') {
         const { error } = await signIn(cleanEmail, password);
         if (error) { setError(friendlyError(error.message)); return; }
-        toast({ title: 'Welcome back!', description: 'Signed in successfully.' });
+        toast({ title: t('auth.welcomeBack.toast'), description: t('auth.signedIn.toast') });
         navigate(redirectTo);
       } else if (mode === 'signup') {
         const { error } = await signUp(cleanEmail, password, cleanName || undefined);
         if (error) { setError(friendlyError(error.message)); return; }
         toast({
-          title: 'Account created',
-          description: 'Check your email to confirm your account, then sign in.',
+          title: t('auth.accountCreated.toast'),
+          description: t('auth.checkEmailToConfirm'),
         });
         setMode('signin');
         setPassword(''); setConfirmPassword('');
@@ -179,9 +180,9 @@ export default function Auth() {
         <div className="text-center mb-6">
           <div className="flex items-center justify-center gap-2 mb-1.5">
             <MapPin className="w-6 h-6 text-primary" />
-            <h1 className="text-xl font-bold text-foreground">Muktainagar Daily</h1>
+            <h1 className="text-xl font-bold text-foreground">{t('app.name')}</h1>
           </div>
-          <p className="text-muted-foreground text-sm">Local discovery, made simple</p>
+          <p className="text-muted-foreground text-sm">{t('auth.tagline')}</p>
         </div>
 
         <div className="bg-card rounded-2xl border border-border p-5 sm:p-6 shadow-lg">
@@ -194,7 +195,7 @@ export default function Auth() {
                   mode === 'signin' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
                 }`}
               >
-                Sign In
+                {t('common.signIn')}
               </button>
               <button
                 onClick={() => switchMode('signup')}
@@ -202,7 +203,7 @@ export default function Auth() {
                   mode === 'signup' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
                 }`}
               >
-                Sign Up
+                {t('common.signUp')}
               </button>
             </div>
           )}
@@ -212,19 +213,19 @@ export default function Auth() {
               onClick={() => switchMode('signin')}
               className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-4 transition-colors"
             >
-              <ArrowLeft className="w-4 h-4" /> Back to sign in
+              <ArrowLeft className="w-4 h-4" /> {t('auth.backToSignIn')}
             </button>
           )}
 
           <h2 className="font-bold text-lg text-foreground mb-1">
-            {mode === 'signin' && 'Welcome back'}
-            {mode === 'signup' && 'Create your account'}
-            {mode === 'forgot' && 'Reset your password'}
+            {mode === 'signin' && t('auth.signIn.title')}
+            {mode === 'signup' && t('auth.signUp.title')}
+            {mode === 'forgot' && t('auth.resetPassword.title')}
           </h2>
           <p className="text-sm text-muted-foreground mb-5">
-            {mode === 'signin' && 'Sign in to continue'}
-            {mode === 'signup' && 'Join Muktainagar Daily in seconds'}
-            {mode === 'forgot' && "We'll email you a reset link"}
+            {mode === 'signin' && t('auth.signIn.subtitle')}
+            {mode === 'signup' && t('auth.signUp.subtitle')}
+            {mode === 'forgot' && t('auth.forgot.subtitle')}
           </p>
 
           {forgotSent ? (
@@ -232,27 +233,27 @@ export default function Auth() {
               <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-3">
                 <CheckCircle2 className="w-6 h-6 text-primary" />
               </div>
-              <p className="font-semibold text-foreground mb-1">Check your inbox</p>
+              <p className="font-semibold text-foreground mb-1">{t('auth.forgot.checkInbox')}</p>
               <p className="text-sm text-muted-foreground mb-5">
-                If an account exists for <span className="font-medium text-foreground">{email}</span>, you'll receive a reset link shortly.
+                {t('auth.forgot.resetSent', { email })}
               </p>
               <button
                 onClick={() => switchMode('signin')}
                 className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg font-semibold text-sm hover:bg-primary/90 transition-colors"
               >
-                Back to sign in
+                {t('auth.backToSignIn')}
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
               {mode === 'signup' && (
-                <Field label="Full name" icon={<UserIcon className="w-4 h-4" />} error={fieldErrors.fullName}>
+                <Field label={t('auth.fullName')} icon={<UserIcon className="w-4 h-4" />} error={fieldErrors.fullName}>
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     onBlur={() => setFullName((v) => sanitize(v))}
-                    placeholder="Your name"
+                    placeholder={t('auth.placeholder.fullName')}
                     autoComplete="name"
                     maxLength={80}
                     className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
@@ -260,13 +261,13 @@ export default function Auth() {
                 </Field>
               )}
 
-              <Field label="Email" icon={<Mail className="w-4 h-4" />} error={fieldErrors.email}>
+              <Field label={t('auth.email')} icon={<Mail className="w-4 h-4" />} error={fieldErrors.email}>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   onBlur={() => setEmail((v) => sanitize(v).toLowerCase())}
-                  placeholder="you@example.com"
+                  placeholder={t('auth.placeholder.email')}
                   autoComplete="email"
                   inputMode="email"
                   required
@@ -276,7 +277,7 @@ export default function Auth() {
               </Field>
 
               {mode !== 'forgot' && (
-                <Field label="Password" icon={<Lock className="w-4 h-4" />} error={fieldErrors.password}>
+                <Field label={t('auth.password')} icon={<Lock className="w-4 h-4" />} error={fieldErrors.password}>
                   <input
                     type="password"
                     value={password}
@@ -292,7 +293,7 @@ export default function Auth() {
               )}
 
               {mode === 'signup' && (
-                <Field label="Confirm password" icon={<Lock className="w-4 h-4" />} error={fieldErrors.confirmPassword}>
+                <Field label={t('auth.confirmPassword')} icon={<Lock className="w-4 h-4" />} error={fieldErrors.confirmPassword}>
                   <input
                     type="password"
                     value={confirmPassword}
@@ -309,7 +310,7 @@ export default function Auth() {
 
               {mode === 'signup' && (
                 <p className="text-[11px] text-muted-foreground -mt-1">
-                  Use at least 6 characters with a letter and a number.
+                  {t('auth.passwordHint')}
                 </p>
               )}
 
@@ -323,12 +324,12 @@ export default function Auth() {
                 className="w-full bg-primary text-primary-foreground py-3 rounded-lg font-bold text-base hover:bg-primary/90 transition-colors disabled:opacity-60"
               >
                 {loading
-                  ? 'Please wait...'
+                  ? t('auth.loading')
                   : mode === 'signin'
-                  ? 'Sign In'
+                  ? t('common.signIn')
                   : mode === 'signup'
-                  ? 'Create account'
-                  : 'Send reset link'}
+                  ? t('auth.createAccount')
+                  : t('auth.sendResetLink')}
               </button>
 
               {mode === 'signin' && (
@@ -337,7 +338,7 @@ export default function Auth() {
                   onClick={() => switchMode('forgot')}
                   className="w-full text-center text-sm text-primary hover:underline font-medium"
                 >
-                  Forgot password?
+                  {t('auth.forgot')}
                 </button>
               )}
             </form>
@@ -348,7 +349,7 @@ export default function Auth() {
             <>
               <div className="flex items-center gap-2 my-4">
                 <div className="h-px flex-1 bg-border" />
-                <span className="text-[11px] uppercase tracking-wide text-muted-foreground">or</span>
+                <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{t('auth.or')}</span>
                 <div className="h-px flex-1 bg-border" />
               </div>
               <button
@@ -357,10 +358,10 @@ export default function Auth() {
                 className="w-full flex items-center justify-center gap-2 border border-border bg-background text-foreground py-2.5 rounded-lg font-semibold text-sm hover:bg-muted transition-colors"
               >
                 <UserCircle2 className="w-4 h-4" />
-                Continue as guest
+                {t('auth.continueAsGuest')}
               </button>
               <p className="text-[11px] text-center text-muted-foreground mt-2">
-                Browse shops without an account. Sign in to save favorites or claim a shop.
+                {t('auth.guestHint')}
               </p>
             </>
           )}
@@ -368,16 +369,16 @@ export default function Auth() {
 
         <p className="text-center text-xs text-muted-foreground mt-5">
           {mode === 'signin' && (
-            <>Don't have an account?{' '}
+            <>{t('auth.noAccount')}{' '}
               <button onClick={() => switchMode('signup')} className="text-primary font-semibold hover:underline">
-                Sign up
+                {t('common.signUp')}
               </button>
             </>
           )}
           {mode === 'signup' && (
-            <>Already have an account?{' '}
+            <>{t('auth.haveAccount')}{' '}
               <button onClick={() => switchMode('signin')} className="text-primary font-semibold hover:underline">
-                Sign in
+                {t('common.signIn')}
               </button>
             </>
           )}

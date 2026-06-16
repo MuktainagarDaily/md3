@@ -483,5 +483,34 @@
   "error.502.title": "Connection Error",
   "error.502.desc": "Our servers are having trouble communicating. Please try again shortly.",
   "error.503.title": "Service Unavailable",
-  "error.503.desc": "The service is temporarily down for maintenance. Please check back later."
+  "error.503.desc": "The service is temporarily down for maintenance. Please check back later.",
+
+  "user.guestUser": "Guest User",
+  "user.menu.openMenu": "Open user menu",
+  "user.menu.back": "Back",
+  "user.menu.title": "User Menu",
+  "user.menu.subtitle": "Account and quick navigation",
+  "user.menu.listShop": "List a New Shop",
+  "user.menu.savedShops": "Saved Shops",
+  "user.menu.myShop": "My Shop",
+  "user.menu.adminDashboard": "Admin Dashboard",
+  "user.settings.title": "Settings",
+  "user.about.title": "About",
+  "user.about.subtitle": "Your hyperlocal guide to everything in Muktainagar",
+  "user.about.heroDesc": "The most trusted hyperlocal business directory for Muktainagar, Jalgaon District, Maharashtra. Discover shops, services, and daily essentials — all in one place.",
+  "user.about.copyright": "© {year} Muktainagar Daily. All rights reserved.",
+
+  "saved.cancelSelection": "Cancel selection",
+  "saved.unselect": "Unselect",
+  "saved.cancel": "Cancel",
+  "saved.searchAria": "Sort",
+  "saved.browseShops": "Browse Shops",
+
+  "claim.signInBtn": "Sign In",
+  "claim.cancel": "Cancel",
+  "claim.closeAria": "Close",
+  "claim.phonePlaceholder": "9876543210",
+
+  "resetPassword.invalidLink.back": "Back to sign in",
+  "resetPassword.passwordPlaceholder": "••••••••"
 }
