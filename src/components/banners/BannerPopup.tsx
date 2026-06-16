@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { useT } from '@/i18n';
 import { useBannersForPlacement } from '@/hooks/useBanners';
 import {
   markPopupSeen,
@@ -14,8 +15,10 @@ import {
  * close_enable_seconds countdown reaches 0.
  */
 export function BannerPopup() {
+  const { t } = useT();
   const banners = useBannersForPlacement('popup');
   const banner = banners[0];
+
 
   const [open, setOpen] = useState(false);
   const [remaining, setRemaining] = useState(0);
@@ -111,14 +114,14 @@ export function BannerPopup() {
         <div className="mt-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex items-center gap-3 border-t border-border/50 bg-card">
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-foreground truncate">{banner.title}</p>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Sponsored</p>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t('banner.sponsored')}</p>
           </div>
           <button
             type="button"
             onClick={handleVisit}
             className="shrink-0 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-bold active:scale-95 transition"
           >
-            Visit
+            {t('banner.visit')}
           </button>
         </div>
       </div>

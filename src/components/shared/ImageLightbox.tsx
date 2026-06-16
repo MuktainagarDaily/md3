@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
+import { useT } from '@/i18n';
 
 /**
  * Fullscreen image viewer with close button + optional carousel.
@@ -22,6 +23,7 @@ export function ImageLightbox({
   alt: string;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const total = images.length;
   const [index, setIndex] = useState(() => Math.min(Math.max(0, startIndex), Math.max(0, total - 1)));
 
@@ -66,7 +68,7 @@ export function ImageLightbox({
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); prev(); }}
-            aria-label="Previous image"
+            aria-label={t('lightbox.prevAria')}
             className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
           >
             <ChevronLeft className="w-6 h-6" />
@@ -74,7 +76,7 @@ export function ImageLightbox({
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); next(); }}
-            aria-label="Next image"
+            aria-label={t('lightbox.nextAria')}
             className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
           >
             <ChevronRight className="w-6 h-6" />
@@ -136,6 +138,7 @@ function ZoomableImage({
   onBackdropTap: () => void;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const [loaded, setLoaded] = useState(false);
   const [scale, setScale] = useState(1);
   const [tx, setTx] = useState(0);
@@ -303,7 +306,7 @@ function ZoomableImage({
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onClose(); }}
-          aria-label="Close image"
+          aria-label={t('lightbox.closeAria')}
           className="absolute top-3 right-3 sm:top-4 sm:right-4 z-30 w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 active:scale-95 text-white flex items-center justify-center backdrop-blur-sm transition-colors shadow-lg ring-1 ring-white/20"
         >
           <X className="w-5 h-5" />
@@ -320,7 +323,7 @@ function ZoomableImage({
                 return ns;
               });
             }}
-            aria-label="Zoom in"
+            aria-label={t('lightbox.zoomInAria')}
             className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm ring-1 ring-white/20"
           >
             <ZoomIn className="w-5 h-5" />
@@ -335,7 +338,7 @@ function ZoomableImage({
                 return ns;
               });
             }}
-            aria-label="Zoom out"
+            aria-label={t('lightbox.zoomOutAria')}
             className="w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center backdrop-blur-sm ring-1 ring-white/20"
           >
             <ZoomOut className="w-5 h-5" />

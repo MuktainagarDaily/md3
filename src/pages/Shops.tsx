@@ -392,13 +392,13 @@ export default function Shops() {
         <div className="max-w-lg mx-auto">
           {/* Title row */}
           <div className="flex items-center gap-3 mb-3">
-            <button onClick={() => navigate('/')} aria-label="Back to home" className="p-1 shrink-0 hover:bg-primary-foreground/10 rounded-lg transition-colors">
+            <button onClick={() => navigate('/')} aria-label={t('shops.backHomeAria')} className="p-1 shrink-0 hover:bg-primary-foreground/10 rounded-lg transition-colors">
               <ArrowLeft className="w-6 h-6" />
             </button>
             <div className="min-w-0 flex-1">
               <h1 className="font-bold text-lg leading-tight truncate">{title}</h1>
               <p className="text-primary-foreground/70 text-xs">
-                {isLoading ? 'Loading...' : `${pagedShops.length} of ${filteredShops.length} shops • ${openCount} open now`}
+                {isLoading ? t('common.loading') : t('shops.loading.desc', { shown: pagedShops.length, total: filteredShops.length, open: openCount })}
               </p>
             </div>
             <UserMenuDrawer />
@@ -413,7 +413,7 @@ export default function Shops() {
               onChange={(e) => setLocalSearch(e.target.value)}
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
-              placeholder="Search by name, area, address..."
+              placeholder={t('shops.search.placeholder')}
               className="w-full pl-9 pr-10 py-2.5 rounded-xl text-foreground bg-card text-sm focus:outline-none focus:ring-2 focus:ring-secondary"
               autoComplete="off"
             />
@@ -421,7 +421,7 @@ export default function Shops() {
               <button
                 onClick={() => setLocalSearch('')}
                 className="absolute right-1 top-1/2 -translate-y-1/2 p-2 text-muted-foreground hover:text-foreground rounded-lg"
-                aria-label="Clear search"
+                aria-label={t('shops.clearSearch')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -472,7 +472,7 @@ export default function Shops() {
                   : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
               }`}
             >
-              🟢 Open Now
+              🟢 {t('shops.openNow')}
             </button>
 
             {/* Quick chips — Verified */}
@@ -484,7 +484,7 @@ export default function Shops() {
                   : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
               }`}
             >
-              <ShieldCheck className="w-3 h-3" /> Verified
+              <ShieldCheck className="w-3 h-3" /> {t('common.verified')}
             </button>
 
             {/* Quick chips — Top 3 categories */}
@@ -505,8 +505,8 @@ export default function Shops() {
             {/* Active filter pills (only for non-quick filters: areas, remaining categories, closed) */}
             {availability === 'closed' && (
               <span className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary">
-                🔴 Closed Now
-                <button onClick={() => removeFilter('availability')} aria-label="Remove Closed Now filter" className="ml-0.5 hover:opacity-70">
+                🔴 {t('shops.filter.closedNow')}
+                <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeClosedNowAria')} className="ml-0.5 hover:opacity-70">
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -514,7 +514,7 @@ export default function Shops() {
             {selectedAreas.map((area) => (
               <span key={area} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
                 📍 {area}
-                <button onClick={() => removeFilter('area', area)} aria-label={`Remove ${area} filter`} className="ml-0.5 hover:opacity-70">
+                <button onClick={() => removeFilter('area', area)} aria-label={t('shops.removeFilterAria', { label: area })} className="ml-0.5 hover:opacity-70">
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -527,7 +527,7 @@ export default function Shops() {
                 return (
                   <span key={cat} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
                     {opt?.icon} {label}
-                    <button onClick={() => removeFilter('category', cat)} aria-label={`Remove ${label} filter`} className="ml-0.5 hover:opacity-70">
+                    <button onClick={() => removeFilter('category', cat)} aria-label={t('shops.removeFilterAria', { label })} className="ml-0.5 hover:opacity-70">
                       <X className="w-3 h-3" />
                     </button>
                   </span>
@@ -564,13 +564,13 @@ export default function Shops() {
         {isError ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3">
             <AlertCircle className="w-10 h-10 text-destructive/60" />
-            <p className="font-semibold text-foreground">Failed to load shops</p>
-            <p className="text-sm text-muted-foreground">Check your connection and try again</p>
+            <p className="font-semibold text-foreground">{t('shops.error.title')}</p>
+            <p className="text-sm text-muted-foreground">{t('shops.error.desc')}</p>
             <button
               onClick={() => refetch()}
               className="mt-2 bg-primary text-primary-foreground px-6 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
             >
-              Retry
+              {t('common.retry')}
             </button>
           </div>
         ) : isLoading ? (
@@ -583,48 +583,48 @@ export default function Shops() {
             {localSearch && activeFilterCount === 0 ? (
               <>
                 <p className="text-4xl mb-3">🔍</p>
-                <p className="font-semibold text-foreground">No shops match "{localSearch}"</p>
-                <p className="text-sm text-muted-foreground mt-1">Try a different name, area, or phone number</p>
+                <p className="font-semibold text-foreground">{t('shops.empty.search', { query: localSearch })}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('shops.empty.search.hint')}</p>
                 <div className="flex justify-center gap-2 mt-4">
                   <button
                     onClick={() => setLocalSearch('')}
                     className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
-                    Clear search
+                    {t('shops.clearSearch')}
                   </button>
                   <button
                     onClick={() => navigate('/')}
                     className="bg-muted text-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
-                    Browse categories
+                    {t('shops.browseCategories')}
                   </button>
                 </div>
               </>
             ) : verifiedOnly && activeFilterCount === 1 ? (
               <>
                 <p className="text-4xl mb-3">✅</p>
-                <p className="font-semibold text-foreground">No verified shops yet</p>
-                <p className="text-sm text-muted-foreground mt-1">Check back soon as more shops get verified</p>
+                <p className="font-semibold text-foreground">{t('shops.empty.verified.title')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('shops.empty.verified.hint')}</p>
                 <div className="flex justify-center gap-2 mt-4">
                   <button
                     onClick={() => setVerifiedOnly(false)}
                     className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
-                    View all shops
+                    {t('shops.empty.verified.cta')}
                   </button>
                 </div>
               </>
             ) : availability === 'open' && activeFilterCount === 1 ? (
               <>
                 <p className="text-4xl mb-3">🌙</p>
-                <p className="font-semibold text-foreground">No shops open right now</p>
-                <p className="text-sm text-muted-foreground mt-1">Try browsing all shops to find what you need</p>
+                <p className="font-semibold text-foreground">{t('shops.empty.open.title')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('shops.empty.open.hint')}</p>
                 <div className="flex justify-center gap-2 mt-4">
                   <button
                     onClick={() => setAvailability('all')}
                     className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
-                    Show all shops
+                    {t('shops.empty.open.cta')}
                   </button>
                 </div>
               </>
@@ -632,27 +632,27 @@ export default function Shops() {
               <>
                 <p className="text-4xl mb-3">📍</p>
                 <p className="font-semibold text-foreground">
-                  No shops found in {selectedAreas.length === 1 ? selectedAreas[0] : 'selected areas'}
+                  {t('shops.empty.area.title', { area: selectedAreas.length === 1 ? selectedAreas[0] : t('shops.empty.area.multipleAreas') })}
                 </p>
-                <p className="text-sm text-muted-foreground mt-1">Try a different area or browse all shops</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('shops.empty.area.hint')}</p>
                 <div className="flex justify-center gap-2 mt-4">
                   <button
                     onClick={() => setSelectedAreas([])}
                     className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
-                    Clear area filter
+                    {t('shops.empty.area.cta')}
                   </button>
                 </div>
               </>
             ) : activeFilterCount > 0 ? (
               <>
                 <p className="text-4xl mb-3">🔍</p>
-                <p className="font-semibold text-foreground">No shops match these filters</p>
+                <p className="font-semibold text-foreground">{t('shops.empty.filters.title')}</p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Try relaxing one of your {activeFilterCount} active filter{activeFilterCount > 1 ? 's' : ''} to see more results.
+                  {t('shops.empty.filters.hint', { count: activeFilterCount })}
                 </p>
                 <div className="mt-5 max-w-sm mx-auto">
-                  <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">Remove a filter</p>
+                  <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">{t('shops.empty.filters.removeLabel')}</p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {availability !== 'all' && (
                       <button
@@ -660,7 +660,7 @@ export default function Shops() {
                         className="inline-flex items-center gap-1.5 bg-muted text-foreground px-3 py-1.5 rounded-full text-xs font-medium hover:bg-muted/70 active:scale-95 transition-all"
                       >
                         <X className="w-3 h-3" />
-                        {availability === 'open' ? 'Open now' : 'Closed now'}
+                        {availability === 'open' ? t('shops.filters.openShort') : t('shops.filters.closedShort')}
                       </button>
                     )}
                     {verifiedOnly && (
@@ -669,7 +669,7 @@ export default function Shops() {
                         className="inline-flex items-center gap-1.5 bg-muted text-foreground px-3 py-1.5 rounded-full text-xs font-medium hover:bg-muted/70 active:scale-95 transition-all"
                       >
                         <X className="w-3 h-3" />
-                        Verified only
+                        {t('shops.empty.filters.verifiedOnly')}
                       </button>
                     )}
                     {selectedAreas.map((a) => (
@@ -699,21 +699,21 @@ export default function Shops() {
                     onClick={() => { setAvailability('all'); setSelectedAreas([]); setSelectedCategories([]); setVerifiedOnly(false); }}
                     className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
-                    Clear all filters
+                    {t('shops.empty.filters.clearAll')}
                   </button>
                 </div>
               </>
             ) : (
               <>
                 <p className="text-4xl mb-3">🏪</p>
-                <p className="font-semibold text-foreground">No shops listed yet</p>
-                <p className="text-sm text-muted-foreground mt-1">Be the first to list your shop!</p>
+                <p className="font-semibold text-foreground">{t('shops.empty.none.title')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('shops.empty.none.hint')}</p>
                 <div className="flex justify-center gap-2 mt-4">
                   <button
                     onClick={() => navigate('/')}
                     className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
-                    Go Home
+                    {t('error.goHome')}
                   </button>
                 </div>
               </>
@@ -744,7 +744,7 @@ export default function Shops() {
                   disabled={safePage <= 1}
                   className="px-3 py-2 rounded-lg border border-border text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted"
                 >
-                  ‹ Back
+                  {t('shops.pagination.back')}
                 </button>
                 {(() => {
                   const items: React.ReactNode[] = [];
@@ -777,13 +777,13 @@ export default function Shops() {
                   disabled={safePage >= totalPages}
                   className="px-3 py-2 rounded-lg border border-border text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted"
                 >
-                  Next ›
+                  {t('shops.pagination.next')}
                 </button>
               </div>
             )}
             {filteredShops.length > 0 && (
               <p className="text-center text-xs text-muted-foreground mt-3">
-                Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredShops.length)} of {filteredShops.length} shops
+                {t('shops.pagination.info', { from: (safePage - 1) * PAGE_SIZE + 1, to: Math.min(safePage * PAGE_SIZE, filteredShops.length), total: filteredShops.length })}
               </p>
             )}
           </>
@@ -795,7 +795,7 @@ export default function Shops() {
         <DrawerContent className="max-h-[85vh]">
           <DrawerHeader className="flex items-center justify-between px-5 pt-4 pb-2">
             <DrawerTitle className="text-base font-bold">{t('filters.title')}</DrawerTitle>
-            <DrawerDescription className="sr-only">Filter shops by availability, area, and category</DrawerDescription>
+            <DrawerDescription className="sr-only">{t('shops.filtersDrawerDesc')}</DrawerDescription>
             {(sheetAvailability !== 'all' || sheetAreas.length > 0 || sheetCategories.length > 0 || sheetVerifiedOnly) && (
               <button onClick={handleClearAll} className="text-sm text-primary font-semibold hover:opacity-70">
                 {t('filters.clearAll')}
@@ -850,7 +850,7 @@ export default function Shops() {
                       type="text"
                       value={areaSearch}
                       onChange={(e) => setAreaSearch(e.target.value)}
-                      placeholder="Search areas..."
+                      placeholder={t('shops.areaSearchPlaceholder')}
                       className="w-full pl-8 pr-3 py-2 rounded-lg text-sm border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary/50"
                     />
                   </div>

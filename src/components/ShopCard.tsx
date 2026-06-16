@@ -105,7 +105,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
                   <span
                     className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold leading-none"
                     style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
-                    title="Verified by Muktainagar Daily"
+                    title={t('shop.verifiedTitle')}
                   >
                     <ShieldCheck className="w-2.5 h-2.5" /> Verified
                   </span>

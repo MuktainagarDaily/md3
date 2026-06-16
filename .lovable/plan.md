@@ -1,55 +1,74 @@
-# Consistent Banner Image Aspect Ratio
-
-## Problem
-
-The shop banner image looks different in different places because the **upload form lets the user crop freeform**, but the **shop card and shop detail page force a fixed `16/9` frame with `object-cover`**. That mismatch crops the user's chosen image again at display time, and the visible area can differ between desktop and mobile (e.g. portrait crops get heavily cut on wide screens, panoramic crops get cut on phones).
-
-Today:
-- `ImageCropPicker` (form) — free aspect crop, defaults to full image.
-- `ShopCard` — wraps image in `aspectRatio: 16/9` + `object-cover`.
-- `ShopDetail` — wraps image in `aspectRatio: 16/9` + `object-cover`.
-- Preview thumbnails in the form use `h-40 object-cover` (different shape again).
-
 ## Goal
+Convert remaining hardcoded English strings on the **public, auth, and shared** surfaces to `t()` calls backed by new keys in `src/i18n/en.json`. Marathi (`mr.json`) gets the same keys with **empty values** so the existing English-fallback path in `useT()` renders English until the Marathi Backfill tool fills them later. Admin dashboard and admin modals are explicitly out of scope.
 
-What the user crops in the form is exactly what shows on the card and detail page, on every screen size.
+## Files to update (in-place `t()` swaps only)
 
-## Plan
+Public pages
+- `src/pages/Home.tsx` — `aria-label="Search shops"`, "Remove Closed Now filter", drawer sr-only description, hero `title` attr.
+- `src/pages/Shops.tsx` — back button aria, search placeholder, "Clear search", remove-filter arias, all empty/error state headings + descriptions (Failed to load, No verified shops yet, No shops open right now, No shops match these filters, No shops listed yet, "Remove a filter", area search placeholder, drawer description).
+- `src/pages/ShopDetail.tsx` — "Shop not found", back aria, "WhatsApp", "Share".
+- `src/pages/SavedShops.tsx`, `src/pages/Auth.tsx`, `src/pages/ResetPassword.tsx`, `src/pages/MyShop.tsx` — `PageSeo title` strings via `t()`.
 
-1. **Lock the crop tool to 16:9.**
-   - In `src/components/shared/ImageCropPicker.tsx`:
-     - Add an optional `aspectRatio` prop (default `16/9`) so it stays reusable.
-     - On image load, initialize `crop` to the largest 16:9 rectangle that fits inside the rendered image (centered).
-     - In `onPointerMove`, when resizing from any corner, constrain `nh = nw / aspect` (and clamp inside bounds). Moves stay unchanged.
-     - Keep the minimum size logic but apply it on the width and derive height.
+Shared components
+- `src/components/ShopCard.tsx` — verified badge `title`.
+- `src/components/shared/ClaimedBadge.tsx` — `title="Claimed by owner"`.
+- `src/components/shared/AmenitiesPicker.tsx` — custom amenity placeholder.
+- `src/components/shared/TimePickerField.tsx` — Hour / Minute / AM-or-PM / Clear time arias.
+- `src/components/shared/ImageLightbox.tsx` — Previous/Next/Close/Zoom in/Zoom out arias.
+- `src/components/shared/ImageCropPicker.tsx` — Rotate / Reset `title` attrs.
+- `src/components/banners/BannerPreview.tsx`, `src/components/banners/BannerPopup.tsx` — "Sponsored" label.
+- `src/components/RequestListingModal.tsx` line 600 — follow-up placeholder.
+- `src/components/myshop/ShopPreviewSheet.tsx` — "Card view" / "Detail page" tab labels.
 
-2. **Make the form preview match the live display shape.**
-   - In `ImageCropPicker` "already uploaded" branch (line 219): change `w-full h-40 object-cover` → `w-full object-cover` with `style={{ aspectRatio: '16 / 9' }}`.
-   - In `RequestListingModal.tsx` line 591 cropped preview (`mt-2 w-full h-32 object-cover`): same change to 16/9.
+Intentionally **skipped**
+- `src/components/admin/**` and `src/pages/AdminDashboard.tsx` (admin scope deferred per your answer).
+- `src/components/shared/TranslateAllButton.tsx` (admin-form helper only).
+- `src/components/shared/ErrorPage.tsx` (already fully `t()`-driven).
+- `sonner`/`toast()` strings, `console.error` messages, dev-only logs.
+- shadcn primitives under `src/components/ui/**`.
 
-3. **Ensure card and detail page render the image identically.**
-   - `ShopCard.tsx` line 75 — already `aspectRatio: '16/9'` with `ShopImage` (`object-cover`). Confirm wrapper has no extra `max-height` overrides and that `ShopImage` fills with `w-full h-full object-cover` (it does, line 26). No change needed beyond verifying.
-   - `ShopDetail.tsx` line 298 — already `aspectRatio: '16/9'`. Verify the parent container doesn't impose a different max width that distorts it on desktop, and that no `md:` / `lg:` class overrides the ratio. Remove any responsive height overrides if present.
+## i18n key additions
+Add ~50 keys to `src/i18n/en.json` under existing namespaces, and the same keys with `""` empty values to `src/i18n/mr.json` (so `t()` falls back to English until backfilled).
 
-4. **Other upload entry points using the same picker.**
-   - `ShopModal.tsx`, `MyShopEditPage`, etc. — because `ImageCropPicker` now defaults to 16:9, all callers automatically inherit the lock. No per-caller change required unless a caller passes a different `aspectRatio`.
+Namespace layout (additive only — no rename of existing keys):
+```
+shops.empty.failed.title / .desc
+shops.empty.search.desc
+shops.empty.verified.title / .desc
+shops.empty.openNow.title / .desc
+shops.empty.area.desc
+shops.empty.filters.title
+shops.empty.removeFilterHint
+shops.empty.none.title / .desc
+shops.search.placeholder
+shops.search.clearAria
+shops.backHomeAria
+shops.removeClosedNowAria
+shops.filtersDrawerDesc
+shops.areaSearchPlaceholder
+shopDetail.notFound
+shopDetail.backAria
+shopDetail.whatsapp
+shopDetail.share
+home.searchAria
+home.heroTitleAttr
+shopCard.verifiedTitle
+shopCard.claimedTitle
+amenities.customPlaceholder
+timePicker.hourAria / .minuteAria / .ampmAria / .clearAria
+lightbox.prevAria / .nextAria / .closeAria / .zoomInAria / .zoomOutAria
+imageCrop.rotateTitle / .resetTitle
+banner.sponsored
+request.followUpPlaceholder
+myshop.preview.cardTab / .detailTab
+seo.title.auth / .resetPassword / .savedShops / .myShop
+```
 
-## Technical Notes
+## Validation
+- After edits, run `tsc --noEmit` is automatic; verify build is green.
+- Spot-check Home, Shops, ShopDetail in EN (renders new keys) and MR (falls back to EN because mr values are empty) — confirm no `t.foo.bar` key strings leak to the UI.
+- Confirm admin pages untouched by diffing only the files listed above.
 
-- 16:9 is chosen because both display surfaces already use it; this minimizes visual change to existing listings (existing images keep rendering with `object-cover` as today).
-- Output blob still uses the cropped pixels at up to 1200px on the long edge — unchanged.
-- The aspect-lock only affects new crops; previously saved images are not re-cropped. They will continue to be `object-cover`'d into the 16:9 frame as today.
-- No backend / DB / RLS changes.
-
-## Files to Edit
-
-- `src/components/shared/ImageCropPicker.tsx` — add aspect lock + initial 16:9 crop + 16:9 thumbnail.
-- `src/components/RequestListingModal.tsx` — preview thumbnail to 16:9.
-- `src/components/ShopCard.tsx` — verify (likely no change).
-- `src/pages/ShopDetail.tsx` — verify (likely no change).
-
-## Out of Scope
-
-- Changing the display aspect ratio away from 16:9.
-- Re-cropping existing shop images.
-- Multi-image gallery layout changes.
+## Out of scope / follow-ups
+- Admin dashboard i18n sweep (~178 strings) — separate task when you're ready.
+- Marathi translations for the new keys — use the existing Marathi Backfill admin tool, or a future bulk pass.

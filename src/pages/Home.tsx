@@ -603,17 +603,17 @@ export default function Home() {
               onChange={(e) => setSearch(e.target.value)}
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
-              placeholder="दुकान, सेवा किंवा भाग शोधा…"
+              placeholder={t('home.search.placeholder')}
               className="w-full pl-10 pr-[88px] py-3.5 rounded-xl text-foreground bg-card text-sm shadow-xl focus:outline-none focus:ring-2 focus:ring-primary/50 transition-shadow"
               autoComplete="off"
             />
             <button
               type="submit"
-              aria-label="Search shops"
+              aria-label={t('shops.searchSubmit')}
               className="absolute right-2 top-1/2 -translate-y-1/2 font-semibold text-xs sm:text-sm px-3 py-2 rounded-lg transition-colors active:scale-95 whitespace-nowrap"
               style={{ background: 'hsl(var(--secondary))', color: 'hsl(var(--secondary-foreground))' }}
             >
-              Search
+              {t('shops.searchSubmit')}
             </button>
 
             {/* Autocomplete suggestions dropdown */}
@@ -643,7 +643,7 @@ export default function Home() {
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              Filters
+              {t('shops.filters')}
               {activeFilterCount > 0 && (
                 <span className="bg-primary text-primary-foreground rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold leading-none">
                   {activeFilterCount}
@@ -669,8 +669,8 @@ export default function Home() {
             {/* Active filter pills for non-quick filters */}
             {availability === 'closed' && (
               <span className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary">
-                🔴 Closed Now
-                <button onClick={() => removeFilter('availability')} aria-label="Remove Closed Now filter" className="ml-0.5 hover:opacity-70">
+                🔴 {t('shops.filter.closedNow')}
+                <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeClosedNowAria')} className="ml-0.5 hover:opacity-70">
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -889,7 +889,7 @@ export default function Home() {
         <DrawerContent className="max-h-[85vh]">
           <DrawerHeader className="flex items-center justify-between px-5 pt-4 pb-2">
             <DrawerTitle className="text-base font-bold">{t('filters.title')}</DrawerTitle>
-            <DrawerDescription className="sr-only">Filter shops by availability, area, and category</DrawerDescription>
+            <DrawerDescription className="sr-only">{t('shops.filtersDrawerDesc')}</DrawerDescription>
             {(sheetAvailability !== 'all' || sheetAreas.length > 0 || sheetCategories.length > 0 || sheetVerifiedOnly) && (
               <button onClick={handleClearAll} className="text-sm text-primary font-semibold hover:opacity-70">
                 {t('filters.clearAll')}

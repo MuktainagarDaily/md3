@@ -1,4 +1,5 @@
 import { BadgeCheck } from 'lucide-react';
+import { useT } from '@/i18n';
 
 /**
  * Inline "Claimed" chip — visually mirrors the Verified chip but in
@@ -10,9 +11,11 @@ import { BadgeCheck } from 'lucide-react';
  *  - 'md' — used on the Shop Detail page name row
  */
 export function ClaimedBadge({ size = 'sm' }: { size?: 'sm' | 'md' }) {
+  const { t } = useT();
   const isMd = size === 'md';
   const padding = isMd ? 'text-xs px-2 py-0.5' : 'text-[10px] px-1.5 py-0.5';
   const icon = isMd ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5';
+  const tooltip = t('shop.claimedTooltip');
 
   return (
     <div className="relative group inline-flex">
@@ -20,9 +23,9 @@ export function ClaimedBadge({ size = 'sm' }: { size?: 'sm' | 'md' }) {
         tabIndex={0}
         className={`inline-flex items-center gap-1 rounded-full font-semibold cursor-default select-none leading-none ${padding}`}
         style={{ background: 'hsl(var(--success) / 0.12)', color: 'hsl(var(--success))' }}
-        title="Claimed by owner"
+        title={tooltip}
       >
-        <BadgeCheck className={icon} /> Claimed
+        <BadgeCheck className={icon} /> {t('common.claimed')}
       </span>
       {/* Tooltip — same pattern as the Verified badge on Shop Detail */}
       <div
@@ -36,7 +39,7 @@ export function ClaimedBadge({ size = 'sm' }: { size?: 'sm' | 'md' }) {
           color: 'hsl(var(--success-foreground))',
         }}
       >
-        Claimed by owner
+        {tooltip}
         <span
           className="absolute -top-1 left-3 w-2 h-2 rotate-45"
           style={{ background: 'hsl(var(--success))' }}

@@ -595,9 +595,9 @@ export function RequestListingModal({ onClose }: Props) {
             )}
           </Field>
 
-          <Field label="Your Name (optional)">
+          <Field label={t('request.submitterNameLabel')}>
             <input value={form.submitter_name} onChange={(e) => set('submitter_name', e.target.value)}
-              className={inputCls} placeholder="So we can follow up if needed" maxLength={80} />
+              className={inputCls} placeholder={t('request.followUpPlaceholder')} maxLength={80} />
           </Field>
 
           {/* ── Truth confirmation ───────────────────────────── */}

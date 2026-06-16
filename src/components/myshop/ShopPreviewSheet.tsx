@@ -13,6 +13,7 @@ import { ShopImage } from '@/components/shared/ShopImage';
 import { StatusChip } from '@/components/shared/StatusChip';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { formatTime, isShopOpen } from '@/lib/shopUtils';
+import { useT } from '@/i18n';
 
 interface FormShape {
   name: string;
@@ -37,6 +38,7 @@ interface Props {
 }
 
 export function ShopPreviewSheet({ open, onOpenChange, shop, form, imageUrl, previewBlobUrl }: Props) {
+  const { t } = useT();
   const effectiveImage = previewBlobUrl || imageUrl || null;
 
   // Build a shop-shaped object that ShopCard understands, mixing saved
@@ -78,18 +80,18 @@ export function ShopPreviewSheet({ open, onOpenChange, shop, form, imageUrl, pre
       <DialogContent className="max-w-md p-0 gap-0 overflow-hidden">
         <DialogHeader className="px-4 pt-4 pb-2">
           <DialogTitle className="flex items-center gap-2 text-base">
-            <Eye className="w-4 h-4 text-primary" /> Customer preview
+            <Eye className="w-4 h-4 text-primary" /> {t('myshop.preview.title')}
           </DialogTitle>
           <p className="text-[11px] text-muted-foreground">
-            How your shop will appear once changes are saved.
+            {t('myshop.preview.subtitle')}
           </p>
         </DialogHeader>
 
         <Tabs defaultValue="card" className="w-full">
           <div className="px-4">
             <TabsList className="w-full grid grid-cols-2">
-              <TabsTrigger value="card">Card view</TabsTrigger>
-              <TabsTrigger value="detail">Detail page</TabsTrigger>
+              <TabsTrigger value="card">{t('myshop.preview.cardTab')}</TabsTrigger>
+              <TabsTrigger value="detail">{t('myshop.preview.detailTab')}</TabsTrigger>
             </TabsList>
           </div>
 

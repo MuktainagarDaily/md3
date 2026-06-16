@@ -5,6 +5,7 @@
  */
 import { useState, useMemo } from 'react';
 import { X, Plus, Sparkles } from 'lucide-react';
+import { useT } from '@/i18n';
 
 export const PRESET_AMENITIES = [
   'Parking',
@@ -23,7 +24,9 @@ interface Props {
 }
 
 export function AmenitiesPicker({ value, onChange }: Props) {
+  const { t } = useT();
   const [customInput, setCustomInput] = useState('');
+
 
   const valueSet = useMemo(
     () => new Set(value.map((v) => v.trim().toLowerCase())),
@@ -94,7 +97,7 @@ export function AmenitiesPicker({ value, onChange }: Props) {
               addCustom();
             }
           }}
-          placeholder="Add custom amenity (e.g. Pet Friendly)"
+          placeholder={t('amenities.customPlaceholder')}
           className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           maxLength={40}
         />
@@ -105,7 +108,7 @@ export function AmenitiesPicker({ value, onChange }: Props) {
           className="shrink-0 px-3 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1"
           style={{ background: 'hsl(var(--primary) / 0.12)', color: 'hsl(var(--primary))' }}
         >
-          <Plus className="w-3.5 h-3.5" /> Add
+          <Plus className="w-3.5 h-3.5" /> {t('amenities.add')}
         </button>
       </div>
 

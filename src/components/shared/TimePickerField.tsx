@@ -5,6 +5,7 @@
  *   AM/PM or hour doesn't get overwritten before the parent re-renders.
  */
 import React, { useState, useEffect } from 'react';
+import { useT } from '@/i18n';
 
 interface TimePickerFieldProps {
   value: string; // "HH:MM" 24h or ""
@@ -39,6 +40,7 @@ const selectCls =
   'flex-1 px-2 py-2.5 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer appearance-none text-center';
 
 export function TimePickerField({ value, onChange, label, optional, error }: TimePickerFieldProps) {
+  const { t } = useT();
   // Internal state — independent of parent re-render timing
   const [hour, setHour]     = useState<string>(() => to12h(value).hour);
   const [minute, setMinute] = useState<string>(() => to12h(value).minute);
@@ -99,9 +101,9 @@ export function TimePickerField({ value, onChange, label, optional, error }: Tim
           value={hour}
           onChange={(e) => handleHour(e.target.value)}
           className={selectCls + (error ? ' border-destructive' : '')}
-          aria-label="Hour"
+          aria-label={t('timePicker.hourAria')}
         >
-          <option value="">Hr</option>
+          <option value="">{t('timePicker.hourShort')}</option>
           {HOURS.map((h) => (
             <option key={h} value={h}>{h.padStart(2, '0')}</option>
           ))}
@@ -114,9 +116,9 @@ export function TimePickerField({ value, onChange, label, optional, error }: Tim
           value={minute}
           onChange={(e) => handleMinute(e.target.value)}
           className={selectCls + (error ? ' border-destructive' : '')}
-          aria-label="Minute"
+          aria-label={t('timePicker.minuteAria')}
         >
-          <option value="">Min</option>
+          <option value="">{t('timePicker.minuteShort')}</option>
           {MINUTES.map((m) => (
             <option key={m} value={m}>{m}</option>
           ))}
@@ -127,7 +129,7 @@ export function TimePickerField({ value, onChange, label, optional, error }: Tim
           value={ampm}
           onChange={(e) => handleAmpm(e.target.value as 'AM' | 'PM')}
           className={selectCls + (error ? ' border-destructive' : '') + ' max-w-[64px]'}
-          aria-label="AM or PM"
+          aria-label={t('timePicker.ampmAria')}
         >
           <option value="AM">AM</option>
           <option value="PM">PM</option>
@@ -139,7 +141,7 @@ export function TimePickerField({ value, onChange, label, optional, error }: Tim
             type="button"
             onClick={clear}
             className="px-2 py-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors text-xs font-semibold shrink-0"
-            aria-label="Clear time"
+            aria-label={t('timePicker.clearAria')}
           >
             ✕
           </button>

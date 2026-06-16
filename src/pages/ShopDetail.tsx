@@ -166,12 +166,12 @@ export default function ShopDetail() {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3 px-4">
         <p className="text-4xl">😕</p>
-        <p className="font-semibold text-foreground">Shop not found</p>
+        <p className="font-semibold text-foreground">{t('shop.notFound')}</p>
         <button
           onClick={() => navigate('/')}
           className="bg-primary text-primary-foreground px-6 py-2 rounded-lg font-semibold"
         >
-          Go Home
+          {t('error.goHome')}
         </button>
       </div>
     );
@@ -266,7 +266,7 @@ export default function ShopDetail() {
         <div className="max-w-lg mx-auto flex items-center gap-3">
           <button
             onClick={() => goBack('/shops')}
-            aria-label="Back"
+            aria-label={t('common.back')}
             className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors shrink-0"
           >
             <ArrowLeft className="w-6 h-6" />
@@ -583,7 +583,7 @@ export default function ShopDetail() {
               style={{ background: 'hsl(142 70% 45% / 0.12)', color: 'hsl(142 70% 35%)' }}
             >
               <MessageCircle className="w-5 h-5" />
-              <span>WhatsApp</span>
+              <span>{t('shop.whatsapp')}</span>
             </a>
           )}
           {mapsUrl && (
@@ -595,7 +595,7 @@ export default function ShopDetail() {
               style={{ background: 'hsl(211 100% 45% / 0.1)', color: 'hsl(211 100% 40%)' }}
             >
               <Navigation className="w-5 h-5" />
-              <span>Maps</span>
+              <span>{t('shop.maps')}</span>
             </a>
           )}
           <button
@@ -607,7 +607,7 @@ export default function ShopDetail() {
             }}
           >
             <Share2 className="w-5 h-5" />
-            <span>Share</span>
+            <span>{t('shop.share')}</span>
           </button>
         </div>
         {/* iOS safe-area spacer */}
