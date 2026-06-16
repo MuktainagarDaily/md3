@@ -758,6 +758,7 @@ function SyncBadge({
 
 /* ─── Engagement card (30-day) ───────────────────────────────────── */
 function EngagementCard({ shopId }: { shopId: string }) {
+  const { t } = useT();
   const { data, isLoading } = useQuery({
     queryKey: ['my-shop-engagement', shopId],
     queryFn: async () => {
@@ -776,14 +777,14 @@ function EngagementCard({ shopId }: { shopId: string }) {
 
   return (
     <div className="bg-card rounded-2xl border border-border p-4">
-      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-3">Engagement (last 30 days)</p>
+      <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-3">{t('myShop.engagement.title')}</p>
       {isLoading ? (
         <div className="text-center py-4"><Loader2 className="w-4 h-4 animate-spin inline text-muted-foreground" /></div>
       ) : (
         <div className="grid grid-cols-3 gap-3">
-          <Stat icon={<Phone className="w-4 h-4" />} label="Calls" value={data?.calls ?? 0} tone="primary" />
-          <Stat icon={<MessageCircle className="w-4 h-4" />} label="WhatsApp" value={data?.waps ?? 0} tone="success" />
-          <Stat icon={<span className="text-base">📈</span>} label="Total" value={data?.total ?? 0} tone="muted" />
+          <Stat icon={<Phone className="w-4 h-4" />} label={t('myShop.engagement.calls')} value={data?.calls ?? 0} tone="primary" />
+          <Stat icon={<MessageCircle className="w-4 h-4" />} label={t('myShop.engagement.whatsapp')} value={data?.waps ?? 0} tone="success" />
+          <Stat icon={<span className="text-base">📈</span>} label={t('myShop.engagement.total')} value={data?.total ?? 0} tone="muted" />
         </div>
       )}
     </div>
@@ -823,6 +824,7 @@ function Centered({ children }: { children: React.ReactNode }) {
 
 function RedirectToAuth() {
   const navigate = useNavigate();
+  const { t } = useT();
   useEffect(() => { navigate('/auth?next=/my-shop', { replace: true }); }, [navigate]);
-  return <Centered>Redirecting…</Centered>;
+  return <Centered>{t('myShop.redirecting')}</Centered>;
 }
