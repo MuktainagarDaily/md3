@@ -17,6 +17,7 @@ import {
   Monitor, Smartphone, Image as ImageIcon, AlertTriangle, Check,
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
+import { useT } from '@/i18n';
 
 interface Props {
   onCropComplete: (blob: Blob, previewUrl: string) => void;
