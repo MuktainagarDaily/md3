@@ -510,11 +510,11 @@ export function UserMenuDrawer() {
               </div>
               <ul className="space-y-1.5">
                 {[
-                  { icon: <Search className="w-3.5 h-3.5" />, text: 'Search & browse shops by category and area' },
-                  { icon: <Phone className="w-3.5 h-3.5" />, text: 'One-tap call & WhatsApp for any business' },
-                  { icon: <MapPin className="w-3.5 h-3.5" />, text: 'Google Maps directions to every listing' },
-                  { icon: <Bookmark className="w-3.5 h-3.5" />, text: 'Save favourite shops for quick access' },
-                  { icon: <Users className="w-3.5 h-3.5" />, text: 'Free shop listing requests with admin moderation' },
+                  { icon: <Search className="w-3.5 h-3.5" />, text: t('about.feature.search') },
+                  { icon: <Phone className="w-3.5 h-3.5" />, text: t('about.feature.call') },
+                  { icon: <MapPin className="w-3.5 h-3.5" />, text: t('about.feature.maps') },
+                  { icon: <Bookmark className="w-3.5 h-3.5" />, text: t('about.feature.bookmarks') },
+                  { icon: <Users className="w-3.5 h-3.5" />, text: t('about.feature.listing') },
                 ].map((item, i) => (
                   <li key={i} className="flex items-start gap-2 text-[12px] text-muted-foreground">
                     <span className="mt-0.5 text-primary shrink-0">{item.icon}</span>
@@ -532,18 +532,18 @@ export function UserMenuDrawer() {
               </div>
               <ul className="space-y-1.5">
                 {[
-                  { icon: <Briefcase className="w-3.5 h-3.5" />, text: 'Local Jobs & hiring — shops, factories & daily-wage openings near you' },
-                  { icon: <Wrench className="w-3.5 h-3.5" />, text: 'Quick Numbers — plumbers, electricians, masons, painters & more on speed dial' },
-                  { icon: <Truck className="w-3.5 h-3.5" />, text: 'E-rickshaw stands, timings & driver contacts' },
-                  { icon: <MapPin className="w-3.5 h-3.5" />, text: 'GPS Garbage Tracker — know when the khachra wali gadi is approaching your area' },
-                  { icon: <Megaphone className="w-3.5 h-3.5" />, text: 'Useful Announcements — water schedules, power cuts & civic alerts' },
-                  { icon: <Search className="w-3.5 h-3.5" />, text: 'Lost & Found — report and find missing items in the locality' },
-                  { icon: <Newspaper className="w-3.5 h-3.5" />, text: 'Local News — village and town headlines that actually matter to you' },
-                  { icon: <Landmark className="w-3.5 h-3.5" />, text: 'Banks, Government Offices & ATMs with hours and contacts' },
-                  { icon: <Stethoscope className="w-3.5 h-3.5" />, text: 'Hospitals, Clinics & Emergency services directory' },
-                  { icon: <School className="w-3.5 h-3.5" />, text: 'Schools, Colleges & Coaching centres with courses offered' },
-                  { icon: <Building2 className="w-3.5 h-3.5" />, text: 'Hostels, PGs & Rental spaces for students & migrants' },
-                  { icon: <Heart className="w-3.5 h-3.5" />, text: 'Promote your shop or product — small-business spotlight & offers' },
+                  { icon: <Briefcase className="w-3.5 h-3.5" />, text: t('about.coming.jobs') },
+                  { icon: <Wrench className="w-3.5 h-3.5" />, text: t('about.coming.quickNumbers') },
+                  { icon: <Truck className="w-3.5 h-3.5" />, text: t('about.coming.erickshaw') },
+                  { icon: <MapPin className="w-3.5 h-3.5" />, text: t('about.coming.garbage') },
+                  { icon: <Megaphone className="w-3.5 h-3.5" />, text: t('about.coming.announcements') },
+                  { icon: <Search className="w-3.5 h-3.5" />, text: t('about.coming.lostFound') },
+                  { icon: <Newspaper className="w-3.5 h-3.5" />, text: t('about.coming.news') },
+                  { icon: <Landmark className="w-3.5 h-3.5" />, text: t('about.coming.banks') },
+                  { icon: <Stethoscope className="w-3.5 h-3.5" />, text: t('about.coming.hospitals') },
+                  { icon: <School className="w-3.5 h-3.5" />, text: t('about.coming.schools') },
+                  { icon: <Building2 className="w-3.5 h-3.5" />, text: t('about.coming.hostels') },
+                  { icon: <Heart className="w-3.5 h-3.5" />, text: t('about.coming.promote') },
                 ].map((item, i) => (
                   <li key={i} className="flex items-start gap-2 text-[12px] text-muted-foreground">
                     <span className="mt-0.5 text-primary shrink-0">{item.icon}</span>
@@ -562,16 +562,16 @@ export function UserMenuDrawer() {
                 <Coins className="w-5 h-5" style={{ color: 'hsl(30 80% 38%)' }} />
                 <h3 className="text-sm font-bold text-foreground">{t('user.about.earn.title')}</h3>
               </div>
-              <p className="text-[12px] text-muted-foreground leading-relaxed mb-2">
-                We are building a <strong className="text-foreground">Student Agent Network</strong> so anyone can earn small
-                side-income by helping grow and verify our local directory.
-              </p>
+              <p
+                className="text-[12px] text-muted-foreground leading-relaxed mb-2"
+                dangerouslySetInnerHTML={{ __html: t('about.earn.intro') }}
+              />
               <ul className="space-y-1.5">
                 {[
-                  { icon: <ClipboardCheck className="w-3.5 h-3.5" />, text: 'Verify shops on-ground — check if a shop exists, collect photos & correct details' },
-                  { icon: <Award className="w-3.5 h-3.5" />, text: 'Earn points for every verified shop or approved data entry' },
-                  { icon: <Coins className="w-3.5 h-3.5" />, text: 'Convert points to real money — transparent payout system' },
-                  { icon: <Zap className="w-3.5 h-3.5" />, text: 'Pick tasks anytime — flexible micro-jobs that fit your schedule' },
+                  { icon: <ClipboardCheck className="w-3.5 h-3.5" />, text: t('about.earn.verify') },
+                  { icon: <Award className="w-3.5 h-3.5" />, text: t('about.earn.points') },
+                  { icon: <Coins className="w-3.5 h-3.5" />, text: t('about.earn.payout') },
+                  { icon: <Zap className="w-3.5 h-3.5" />, text: t('about.earn.tasks') },
                 ].map((item, i) => (
                   <li key={i} className="flex items-start gap-2 text-[12px] text-muted-foreground">
                     <span className="mt-0.5 shrink-0" style={{ color: 'hsl(30 80% 38%)' }}>{item.icon}</span>
