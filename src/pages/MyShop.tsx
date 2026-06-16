@@ -16,6 +16,7 @@ import { compressImage } from '@/lib/imageUtils';
 import { uploadShopImage } from '@/lib/storageNaming';
 import { extractStoragePath } from '@/components/admin/adminHelpers';
 import { isValidIndianPhone } from '@/lib/utils';
+import { useT } from '@/i18n';
 
 const inputCls =
   'w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm transition-shadow';
@@ -25,6 +26,7 @@ export default function MyShop() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const { t } = useT();
 
   // Load shops the user owns
   const { data: ownedShops, isLoading } = useQuery({
@@ -91,7 +93,7 @@ export default function MyShop() {
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, qc]);
 
-  if (loading) return <Centered>Loading…</Centered>;
+  if (loading) return <Centered>{t('common.loading')}</Centered>;
   if (!user) return <RedirectToAuth />;
   const hasOwnership = isShopkeeper || isAdmin;
   const hasRequests  = myRequests.length > 0;
@@ -99,13 +101,13 @@ export default function MyShop() {
     return (
       <Centered>
         <Store className="w-10 h-10 text-muted-foreground/50 mb-3" />
-        <p className="font-semibold text-foreground">No shop ownership yet</p>
+        <p className="font-semibold text-foreground">{t('myShop.noOwnership.title')}</p>
         <p className="text-sm text-muted-foreground mt-1 text-center max-w-xs">
-          Find your shop on the directory and tap "Claim this shop", or submit a new listing.
+          {t('myShop.noOwnership.desc')}
         </p>
         <div className="mt-4 flex gap-2">
-          <button onClick={() => navigate('/shops')} className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Browse Shops</button>
-          <button onClick={() => navigate('/?list-shop=1')} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-muted">List a Shop</button>
+          <button onClick={() => navigate('/shops')} className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">{t('myShop.browseShops')}</button>
+          <button onClick={() => navigate('/?list-shop=1')} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-muted">{t('myShop.listShop')}</button>
         </div>
       </Centered>
     );
@@ -116,11 +118,11 @@ export default function MyShop() {
       <PageSeo title="My Shop — Muktainagar Daily" path="/my-shop" noindex />
 
       <header className="bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground px-4 py-3 flex items-center gap-2 shadow-md sticky top-0 z-10">
-        <button onClick={() => navigate('/')} className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors" aria-label="Back">
+        <button onClick={() => navigate('/')} className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors" aria-label={t('myShop.back')}>
           <ArrowLeft className="w-5 h-5" />
         </button>
         <Store className="w-5 h-5 shrink-0" />
-        <span className="font-bold text-base sm:text-lg truncate">My Shop</span>
+        <span className="font-bold text-base sm:text-lg truncate">{t('myShop.title')}</span>
       </header>
 
       <div className="max-w-2xl mx-auto px-4 py-4">
@@ -129,20 +131,20 @@ export default function MyShop() {
         ) : !ownedShops?.length && !hasRequests ? (
           <div className="bg-card rounded-2xl border border-border p-8 text-center">
             <Store className="w-10 h-10 mx-auto text-muted-foreground/50 mb-3" />
-            <p className="font-semibold text-foreground">You don't own any shops yet</p>
+            <p className="font-semibold text-foreground">{t('myShop.noShops.title')}</p>
             <p className="text-sm text-muted-foreground mt-1 max-w-xs mx-auto">
-              Find your shop on the directory and tap "Claim this shop" to request ownership.
+              {t('myShop.noShops.desc')}
             </p>
             <div className="mt-4 flex justify-center gap-2">
-              <button onClick={() => navigate('/shops')} className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Browse Shops</button>
-              <button onClick={() => navigate('/?list-shop=1')} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-muted">List a Shop</button>
+              <button onClick={() => navigate('/shops')} className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">{t('myShop.browseShops')}</button>
+              <button onClick={() => navigate('/?list-shop=1')} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-muted">{t('myShop.listShop')}</button>
             </div>
           </div>
         ) : (
           <>
             {(ownedShops?.length ?? 0) > 1 && (
               <div className="mb-4 bg-card rounded-xl border border-border p-3">
-                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Active shop</label>
+                <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{t('myShop.activeShop')}</label>
                 <div className="relative mt-1">
                   <select
                     value={selectedId || ''}
@@ -171,6 +173,7 @@ export default function MyShop() {
 
 /* ─── My Requests card ─────────────────────────────────────────── */
 function MyRequestsCard({ requests, loading, onListNew }: { requests: any[]; loading: boolean; onListNew: () => void }) {
+  const { t } = useT();
   if (loading && requests.length === 0) return null;
 
   return (
@@ -178,19 +181,19 @@ function MyRequestsCard({ requests, loading, onListNew }: { requests: any[]; loa
       <div className="flex items-center justify-between mb-3 gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Inbox className="w-4 h-4 text-primary shrink-0" />
-          <p className="text-sm font-bold text-foreground truncate">My Listing Requests</p>
+          <p className="text-sm font-bold text-foreground truncate">{t('myShop.requests.title')}</p>
         </div>
         <button onClick={onListNew}
           className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/15">
-          <PlusCircle className="w-3.5 h-3.5" /> New
+          <PlusCircle className="w-3.5 h-3.5" /> {t('common.new')}
         </button>
       </div>
 
       {requests.length === 0 ? (
         <div className="text-center py-6">
-          <p className="text-sm text-muted-foreground">No requests submitted yet.</p>
+          <p className="text-sm text-muted-foreground">{t('myShop.requests.empty')}</p>
           <button onClick={onListNew} className="mt-3 text-xs font-semibold text-primary hover:underline">
-            Submit your first listing →
+            {t('myShop.requests.cta')}
           </button>
         </div>
       ) : (
@@ -203,11 +206,12 @@ function MyRequestsCard({ requests, loading, onListNew }: { requests: any[]; loa
 }
 
 function RequestRow({ req }: { req: any }) {
+  const { t, locale } = useT();
   const status = req.status as 'pending' | 'approved' | 'rejected';
   const meta = {
-    pending:  { icon: Clock,        cls: 'bg-secondary/15 text-secondary border-secondary/30', label: 'Pending' },
-    approved: { icon: CheckCircle2, cls: 'bg-success/10 text-success border-success/30',       label: 'Approved' },
-    rejected: { icon: XCircle,      cls: 'bg-destructive/10 text-destructive border-destructive/30', label: 'Rejected' },
+    pending:  { icon: Clock,        cls: 'bg-secondary/15 text-secondary border-secondary/30', label: t('myShop.status.pending') },
+    approved: { icon: CheckCircle2, cls: 'bg-success/10 text-success border-success/30',       label: t('myShop.status.approved') },
+    rejected: { icon: XCircle,      cls: 'bg-destructive/10 text-destructive border-destructive/30', label: t('myShop.status.rejected') },
   }[status] || { icon: Clock, cls: 'bg-muted text-foreground border-border', label: status };
   const Icon = meta.icon;
   return (
@@ -215,10 +219,10 @@ function RequestRow({ req }: { req: any }) {
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-foreground truncate">{req.name}</p>
         <p className="text-[11px] text-muted-foreground mt-0.5">
-          {req.area || 'No area'} • {new Date(req.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+          {req.area || t('myShop.noArea')} • {new Date(req.created_at).toLocaleDateString(locale === 'mr' ? 'mr-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
         </p>
         {req.admin_notes && status !== 'pending' && (
-          <p className="text-[11px] text-muted-foreground mt-1 italic line-clamp-2">Note: {req.admin_notes}</p>
+          <p className="text-[11px] text-muted-foreground mt-1 italic line-clamp-2">{t('myShop.adminNote', { note: req.admin_notes })}</p>
         )}
       </div>
       <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full border ${meta.cls}`}>
