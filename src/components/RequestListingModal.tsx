@@ -159,7 +159,7 @@ export function RequestListingModal({ onClose }: Props) {
         errs.closing_time = 'Closing time must differ from opening time';
       }
     }
-    if (!truthConfirmed) errs.truth = 'Please confirm the information is accurate';
+    if (!truthConfirmed) errs.truth = t('validation.truthRequired');
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
