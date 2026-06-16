@@ -234,6 +234,7 @@ function RequestRow({ req }: { req: any }) {
 
 /* ─── Editor ──────────────────────────────────────────────────────── */
 function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
+  const { t } = useT();
   const initial = useMemo(() => ({
     name: shop.name || '',
     description: shop.description || '',
@@ -307,7 +308,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
   async function quickToggleOpen() {
     // Throttle: drop clicks while a previous toggle is still resolving.
     if (toggleInFlight.current) {
-      toast.info('Please wait — previous update still syncing.');
+      toast.info(t('myShop.toast.busyToggle'));
       return;
     }
     toggleInFlight.current = true;
@@ -331,7 +332,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
       return;
     }
     setToggleStatus('saved');
-    toast.success(next ? 'Marked as Open' : 'Marked as Closed');
+    toast.success(next ? t('myShop.toast.markedOpen') : t('myShop.toast.markedClosed'));
     if (toggleStatusTimer.current !== null) window.clearTimeout(toggleStatusTimer.current);
     toggleStatusTimer.current = window.setTimeout(
       () => setToggleStatus((s) => (s === 'saved' ? 'idle' : s)),
@@ -341,17 +342,17 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
 
   async function save(retryPatch?: any) {
     if (saveInFlight.current) {
-      toast.info('Please wait — previous save still syncing.');
+      toast.info(t('myShop.toast.busySave'));
       return;
     }
-    if (!retryPatch && !form.name.trim()) { toast.error('Name is required'); return; }
+    if (!retryPatch && !form.name.trim()) { toast.error(t('myShop.toast.nameRequired')); return; }
     if (!retryPatch) {
       if (form.phone.trim() && !isValidIndianPhone(form.phone)) {
-        toast.error('Enter a valid 10-digit Indian phone number');
+        toast.error(t('myShop.toast.phoneInvalid'));
         return;
       }
       if (form.whatsapp.trim() && !isValidIndianPhone(form.whatsapp)) {
-        toast.error('Enter a valid 10-digit WhatsApp number');
+        toast.error(t('myShop.toast.whatsappInvalid'));
         return;
       }
     }
@@ -387,7 +388,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
     }
     lastFailedSavePatch.current = null;
     setSaveStatus('saved');
-    toast.success('Shop updated.');
+    toast.success(t('myShop.toast.updated'));
     // Sync image baseline so future image swaps know what to delete.
     oldImageUrlRef.current = patch.image_url || '';
     // Now that the new image_url is persisted, it's safe to delete the
@@ -424,9 +425,9 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
       oldImageUrlRef.current = publicUrl;
       set('image_url', publicUrl);
       setLocalPreview('');
-      toast.success('Photo updated — tap Save to publish.');
+      toast.success(t('myShop.toast.photoUpdated'));
     } catch (e: any) {
-      toast.error(e?.message || 'Image upload failed');
+      toast.error(e?.message || t('request.toast.imageUploadFailed'));
       setLocalPreview('');
     } finally {
       setUploadingImg(false);
@@ -435,21 +436,21 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
 
   async function handleImageRemove() {
     if (!form.image_url) return;
-    if (!window.confirm('Remove shop photo? The image file will be deleted.')) return;
+    if (!window.confirm(t('myShop.confirm.removePhoto'))) return;
     const prevUrl = oldImageUrlRef.current || form.image_url;
     // Defer deletion until save() so the row never points at a deleted file.
     if (prevUrl) pendingImageDeletionsRef.current.push(prevUrl);
     oldImageUrlRef.current = '';
     set('image_url', '');
-    toast.success('Photo removed — tap Save to publish.');
+    toast.success(t('myShop.toast.photoRemoved'));
   }
 
   function copyShopLink() {
     const slug = shop.slug || shop.id;
     const url = `${window.location.origin}/shop/${slug}`;
     navigator.clipboard.writeText(url).then(
-      () => toast.success('Link copied'),
-      () => toast.error('Copy failed')
+      () => toast.success(t('myShop.toast.linkCopied')),
+      () => toast.error(t('myShop.toast.copyFailed'))
     );
   }
 
@@ -479,7 +480,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="font-bold text-foreground text-base sm:text-lg truncate leading-tight">
-              {form.name || 'Your shop'}
+              {form.name || t('myShop.yourShop')}
             </h2>
             {(form.area || form.sub_area) && (
               <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5 truncate">
@@ -494,11 +495,11 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
                   : 'bg-destructive/15 text-destructive'
               }`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${form.is_open ? 'bg-success animate-pulse' : 'bg-destructive'}`} />
-                {form.is_open ? 'OPEN' : 'CLOSED'}
+                {form.is_open ? t('shop.openBadge') : t('shop.closedBadge')}
               </span>
               {shop.is_verified && (
                 <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-primary/10 text-primary">
-                  <ShieldCheck className="w-2.5 h-2.5" /> Verified
+                  <ShieldCheck className="w-2.5 h-2.5" /> {t('myShop.verified')}
                 </span>
               )}
               {shop.is_claimed && <ClaimedBadge size="sm" />}
@@ -510,21 +511,21 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
             onClick={() => setPreviewOpen(true)}
             className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98] transition-all"
           >
-            <Eye className="w-3.5 h-3.5" /> Preview
+            <Eye className="w-3.5 h-3.5" /> {t('myShop.preview')}
           </button>
           <button
             onClick={copyShopLink}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-border bg-background hover:bg-muted active:scale-[0.98] transition-all"
-            title="Copy public shop link"
+            title={t('myShop.copyShopLink')}
           >
-            <Link2 className="w-3.5 h-3.5" /> Copy link
+            <Link2 className="w-3.5 h-3.5" /> {t('myShop.copyLink')}
           </button>
           <Link
             to={`/shop/${shop.slug || shop.id}`}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-border bg-background hover:bg-muted active:scale-[0.98] transition-all"
-            title="Open public page"
+            title={t('myShop.openPublic')}
           >
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
@@ -545,23 +546,23 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
         >
           <span className="flex items-center gap-2">
             {togglingOpen ? <Loader2 className="w-4 h-4 animate-spin" /> : <Power className="w-4 h-4" />}
-            {form.is_open ? 'OPEN — accepting customers' : 'CLOSED — not accepting right now'}
+            {form.is_open ? t('myShop.toggle.open') : t('myShop.toggle.closed')}
           </span>
-          <span className="text-[11px] font-semibold opacity-80">Tap to toggle</span>
+          <span className="text-[11px] font-semibold opacity-80">{t('myShop.toggle.hint')}</span>
         </button>
         <SyncBadge
           status={toggleStatus}
           error={toggleErr}
           onRetry={quickToggleOpen}
-          pendingLabel="Syncing open/closed…"
-          savedLabel="Status synced"
-          errorLabel="Couldn't sync open/closed"
+          pendingLabel={t('myShop.sync.pending')}
+          savedLabel={t('myShop.sync.saved')}
+          errorLabel={t('myShop.sync.error')}
         />
         <p className="text-[11px] text-muted-foreground -mt-2">
-          Overrides scheduled hours below. Use for breaks, holidays, or unexpected closures.
+          {t('myShop.toggle.desc')}
         </p>
 
-        <Section title="Shop photo">
+        <Section title={t('myShop.section.photo')}>
           <div className="space-y-2">
             <ImageCropPicker
               onCropComplete={handleImageCrop}
@@ -577,68 +578,68 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
                 disabled={uploadingImg}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-destructive hover:underline disabled:opacity-50"
               >
-                <Trash2 className="w-3 h-3" /> Remove photo
+                <Trash2 className="w-3 h-3" /> {t('myShop.removePhoto')}
               </button>
             )}
             <p className="text-[11px] text-muted-foreground flex items-start gap-1">
               <ImageIcon className="w-3 h-3 mt-0.5 shrink-0" />
-              Replacing or removing deletes the old file from storage automatically.
+              {t('myShop.photo.deleteHint')}
             </p>
           </div>
         </Section>
 
-        <Section title="Basics">
-          <Field label="Shop name *">
+        <Section title={t('myShop.section.basics')}>
+          <Field label={t('myShop.section.shopName')}>
             <input value={form.name} onChange={(e) => set('name', e.target.value)} className={inputCls} />
           </Field>
-          <Field label="Description">
+          <Field label={t('myShop.section.description')}>
             <textarea value={form.description} onChange={(e) => set('description', e.target.value)} rows={3} className={inputCls + ' resize-none'} />
           </Field>
         </Section>
 
-        <Section title="Contact">
+        <Section title={t('myShop.section.contact')}>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Phone">
+            <Field label={t('myShop.section.phone')}>
               <input value={form.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" className={inputCls} />
             </Field>
-            <Field label="WhatsApp">
+            <Field label={t('myShop.section.whatsapp')}>
               <input value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} inputMode="tel" className={inputCls} />
             </Field>
           </div>
         </Section>
 
-        <Section title="Location">
+        <Section title={t('myShop.section.location')}>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Area">
+            <Field label={t('myShop.section.area')}>
               <input value={form.area} onChange={(e) => set('area', e.target.value)} className={inputCls} />
             </Field>
-            <Field label="Sub-area">
+            <Field label={t('myShop.section.subArea')}>
               <input value={form.sub_area} onChange={(e) => set('sub_area', e.target.value)} className={inputCls} />
             </Field>
           </div>
-          <Field label="Address">
+          <Field label={t('myShop.section.address')}>
             <input value={form.address} onChange={(e) => set('address', e.target.value)} className={inputCls} />
           </Field>
         </Section>
 
-        <Section title="Hours">
+        <Section title={t('myShop.section.hours')}>
           <div className="grid grid-cols-2 gap-3">
-            <TimePickerField label="Opening time" optional value={form.opening_time} onChange={(v) => set('opening_time', v)} />
-            <TimePickerField label="Closing time" optional value={form.closing_time} onChange={(v) => set('closing_time', v)} />
+            <TimePickerField label={t('myShop.section.openingTime')} optional value={form.opening_time} onChange={(v) => set('opening_time', v)} />
+            <TimePickerField label={t('myShop.section.closingTime')} optional value={form.closing_time} onChange={(v) => set('closing_time', v)} />
           </div>
         </Section>
 
         <p className="text-[11px] text-muted-foreground">
-          Categories, verification, and visibility are managed by admin.
+          {t('myShop.adminManaged')}
         </p>
 
         <SyncBadge
           status={saveStatus}
           error={saveErr}
           onRetry={() => save(lastFailedSavePatch.current ?? undefined)}
-          pendingLabel="Saving changes…"
-          savedLabel="All changes saved"
-          errorLabel="Couldn't save changes"
+          pendingLabel={t('myShop.saving')}
+          savedLabel={t('myShop.allSaved')}
+          errorLabel={t('myShop.saveFailed')}
         />
 
         <button
@@ -646,7 +647,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
           className="w-full py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          {dirty ? 'Save Changes' : 'All changes saved'}
+          {dirty ? t('myShop.saveChanges') : t('myShop.allSaved')}
         </button>
 
       </div>
@@ -660,14 +661,14 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
               disabled={saving}
               className="px-4 py-2.5 rounded-xl border border-border text-sm font-semibold hover:bg-muted disabled:opacity-50"
             >
-              Reset
+              {t('myShop.reset')}
             </button>
             <button
               onClick={() => save()} disabled={saving}
               className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Save Changes
+              {t('myShop.saveChanges')}
             </button>
           </div>
         </div>
