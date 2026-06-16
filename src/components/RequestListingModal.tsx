@@ -17,6 +17,7 @@ import { DEV_AUTOFILL, DUMMY_SHOP_DATA } from '@/lib/devHelpers';
 import { uploadShopImage } from '@/lib/storageNaming';
 import { isValidIndianPhone, inputCls } from '@/lib/utils';
 import { normalizeWhatsApp } from '@/components/admin/adminHelpers';
+import { useT } from '@/i18n';
 
 
 /* ── helpers ────────────────────────────────────────────────────── */
@@ -39,6 +40,7 @@ interface Props { onClose: () => void; }
 
 export function RequestListingModal({ onClose }: Props) {
   const { user } = useAuth();
+  const { t } = useT();
   const navigate = useNavigate();
   const [form, setForm] = useState({
     name: '',
@@ -157,7 +159,7 @@ export function RequestListingModal({ onClose }: Props) {
         errs.closing_time = 'Closing time must differ from opening time';
       }
     }
-    if (!truthConfirmed) errs.truth = 'Please confirm the information is accurate';
+    if (!truthConfirmed) errs.truth = t('validation.truthRequired');
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -186,7 +188,7 @@ export function RequestListingModal({ onClose }: Props) {
       return publicUrl;
     } catch {
       setUploading(false);
-      toast.error('Image upload failed');
+      toast.error(t('request.toast.imageUploadFailed'));
       return '';
     }
   };
@@ -194,7 +196,7 @@ export function RequestListingModal({ onClose }: Props) {
   /* ── Location ───────────────────────────────────────────────── */
   const handleGetLocation = () => {
     if (!navigator.geolocation) {
-      setGpsMessage('Your browser does not support location access. Tap on the map to set it manually.');
+      setGpsMessage(t('request.gps.unsupported'));
       return;
     }
     setLocating(true);
@@ -204,16 +206,16 @@ export function RequestListingModal({ onClose }: Props) {
         set('latitude', pos.coords.latitude.toFixed(6));
         set('longitude', pos.coords.longitude.toFixed(6));
         setLocating(false); setErrors((e) => ({ ...e, location: '' }));
-        toast.success('Location captured!');
+        toast.success(t('request.toast.locationCaptured'));
       },
       (err) => {
         setLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
-          setGpsMessage('Location permission denied. Tap on the map to set your shop location manually.');
+          setGpsMessage(t('request.gps.denied'));
         } else if (err.code === err.POSITION_UNAVAILABLE) {
-          setGpsMessage('GPS unavailable right now. Tap on the map to drop a pin manually.');
+          setGpsMessage(t('request.gps.unavailable'));
         } else {
-          setGpsMessage('Could not get your location. Tap on the map to set it manually.');
+          setGpsMessage(t('request.gps.failed'));
         }
       },
       { timeout: 10000, maximumAge: 60000 }
@@ -259,7 +261,7 @@ export function RequestListingModal({ onClose }: Props) {
     // silently submitting a listing with no image.
     if (croppedBlob && !finalImageUrl) {
       setSaving(false);
-      toast.error('Image upload failed. Please try again or remove the photo.');
+      toast.error(t('request.imageUploadFailed'));
       return;
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -285,7 +287,7 @@ export function RequestListingModal({ onClose }: Props) {
       submitter_user_id: user?.id ?? null,
     }).select('id').single();
     setSaving(false);
-    if (error) { toast.error('Submission failed. Please try again.'); return; }
+    if (error) { toast.error(t('request.toast.submitFailed')); return; }
     setSubmittedId(inserted?.id ?? null);
     setDone(true);
   };
@@ -296,28 +298,28 @@ export function RequestListingModal({ onClose }: Props) {
       <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-4">
         <div className="bg-card rounded-2xl border border-border w-full max-w-sm shadow-2xl p-8 text-center">
           <CheckCircle2 className="w-14 h-14 mx-auto mb-4" style={{ color: 'hsl(var(--success))' }} />
-          <h2 className="text-xl font-bold text-foreground mb-2">Request Submitted!</h2>
+          <h2 className="text-xl font-bold text-foreground mb-2">{t('request.submitted')}</h2>
           <p className="text-sm text-muted-foreground mb-1">
-            Thank you! Your listing request has been received.
+            {t('request.receivedDesc')}
           </p>
           <p className="text-sm text-muted-foreground mb-4">
-            Our team will review the details and your shop will appear on Muktainagar Daily once approved — usually within 1–2 business days.
+            {t('request.reviewDesc')}
           </p>
           {user ? (
             <>
               <div className="mb-4 rounded-xl px-3 py-2.5 text-left text-xs leading-relaxed"
                 style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
-                <p className="font-semibold text-foreground mb-0.5">Track this request</p>
-                <p className="text-muted-foreground">Open <strong>My Shop → My Requests</strong> any time to see its review status.</p>
+                <p className="font-semibold text-foreground mb-0.5">{t('request.trackTitle')}</p>
+                <p className="text-muted-foreground">{t('request.trackDesc')}</p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={() => { onClose(); navigate('/my-shop'); }}
                   className="py-3 bg-primary text-primary-foreground rounded-xl font-bold text-sm hover:bg-primary/90 transition-colors">
-                  Track
+                  {t('request.track')}
                 </button>
                 <button onClick={onClose}
                   className="py-3 border border-border rounded-xl font-semibold text-sm hover:bg-muted transition-colors">
-                  Done
+                  {t('request.done')}
                 </button>
               </div>
             </>
@@ -325,17 +327,17 @@ export function RequestListingModal({ onClose }: Props) {
             <>
               <div className="mb-4 rounded-xl px-3 py-2.5 text-left text-xs leading-relaxed"
                 style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
-                <p className="font-semibold text-foreground mb-0.5">Want to track this request?</p>
-                <p className="text-muted-foreground">Create a free account with the phone/email used above to see review status in <strong>My Shop</strong>.</p>
+                <p className="font-semibold text-foreground mb-0.5">{t('request.trackSignUp.title')}</p>
+                <p className="text-muted-foreground">{t('request.trackSignUp.desc')}</p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={() => { onClose(); navigate('/auth?next=/my-shop'); }}
                   className="py-3 bg-primary text-primary-foreground rounded-xl font-bold text-sm hover:bg-primary/90 transition-colors flex items-center justify-center gap-1.5">
-                  <LogIn className="w-4 h-4" /> Sign up
+                  <LogIn className="w-4 h-4" /> {t('request.signUp')}
                 </button>
                 <button onClick={onClose}
                   className="py-3 border border-border rounded-xl font-semibold text-sm hover:bg-muted transition-colors">
-                  Done
+                  {t('request.done')}
                 </button>
               </div>
             </>
@@ -355,9 +357,9 @@ export function RequestListingModal({ onClose }: Props) {
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div className="flex items-center gap-2">
             <Store className="w-5 h-5 text-primary shrink-0" />
-            <h2 className="font-bold text-lg text-foreground">List Your Shop</h2>
+            <h2 className="font-bold text-lg text-foreground">{t('request.modalTitle')}</h2>
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1 hover:bg-muted rounded-lg transition-colors"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label={t('claim.closeAria')} className="p-1 hover:bg-muted rounded-lg transition-colors"><X className="w-5 h-5" /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
@@ -367,7 +369,7 @@ export function RequestListingModal({ onClose }: Props) {
               className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border border-dashed border-amber-500 text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors"
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              [DEV] Auto-fill Test Data
+              {t('request.devAutofill')}
             </button>
           )}
 
@@ -378,59 +380,60 @@ export function RequestListingModal({ onClose }: Props) {
               <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'hsl(var(--primary))' }} />
               <div className="min-w-0">
                 <p className="font-semibold text-foreground mb-0.5 leading-tight">
-                  Signed in as {user.user_metadata?.full_name || user.email}
+                  {t('request.signedInAs', { name: user.user_metadata?.full_name || user.email || '' })}
                 </p>
-                <p className="text-muted-foreground text-xs leading-snug">
-                  This request will be linked to your account so you can track its review status in <strong>My Shop</strong>.
-                </p>
+                <p
+                  className="text-muted-foreground text-xs leading-snug"
+                  dangerouslySetInnerHTML={{ __html: t('request.linkedToAccount').replace('My Shop', '<strong>' + t('myShop.title') + '</strong>').replace('माझे दुकान', '<strong>माझे दुकान</strong>') }}
+                />
               </div>
             </div>
           ) : (
             <div className="px-4 py-3 rounded-xl text-sm flex items-start gap-2.5"
               style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
               <div className="min-w-0 flex-1">
-                <p className="font-semibold text-foreground mb-0.5">Free listing, reviewed by our team</p>
+                <p className="font-semibold text-foreground mb-0.5">{t('request.freeListing')}</p>
                 <p className="text-muted-foreground text-xs">
-                  Fill in your shop details. We review and publish within 1–2 business days.
+                  {t('request.reviewTime')}
                   <button type="button" onClick={() => { onClose(); navigate('/auth?next=' + encodeURIComponent('/?list-shop=1')); }}
-                    className="ml-1 font-semibold text-primary hover:underline">Sign in</button>
-                  {' '}to track its status.
+                    className="ml-1 font-semibold text-primary hover:underline">{t('request.signInLink')}</button>
+                  {' '}{t('request.signInToTrackInline')}
                 </p>
               </div>
             </div>
           )}
 
           {/* ── Section: Shop Info ─────────────────────────────── */}
-          <SectionDivider label="Shop Info" />
+          <SectionDivider label={t('request.section.shopInfo')} />
 
-          <Field label="Shop Name *">
+          <Field label={t('request.field.shopNameRequired')}>
             <input value={form.name} onChange={(e) => { set('name', e.target.value); clearErr('name'); }}
-              className={inputCls + (errors.name ? ' border-destructive' : '')} placeholder="e.g. Sharma General Store" maxLength={120} />
+              className={inputCls + (errors.name ? ' border-destructive' : '')} placeholder={t('request.placeholder.shopName')} maxLength={120} />
             {errors.name && <Err msg={errors.name} />}
           </Field>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Phone Number *">
+            <Field label={t('request.field.phoneRequired')}>
               <input value={form.phone} onChange={(e) => { set('phone', e.target.value); clearErr('phone'); }}
-                className={inputCls + (errors.phone ? ' border-destructive' : '')} placeholder="e.g. 9876543210" inputMode="numeric" maxLength={13} />
+                className={inputCls + (errors.phone ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
               {errors.phone && <Err msg={errors.phone} />}
             </Field>
-            <Field label="WhatsApp (optional)">
+            <Field label={t('request.field.whatsappOptional')}>
               <input value={form.whatsapp} onChange={(e) => { set('whatsapp', e.target.value); clearErr('whatsapp'); }}
-                className={inputCls + (errors.whatsapp ? ' border-destructive' : '')} placeholder="e.g. 9876543210" inputMode="numeric" maxLength={13} />
+                className={inputCls + (errors.whatsapp ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
               {errors.whatsapp && <Err msg={errors.whatsapp} />}
             </Field>
           </div>
 
-          <Field label="Address (Street / Landmark) *">
+          <Field label={t('request.field.addressRequired')}>
             <input value={form.address} onChange={(e) => { set('address', e.target.value); clearErr('address'); }}
-              className={inputCls + (errors.address ? ' border-destructive' : '')} placeholder="e.g. Near Bus Stand, Station Road" maxLength={250} />
+              className={inputCls + (errors.address ? ' border-destructive' : '')} placeholder={t('request.placeholder.address')} maxLength={250} />
             {errors.address && <Err msg={errors.address} />}
           </Field>
 
-          <Field label="Area / Locality *">
+          <Field label={t('request.field.areaRequired')}>
             <input value={form.area} onChange={(e) => { set('area', e.target.value); clearErr('area'); }}
-              className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder="e.g. Main Road, Muktainagar"
+              className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder={t('request.placeholder.area')}
               list="req-common-areas" maxLength={100} />
             <datalist id="req-common-areas">
               {['Main Road','Station Road','Bus Stand Area','Market Area','Ward 1','Ward 2','Ward 3','Ward 4','Ward 5'].map((v) => <option key={v} value={v} />)}
@@ -438,24 +441,24 @@ export function RequestListingModal({ onClose }: Props) {
             {errors.area && <Err msg={errors.area} />}
           </Field>
 
-          <Field label="Sub Area / Landmark (optional)">
+          <Field label={t('request.field.subAreaOptional')}>
             <input value={form.sub_area} onChange={(e) => set('sub_area', e.target.value)}
-              className={inputCls} placeholder="e.g. Near Police Station, Opp. Bank" maxLength={100} />
+              className={inputCls} placeholder={t('request.placeholder.subArea')} maxLength={100} />
           </Field>
 
-          <Field label="Description (optional)">
+          <Field label={t('request.field.descriptionOptional')}>
             <textarea value={form.description} onChange={(e) => set('description', e.target.value)}
-              className={inputCls + ' min-h-[72px] resize-y'} placeholder="What does your shop sell? Any special services?"
+              className={inputCls + ' min-h-[72px] resize-y'} placeholder={t('request.placeholder.description')}
               maxLength={500} />
           </Field>
 
-          <Field label="Keywords (optional)">
+          <Field label={t('request.field.keywordsOptional')}>
             <input value={form.keywords} onChange={(e) => set('keywords', e.target.value)}
-              className={inputCls} placeholder="e.g. grocery, medicines, electronics" maxLength={200} />
-            <p className="text-[11px] text-muted-foreground mt-1">Separate keywords with commas</p>
+              className={inputCls} placeholder={t('request.placeholder.keywords')} maxLength={200} />
+            <p className="text-[11px] text-muted-foreground mt-1">{t('request.field.keywordsHint')}</p>
           </Field>
 
-          <Field label="Amenities (optional)">
+          <Field label={t('request.field.amenitiesOptional')}>
             <AmenitiesPicker value={amenities} onChange={setAmenities} />
           </Field>
 
@@ -469,14 +472,14 @@ export function RequestListingModal({ onClose }: Props) {
               onClick={() => setShowMr((v) => !v)}
               className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-foreground hover:bg-muted/40 transition-colors rounded-xl"
             >
-              <span className="flex items-center gap-2">🌐 मराठी अनुवाद (Marathi version — optional)</span>
+              <span className="flex items-center gap-2">{t('request.mrCollapsible')}</span>
               <span className="text-xs text-muted-foreground font-normal">{showMr ? '▲' : '▼'}</span>
             </button>
             {showMr && (
               <div className="px-4 pb-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-[11px] text-muted-foreground leading-snug flex-1">
-                    Tap <strong>Translate to Marathi</strong> once to auto-fill every empty Marathi field from your English values. Shared cache — repeat phrases are free. Edit freely.
+                    {t('request.mrHint')}
                   </p>
                   <TranslateAllButton
                     pairs={[
@@ -508,17 +511,17 @@ export function RequestListingModal({ onClose }: Props) {
           </div>
 
           {/* ── Section: Location ─────────────────────────────── */}
-          <SectionDivider label="Location" />
+          <SectionDivider label={t('request.section.location')} />
 
           <div className={`rounded-xl border ${errors.location ? 'border-destructive' : 'border-border'}`}
             style={{ background: 'hsl(var(--muted) / 0.5)' }}>
             <div className="flex items-center gap-1.5 px-4 pt-3 pb-2">
               <MapPin className={`w-3.5 h-3.5 shrink-0 ${errors.location ? 'text-destructive' : 'text-primary'}`} />
-              <p className={`text-xs font-semibold ${errors.location ? 'text-destructive' : 'text-foreground'}`}>Shop Location</p>
+              <p className={`text-xs font-semibold ${errors.location ? 'text-destructive' : 'text-foreground'}`}>{t('request.locationTitle')}</p>
             </div>
             <div className="px-4 pb-4 space-y-2.5">
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Tap on the map to drop a pin at your shop. Drag the pin to fine-tune, or use the GPS button.
+                {t('request.locationHint')}
               </p>
               <LocationMapPicker
                 value={hasCoords ? { lat: parseFloat(form.latitude), lng: parseFloat(form.longitude) } : null}
@@ -532,12 +535,12 @@ export function RequestListingModal({ onClose }: Props) {
                   style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
                   <span className="text-[11px] font-mono text-foreground truncate">
                     📍 {form.latitude}, {form.longitude}
-                    {geocoding && <span className="ml-1 text-muted-foreground not-italic">· fetching address…</span>}
+                    {geocoding && <span className="ml-1 text-muted-foreground not-italic">· {t('request.location.fetchingAddress')}</span>}
                   </span>
-                  <button type="button" onClick={clearLocation} className="shrink-0 text-xs text-destructive font-semibold hover:opacity-70">Clear</button>
+                  <button type="button" onClick={clearLocation} className="shrink-0 text-xs text-destructive font-semibold hover:opacity-70">{t('request.location.clear')}</button>
                 </div>
               ) : (
-                <p className="text-[11px] text-muted-foreground italic">No location picked yet.</p>
+                <p className="text-[11px] text-muted-foreground italic">{t('request.noLocationYet')}</p>
               )}
               {gpsMessage && (
                 <div className="px-3 py-2 rounded-lg text-[11px] leading-relaxed"
@@ -549,7 +552,7 @@ export function RequestListingModal({ onClose }: Props) {
                 className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 border border-border"
                 style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--foreground))' }}>
                 {locating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5 text-primary" />}
-                {locating ? 'Getting GPS location…' : 'Use my GPS location'}
+                {locating ? t('request.gettingGps') : t('request.useGps')}
               </button>
             </div>
           </div>
@@ -603,12 +606,12 @@ export function RequestListingModal({ onClose }: Props) {
               <input type="checkbox" checked={truthConfirmed} onChange={(e) => { setTruthConfirmed(e.target.checked); clearErr('truth'); }}
                 className="mt-0.5 w-4 h-4 accent-primary shrink-0" />
               <span className="text-sm font-medium text-foreground leading-snug">
-                I confirm that all the information provided above is accurate and true to the best of my knowledge.
+                {t('request.truthConfirm')}
               </span>
             </label>
             <div className="flex items-start gap-2 ml-7 text-[11px] leading-relaxed text-destructive font-medium">
               <span className="shrink-0 mt-0.5">⚠️</span>
-              <span>Official staff or employees may contact you to verify this listing before it is published.</span>
+              <span>{t('request.truthWarning')}</span>
             </div>
             {errors.truth && <p className="ml-7 text-xs text-destructive font-semibold">{errors.truth}</p>}
           </div>
@@ -617,11 +620,11 @@ export function RequestListingModal({ onClose }: Props) {
           <div className="flex flex-col gap-3 pt-2 pb-safe">
             <button type="submit" disabled={saving || uploading}
               className="w-full py-3.5 bg-primary text-primary-foreground rounded-xl font-bold text-base shadow-lg hover:bg-primary/90 transition-all disabled:opacity-60 flex items-center justify-center gap-2">
-              {saving || uploading ? <><Loader2 className="w-4 h-4 animate-spin" />{uploading ? 'Uploading photo…' : 'Submitting…'}</> : <><Send className="w-4 h-4" /> Submit Request</>}
+              {saving || uploading ? <><Loader2 className="w-4 h-4 animate-spin" />{uploading ? t('request.uploading') : t('request.submitting')}</> : <><Send className="w-4 h-4" /> {t('request.submitButton')}</>}
             </button>
             <button type="button" onClick={onClose}
               className="w-full py-2.5 rounded-xl font-semibold text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-              Cancel
+              {t('request.cancel')}
             </button>
           </div>
         </form>

@@ -17,6 +17,7 @@ import {
   Monitor, Smartphone, Image as ImageIcon, AlertTriangle, Check,
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
+import { useT } from '@/i18n';
 
 interface Props {
   onCropComplete: (blob: Blob, previewUrl: string) => void;
@@ -88,6 +89,7 @@ async function cropImageToBlob(
 export function ImageCropPicker({
   onCropComplete, onClear, previewUrl, uploading, maxMB = 5, defaultAspect = 16 / 9,
 }: Props) {
+  const { t } = useT();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [srcUrl, setSrcUrl] = useState<string | null>(null);
 
@@ -117,9 +119,9 @@ export function ImageCropPicker({
 
   const handleFile = (file: File) => {
     setError(null);
-    if (!file.type.startsWith('image/')) { setError('Please choose an image file.'); return; }
+    if (!file.type.startsWith('image/')) { setError(t('imageCrop.error.notImage')); return; }
     const mb = file.size / (1024 * 1024);
-    if (mb > maxMB) { setError(`Image too large (${mb.toFixed(1)} MB). Max ${maxMB} MB.`); return; }
+    if (mb > maxMB) { setError(t('imageCrop.error.tooLarge', { sizeMB: mb.toFixed(1), maxMB })); return; }
     if (srcUrl) URL.revokeObjectURL(srcUrl);
     const url = URL.createObjectURL(file);
     setSrcUrl(url);
@@ -202,13 +204,13 @@ export function ImageCropPicker({
   const warnings = useMemo(() => {
     const out: string[] = [];
     if (pixelCrop && (pixelCrop.width < 600 || pixelCrop.height < 400)) {
-      out.push('Cropped area is low resolution — may look blurry on large screens.');
+      out.push(t('imageCrop.warn.lowRes'));
     }
     if (naturalSize && (naturalSize.w < 800 || naturalSize.h < 600)) {
-      out.push('Original image is small. For best quality, upload at least 1200×800.');
+      out.push(t('imageCrop.warn.smallOriginal'));
     }
     return out;
-  }, [pixelCrop, naturalSize]);
+  }, [pixelCrop, naturalSize, t]);
 
   // ---- Render: persisted preview (already uploaded) ----
   if (previewUrl && !srcUrl) {
@@ -221,7 +223,7 @@ export function ImageCropPicker({
           disabled={uploading}
           className="flex items-center gap-2 text-sm text-primary font-medium hover:underline disabled:opacity-50"
         >
-          <RefreshCw className="w-3.5 h-3.5" /> Change photo
+          <RefreshCw className="w-3.5 h-3.5" /> {t('imageCrop.changePhoto')}
         </button>
         <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} className="sr-only" />
       </div>
@@ -234,7 +236,7 @@ export function ImageCropPicker({
       <div className="space-y-3">
         {/* Aspect is locked to 16:9 to match how the image renders on the shop card and shop detail page. */}
         <p className="text-[11px] text-muted-foreground">
-          Locked to <strong>16:9</strong> — the exact shape used on the shop card and detail page, on every device.
+          {t('imageCrop.lockedAspect')}
         </p>
 
 
@@ -278,7 +280,7 @@ export function ImageCropPicker({
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border border-border hover:bg-muted transition-colors"
                 title="Rotate 90° (R)"
               >
-                <RotateCw className="w-3.5 h-3.5" /> Rotate
+                <RotateCw className="w-3.5 h-3.5" /> {t('imageCrop.rotate')}
               </button>
               <button
                 type="button"
@@ -286,12 +288,12 @@ export function ImageCropPicker({
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border border-border hover:bg-muted transition-colors"
                 title="Reset (0)"
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Reset
+                <RefreshCw className="w-3.5 h-3.5" /> {t('imageCrop.reset')}
               </button>
             </div>
 
             <p className="text-[11px] text-muted-foreground">
-              Drag to position · pinch / scroll / slider to zoom · <kbd className="px-1 py-0.5 rounded bg-muted text-[10px]">R</kbd> rotate · <kbd className="px-1 py-0.5 rounded bg-muted text-[10px]">0</kbd> reset · <kbd className="px-1 py-0.5 rounded bg-muted text-[10px]">Enter</kbd> use
+              {t('imageCrop.shortcutsHint')}
             </p>
           </div>
 
@@ -299,19 +301,19 @@ export function ImageCropPicker({
           <div className="space-y-2">
             <div className="flex items-center gap-1 rounded-md border border-border bg-background p-0.5">
               {([
-                { k: 'desktop', icon: <Monitor className="w-3 h-3" />, label: 'Desktop' },
-                { k: 'mobile', icon: <Smartphone className="w-3 h-3" />, label: 'Mobile' },
-                { k: 'banner', icon: <ImageIcon className="w-3 h-3" />, label: 'Banner' },
-              ] as { k: PreviewTab; icon: React.ReactNode; label: string }[]).map((t) => (
+                { k: 'desktop', icon: <Monitor className="w-3 h-3" />, label: t('imageCrop.preview.desktop') },
+                { k: 'mobile', icon: <Smartphone className="w-3 h-3" />, label: t('imageCrop.preview.mobile') },
+                { k: 'banner', icon: <ImageIcon className="w-3 h-3" />, label: t('imageCrop.preview.banner') },
+              ] as { k: PreviewTab; icon: React.ReactNode; label: string }[]).map((tab) => (
                 <button
-                  key={t.k}
+                  key={tab.k}
                   type="button"
-                  onClick={() => setPreviewTab(t.k)}
+                  onClick={() => setPreviewTab(tab.k)}
                   className={`flex-1 flex items-center justify-center gap-1 px-1.5 py-1 rounded text-[10px] font-semibold transition-colors ${
-                    previewTab === t.k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+                    previewTab === tab.k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
                   }`}
                 >
-                  {t.icon}{t.label}
+                  {tab.icon}{tab.label}
                 </button>
               ))}
             </div>
@@ -328,7 +330,7 @@ export function ImageCropPicker({
                     <img src={previewDataUrl} alt="Card preview" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-[10px] text-muted-foreground">
-                      Rendering…
+                      {t('imageCrop.rendering')}
                     </div>
                   )}
                 </div>
@@ -343,14 +345,14 @@ export function ImageCropPicker({
                   <img src={previewDataUrl} alt="Banner preview" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-[10px] text-muted-foreground">
-                    Rendering…
+                    {t('imageCrop.rendering')}
                   </div>
                 )}
               </div>
             )}
 
             <p className="text-[10px] text-muted-foreground text-center">
-              Live preview · {previewTab === 'desktop' ? 'Desktop card' : previewTab === 'mobile' ? 'Mobile card' : 'Featured banner'}
+              {previewTab === 'desktop' ? t('imageCrop.livePreview.desktop') : previewTab === 'mobile' ? t('imageCrop.livePreview.mobile') : t('imageCrop.livePreview.banner')}
             </p>
 
             {pixelCrop && (
@@ -384,15 +386,15 @@ export function ImageCropPicker({
             className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-60"
           >
             {cropping || uploading
-              ? <><Loader2 className="w-4 h-4 animate-spin" /> {uploading ? 'Uploading…' : 'Cropping…'}</>
-              : <><Check className="w-4 h-4" /> Save &amp; Continue</>}
+              ? <><Loader2 className="w-4 h-4 animate-spin" /> {uploading ? t('imageCrop.uploading') : t('imageCrop.cropping')}</>
+              : <><Check className="w-4 h-4" /> {t('imageCrop.saveAndContinue')}</>}
           </button>
           <button
             type="button"
             onClick={handleChange}
             className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Change
+            <RefreshCw className="w-3.5 h-3.5" /> {t('imageCrop.change')}
           </button>
         </div>
         <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} className="sr-only" />
@@ -405,10 +407,10 @@ export function ImageCropPicker({
     <div>
       <label className={`flex items-center gap-3 px-4 py-3 rounded-xl border cursor-pointer transition-colors hover:border-primary/40 border-border bg-background ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
         <span className="text-2xl">📷</span>
-        <span className="text-sm text-foreground font-medium">Choose photo</span>
+        <span className="text-sm text-foreground font-medium">{t('imageCrop.choosePhoto')}</span>
         <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} disabled={uploading} className="sr-only" />
       </label>
-      <p className="text-[11px] text-muted-foreground mt-1">JPEG, PNG, or WebP · max {maxMB} MB · you can crop after selection</p>
+      <p className="text-[11px] text-muted-foreground mt-1">{t('imageCrop.fileHint', { maxMB })}</p>
       {error && <p className="text-xs text-destructive mt-1">{error}</p>}
     </div>
   );
