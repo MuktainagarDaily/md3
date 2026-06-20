@@ -122,6 +122,46 @@
     font-family: 'Poppins', 'Noto Sans Devanagari', sans-serif;
     -webkit-font-smoothing: antialiased;
   }
+
+  /* ============================================================
+     Global focus-visible ring — WCAG AA on light + dark.
+     Keyboard-only (focus-visible), never on mouse click.
+     Provides a strong 2-tone ring that reads on every surface,
+     including modals, drawers, popovers, and dark cards.
+     ============================================================ */
+  :where(
+    a, button, [role="button"], [role="link"], [role="menuitem"],
+    [role="menuitemcheckbox"], [role="menuitemradio"],
+    [role="option"], [role="tab"], [role="switch"], [role="checkbox"],
+    [role="radio"], [role="combobox"], [role="searchbox"],
+    input, select, textarea, summary, [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px hsl(var(--background)),
+                0 0 0 6px hsl(var(--ring) / 0.35);
+    border-radius: inherit;
+  }
+
+  /* Inside elevated surfaces (dialogs, drawers, popovers, dropdowns)
+     the halo color must match the surface, not the page background. */
+  [role="dialog"] :where(
+    a, button, [role="button"], [role="menuitem"], [role="option"],
+    [role="tab"], input, select, textarea, summary,
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible,
+  [role="menu"] :where(a, button, [role="menuitem"], [tabindex]:not([tabindex="-1"])):focus-visible,
+  [data-radix-popper-content-wrapper] :where(
+    a, button, [role="button"], [role="menuitem"], [role="option"],
+    input, select, textarea, [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+    box-shadow: 0 0 0 4px hsl(var(--popover)),
+                0 0 0 6px hsl(var(--ring) / 0.5);
+  }
+
+  /* Suppress the default UA outline only where focus-visible doesn't
+     apply, so we never get a doubled indicator. */
+  :focus:not(:focus-visible) { outline: none; }
 }
 
 @layer utilities {
