@@ -3,16 +3,20 @@ import { HelmetProvider } from "react-helmet-async";
 import App from "./App.tsx";
 import "./index.css";
 import { I18nProvider } from "@/i18n";
+import { ThemeProvider } from "@/components/theme-provider";
 
 const rootEl = document.getElementById("root")!;
 rootEl.classList.add("app-fade-in");
 createRoot(rootEl).render(
-  <HelmetProvider>
-    <I18nProvider>
-      <App />
-    </I18nProvider>
-  </HelmetProvider>
+  <ThemeProvider>
+    <HelmetProvider>
+      <I18nProvider>
+        <App />
+      </I18nProvider>
+    </HelmetProvider>
+  </ThemeProvider>
 );
+
 
 // Remove the splash once React has rendered the first frame.
 requestAnimationFrame(() => {
