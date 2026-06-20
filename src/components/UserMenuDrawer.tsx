@@ -18,7 +18,9 @@ import {
   DrawerDescription,
 } from '@/components/ui/drawer';
 import { Switch } from '@/components/ui/switch';
+import { useTheme } from 'next-themes';
 import { useT } from '@/i18n';
+
 
 /* ─── Access tier badge ──────────────────────────────────────────────── */
 function TierBadge({ tier }: { tier: 'guest' | 'member' | 'admin' }) {
