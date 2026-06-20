@@ -107,6 +107,9 @@ export function UserMenuDrawer() {
   const [notifEnabled, setNotifEnabled] = useState(false);
   const { user, isAdmin, isShopkeeper, signOut } = useAuth();
   const navigate = useNavigate();
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === 'dark';
+
 
   const displayName  = user?.user_metadata?.full_name || user?.email?.split('@')[0] || t('user.guestUser');
   const displayEmail = user?.email || null;
