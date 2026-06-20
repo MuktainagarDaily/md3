@@ -580,7 +580,7 @@ export default function ShopDetail() {
               rel="noopener noreferrer"
               onClick={() => logEngagement(shop.id, 'whatsapp')}
               className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl font-semibold text-[11px] active:scale-95 transition-all"
-              style={{ background: 'hsl(142 70% 45% / 0.12)', color: 'hsl(142 70% 35%)' }}
+              style={{ background: 'hsl(var(--whatsapp-soft))', color: 'hsl(var(--whatsapp))' }}
             >
               <MessageCircle className="w-5 h-5" />
               <span>{t('shop.whatsapp')}</span>
@@ -592,7 +592,7 @@ export default function ShopDetail() {
               target="_blank"
               rel="noopener noreferrer"
               className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl font-semibold text-[11px] active:scale-95 transition-all"
-              style={{ background: 'hsl(211 100% 45% / 0.1)', color: 'hsl(211 100% 40%)' }}
+              style={{ background: 'hsl(var(--maps-soft))', color: 'hsl(var(--maps))' }}
             >
               <Navigation className="w-5 h-5" />
               <span>{t('shop.maps')}</span>

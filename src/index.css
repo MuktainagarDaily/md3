@@ -34,9 +34,15 @@
     --success: 142 72% 38%;
     --success-foreground: 0 0% 100%;
 
+    --whatsapp: 142 70% 35%;
+    --whatsapp-soft: 142 70% 45% / 0.12;
+    --maps: 211 100% 40%;
+    --maps-soft: 211 100% 45% / 0.10;
+
     --border: 220 15% 88%;
     --input: 220 15% 88%;
     --ring: 214 85% 40%;
+
 
     --radius: 0.75rem;
 
@@ -53,13 +59,13 @@
 
   .dark {
     --background: 220 25% 8%;
-    --foreground: 40 20% 96%;
+    --foreground: 40 25% 98%;
 
-    --card: 220 22% 12%;
-    --card-foreground: 40 20% 96%;
+    --card: 220 22% 14%;
+    --card-foreground: 40 25% 98%;
 
-    --popover: 220 22% 12%;
-    --popover-foreground: 40 20% 96%;
+    --popover: 220 22% 14%;
+    --popover-foreground: 40 25% 98%;
 
     --primary: 214 90% 60%;
     --primary-foreground: 220 30% 10%;
@@ -69,7 +75,7 @@
     --secondary-foreground: 220 30% 10%;
 
     --muted: 220 18% 18%;
-    --muted-foreground: 220 12% 65%;
+    --muted-foreground: 220 14% 74%;
 
     --accent: 38 95% 60%;
     --accent-foreground: 220 30% 10%;
@@ -80,9 +86,15 @@
     --success: 142 65% 50%;
     --success-foreground: 220 30% 10%;
 
-    --border: 220 15% 22%;
-    --input: 220 15% 22%;
+    --whatsapp: 142 65% 60%;
+    --whatsapp-soft: 142 70% 55% / 0.18;
+    --maps: 211 95% 65%;
+    --maps-soft: 211 95% 60% / 0.18;
+
+    --border: 220 15% 26%;
+    --input: 220 15% 26%;
     --ring: 214 90% 60%;
+
 
     --sidebar-background: 220 24% 10%;
     --sidebar-foreground: 40 20% 92%;

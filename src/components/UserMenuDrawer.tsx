@@ -27,8 +27,9 @@ function TierBadge({ tier }: { tier: 'guest' | 'member' | 'admin' }) {
   const { t } = useT();
   const map = {
     guest:  { label: t('user.tier.guest'),  bg: 'hsl(38 95% 52% / 0.15)',  color: 'hsl(30 80% 38%)',  border: 'hsl(38 95% 52% / 0.35)' },
-    member: { label: t('user.tier.member'), bg: 'hsl(214 85% 40% / 0.12)', color: 'hsl(214 85% 36%)', border: 'hsl(214 85% 40% / 0.30)' },
-    admin:  { label: t('user.tier.admin'),  bg: 'hsl(142 72% 38% / 0.12)', color: 'hsl(142 72% 30%)', border: 'hsl(142 72% 38% / 0.30)' },
+    member: { label: t('user.tier.member'), bg: 'hsl(var(--primary) / 0.15)', color: 'hsl(var(--primary))', border: 'hsl(var(--primary) / 0.30)' },
+    admin:  { label: t('user.tier.admin'),  bg: 'hsl(var(--whatsapp-soft))', color: 'hsl(var(--whatsapp))', border: 'hsl(var(--whatsapp) / 0.30)' },
+
   };
   const { label, bg, color, border } = map[tier];
   return (

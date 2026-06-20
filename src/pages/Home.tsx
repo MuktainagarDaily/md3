@@ -177,7 +177,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
               rel="noopener noreferrer"
               onClick={(e) => { e.stopPropagation(); logEngagement('whatsapp'); }}
               className="flex-1 flex items-center justify-center py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
-              style={{ background: 'hsl(142 70% 45% / 0.12)', color: 'hsl(142 70% 35%)' }}
+              style={{ background: 'hsl(var(--whatsapp-soft))', color: 'hsl(var(--whatsapp))' }}
             >
               💬 WA
             </a>
@@ -585,7 +585,7 @@ export default function Home() {
           <p className="text-primary-foreground/80 text-xs sm:text-sm text-center mb-0.5">
             आपल्या गावातील सर्व दुकाने एकाच ठिकाणी
           </p>
-          <p className="text-primary-foreground/50 text-[10px] sm:text-xs text-center mb-4 font-medium tracking-wide">
+          <p className="text-primary-foreground/70 text-[10px] sm:text-xs text-center mb-4 font-medium tracking-wide">
             MUKTAINAGAR · JALGAON DISTRICT · MAHARASHTRA
           </p>
 

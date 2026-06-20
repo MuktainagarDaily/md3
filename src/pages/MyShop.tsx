@@ -794,7 +794,7 @@ function EngagementCard({ shopId }: { shopId: string }) {
 function Stat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: 'primary'|'success'|'muted' }) {
   const styles = {
     primary: { background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' },
-    success: { background: 'hsl(142 70% 45% / 0.12)', color: 'hsl(142 70% 30%)' },
+    success: { background: 'hsl(var(--whatsapp-soft))', color: 'hsl(var(--whatsapp))' },
     muted:   { background: 'hsl(var(--muted))', color: 'hsl(var(--foreground))' },
   }[tone];
   return (
