@@ -413,13 +413,19 @@ export function UserMenuDrawer() {
               }
             />
 
-            {/* Theme — minor placeholder */}
+            {/* Theme */}
             <MenuRow
               icon={<Moon className="w-4 h-4" />}
               label={t('user.settings.darkMode')}
               desc={t('user.settings.darkModeDesc')}
-              soon
+              right={
+                <Switch
+                  checked={isDark}
+                  onCheckedChange={(v) => setTheme(v ? 'dark' : 'light')}
+                />
+              }
             />
+
           </div>
 
           <MenuDivider />
