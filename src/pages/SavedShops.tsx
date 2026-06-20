@@ -238,7 +238,7 @@ export default function SavedShops() {
 
       {/* Bulk action bar */}
       {selectMode && selected.size > 0 && (
-        <div className="fixed bottom-0 inset-x-0 z-20 border-t border-border bg-card/95 backdrop-blur shadow-[0_-4px_12px_-4px_hsl(0_0%_0%/0.1)]">
+        <div className="fixed bottom-0 inset-x-0 z-20 border-t border-border bg-card/95 backdrop-blur shadow-[0_-4px_12px_-4px_hsl(var(--foreground)/0.15)]">
           <div className="max-w-lg mx-auto px-4 py-3 flex items-center gap-2">
             <button
               onClick={exitSelect}

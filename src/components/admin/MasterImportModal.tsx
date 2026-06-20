@@ -211,7 +211,7 @@ export function MasterImportModal({ onClose, onDone }: Props) {
             </div>
           </label>
 
-          <div className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 leading-snug flex items-start gap-2">
+          <div className="rounded-lg border border-secondary/40 bg-secondary/10 px-3 py-2 text-[11px] text-foreground leading-snug flex items-start gap-2">
             <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>Image files inside a ZIP are not re-uploaded — image URLs are restored as-is. Engagement events and ownership rows are not importable.</span>
           </div>

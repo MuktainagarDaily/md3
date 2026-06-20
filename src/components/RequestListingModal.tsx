@@ -366,7 +366,7 @@ export function RequestListingModal({ onClose }: Props) {
           {/* Dev autofill */}
           {DEV_AUTOFILL && (
             <button type="button" onClick={handleDevFill}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border border-dashed border-amber-500 text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border border-dashed border-secondary text-secondary bg-secondary/10 hover:bg-secondary/20 transition-colors"
             >
               <FlaskConical className="w-3.5 h-3.5" />
               {t('request.devAutofill')}

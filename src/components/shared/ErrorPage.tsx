@@ -21,24 +21,25 @@ function getConfig(code: ErrorCode): ErrorConfig {
     case 400:
       return {
         icon: <AlertTriangle className="w-16 h-16" />,
-        colorClass: 'text-amber-600',
-        bgClass: 'bg-amber-50',
+        colorClass: 'text-secondary',
+        bgClass: 'bg-secondary/10',
         showRetry: false,
       };
     case 401:
       return {
         icon: <Lock className="w-16 h-16" />,
-        colorClass: 'text-orange-600',
-        bgClass: 'bg-orange-50',
+        colorClass: 'text-secondary',
+        bgClass: 'bg-secondary/10',
         showRetry: false,
       };
     case 403:
       return {
         icon: <ShieldAlert className="w-16 h-16" />,
-        colorClass: 'text-red-600',
-        bgClass: 'bg-red-50',
+        colorClass: 'text-destructive',
+        bgClass: 'bg-destructive/10',
         showRetry: false,
       };
+
     case 404:
       return {
         icon: <SearchX className="w-16 h-16" />,
