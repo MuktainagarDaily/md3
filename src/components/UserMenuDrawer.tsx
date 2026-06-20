@@ -18,7 +18,9 @@ import {
   DrawerDescription,
 } from '@/components/ui/drawer';
 import { Switch } from '@/components/ui/switch';
+import { useTheme } from 'next-themes';
 import { useT } from '@/i18n';
+
 
 /* ─── Access tier badge ──────────────────────────────────────────────── */
 function TierBadge({ tier }: { tier: 'guest' | 'member' | 'admin' }) {
@@ -105,6 +107,9 @@ export function UserMenuDrawer() {
   const [notifEnabled, setNotifEnabled] = useState(false);
   const { user, isAdmin, isShopkeeper, signOut } = useAuth();
   const navigate = useNavigate();
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === 'dark';
+
 
   const displayName  = user?.user_metadata?.full_name || user?.email?.split('@')[0] || t('user.guestUser');
   const displayEmail = user?.email || null;
@@ -408,13 +413,19 @@ export function UserMenuDrawer() {
               }
             />
 
-            {/* Theme — minor placeholder */}
+            {/* Theme */}
             <MenuRow
               icon={<Moon className="w-4 h-4" />}
               label={t('user.settings.darkMode')}
               desc={t('user.settings.darkModeDesc')}
-              soon
+              right={
+                <Switch
+                  checked={isDark}
+                  onCheckedChange={(v) => setTheme(v ? 'dark' : 'light')}
+                />
+              }
             />
+
           </div>
 
           <MenuDivider />
