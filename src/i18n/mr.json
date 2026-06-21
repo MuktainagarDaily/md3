@@ -600,6 +600,8 @@
   "shops.filters.openShort": "",
   "shops.filters.closedShort": "",
   "shopDetail.backAria": "",
+  "shopDetail.relatedTitle": "संबंधित दुकाने",
+  "shopDetail.relatedSubtitle": "{category} मधील आणखी दुकाने",
   "amenities.customPlaceholder": "",
   "amenities.add": "",
   "timePicker.hourAria": "",

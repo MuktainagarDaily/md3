@@ -10,7 +10,7 @@ import { compressImage } from '@/lib/imageUtils';
 import { TimePickerField } from '@/components/shared/TimePickerField';
 import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
 import { AmenitiesPicker } from '@/components/shared/AmenitiesPicker';
-import { LocationMapPicker, MUKTAINAGAR_CENTER, type Coords } from '@/components/shared/LocationMapPicker';
+import { LocationMapPicker, MUKTAINAGAR_CENTER, clearGeocodeCacheNear, type Coords } from '@/components/shared/LocationMapPicker';
 import { MarathiMirrorField } from '@/components/shared/MarathiMirrorField';
 import { TranslateAllButton } from '@/components/shared/TranslateAllButton';
 import { DEV_AUTOFILL, DUMMY_SHOP_DATA } from '@/lib/devHelpers';
@@ -18,6 +18,63 @@ import { uploadShopImage } from '@/lib/storageNaming';
 import { isValidIndianPhone, inputCls } from '@/lib/utils';
 import { normalizeWhatsApp } from '@/components/admin/adminHelpers';
 import { useT } from '@/i18n';
+import { z } from 'zod';
+
+/* ── Zod schema (single source of truth for runtime + client validation) ── */
+const optTrim = (max: number) =>
+  z.string().trim().max(max).optional().or(z.literal('')).transform((v) => (v ? v.trim() : ''));
+const phoneSchema = z
+  .string()
+  .trim()
+  .refine((v) => isValidIndianPhone(v), { message: 'Enter a valid 10-digit Indian mobile number (e.g. 9876543210)' });
+const optPhoneSchema = z
+  .string()
+  .trim()
+  .optional()
+  .or(z.literal(''))
+  .refine((v) => !v || isValidIndianPhone(v), { message: 'Enter a valid 10-digit Indian mobile number' });
+const latLngSchema = z
+  .string()
+  .optional()
+  .or(z.literal(''))
+  .refine((v) => !v || !Number.isNaN(parseFloat(v)), { message: 'Invalid coordinate' });
+
+export const requestListingSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Shop name is required').max(120, 'Max 120 characters'),
+    phone: phoneSchema,
+    whatsapp: optPhoneSchema,
+    address: z.string().trim().min(1, 'Address is required').max(250, 'Max 250 characters'),
+    area: z.string().trim().min(1, 'Area / Locality is required').max(100, 'Max 100 characters'),
+    sub_area: optTrim(100),
+    description: optTrim(500),
+    keywords: optTrim(200),
+    category_text: optTrim(80),
+    opening_time: z.string().regex(/^(\d{2}:\d{2})?$/, 'Invalid time').optional().or(z.literal('')),
+    closing_time: z.string().regex(/^(\d{2}:\d{2})?$/, 'Invalid time').optional().or(z.literal('')),
+    submitter_name: optTrim(80),
+    latitude: latLngSchema,
+    longitude: latLngSchema,
+    truthConfirmed: z.literal(true, { errorMap: () => ({ message: 'Please confirm the information is accurate' }) }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.opening_time && data.closing_time) {
+      const [oh, om] = data.opening_time.split(':').map(Number);
+      const [ch, cm] = data.closing_time.split(':').map(Number);
+      if (oh * 60 + om === ch * 60 + cm) {
+        ctx.addIssue({ code: 'custom', path: ['closing_time'], message: 'Closing time must differ from opening time' });
+      }
+    }
+    if ((data.latitude && !data.longitude) || (!data.latitude && data.longitude)) {
+      ctx.addIssue({ code: 'custom', path: ['latitude'], message: 'Both latitude and longitude are required' });
+    }
+    if (data.latitude && data.longitude) {
+      const lat = parseFloat(data.latitude); const lng = parseFloat(data.longitude);
+      if (lat < -90 || lat > 90) ctx.addIssue({ code: 'custom', path: ['latitude'], message: 'Latitude out of range' });
+      if (lng < -180 || lng > 180) ctx.addIssue({ code: 'custom', path: ['longitude'], message: 'Longitude out of range' });
+    }
+  });
+
 
 
 /* ── helpers ────────────────────────────────────────────────────── */
@@ -138,30 +195,27 @@ export function RequestListingModal({ onClose }: Props) {
     setErrors({});
   };
 
-  /* ── Validation ─────────────────────────────────────────────── */
+  /* ── Validation (zod — runtime + client-side) ─────────────── */
+  const buildPayload = () => ({ ...form, truthConfirmed });
   const validate = (): boolean => {
+    const result = requestListingSchema.safeParse(buildPayload());
+    if (result.success) { setErrors({}); return true; }
     const errs: Record<string, string> = {};
-    if (!form.name.trim()) errs.name = 'Shop name is required';
-    if (!form.phone.trim()) {
-      errs.phone = 'Phone number is required';
-    } else if (!isValidIndianPhone(form.phone)) {
-      errs.phone = 'Enter a valid 10-digit Indian mobile number (e.g. 9876543210)';
+    for (const issue of result.error.issues) {
+      const key = (issue.path[0] as string) ?? 'form';
+      const mappedKey = key === 'truthConfirmed' ? 'truth' : key;
+      if (!errs[mappedKey]) errs[mappedKey] = issue.message;
     }
-    if (form.whatsapp.trim() && !isValidIndianPhone(form.whatsapp)) {
-      errs.whatsapp = 'Enter a valid 10-digit Indian mobile number';
-    }
-    if (!form.address.trim()) errs.address = 'Address is required';
-    if (!form.area.trim()) errs.area = 'Area / Locality is required';
-    if (form.opening_time && form.closing_time) {
-      const [oh, om] = form.opening_time.split(':').map(Number);
-      const [ch, cm] = form.closing_time.split(':').map(Number);
-      if (oh * 60 + om === ch * 60 + cm) {
-        errs.closing_time = 'Closing time must differ from opening time';
-      }
-    }
-    if (!truthConfirmed) errs.truth = t('validation.truthRequired');
     setErrors(errs);
-    return Object.keys(errs).length === 0;
+    return false;
+  };
+
+  /** Live, per-field zod validation (called on blur). */
+  const validateField = (key: keyof typeof form) => {
+    const result = requestListingSchema.safeParse(buildPayload());
+    if (result.success) { setErrors((e) => ({ ...e, [key]: '' })); return; }
+    const issue = result.error.issues.find((i) => i.path[0] === key);
+    setErrors((e) => ({ ...e, [key]: issue ? issue.message : '' }));
   };
 
   /* ── Image crop handler ──────────────────────────────────────── */
@@ -229,7 +283,16 @@ export function RequestListingModal({ onClose }: Props) {
   };
 
   const clearLocation = () => {
+    // Invalidate cached reverse-geocode for the previously pinned spot so the
+    // next pick (even on the same coords) re-fetches a fresh address.
+    if (form.latitude && form.longitude) {
+      const lat = parseFloat(form.latitude);
+      const lng = parseFloat(form.longitude);
+      if (!Number.isNaN(lat) && !Number.isNaN(lng)) clearGeocodeCacheNear(lat, lng);
+    }
     set('latitude', ''); set('longitude', '');
+    setGeocoding(false);
+    setErrors((e) => ({ ...e, location: '', latitude: '', longitude: '' }));
   };
 
   /* ── Reverse geocode result from Google (via LocationMapPicker) ── */
@@ -408,6 +471,7 @@ export function RequestListingModal({ onClose }: Props) {
 
           <Field label={t('request.field.shopNameRequired')}>
             <input value={form.name} onChange={(e) => { set('name', e.target.value); clearErr('name'); }}
+              onBlur={() => validateField('name')}
               className={inputCls + (errors.name ? ' border-destructive' : '')} placeholder={t('request.placeholder.shopName')} maxLength={120} />
             {errors.name && <Err msg={errors.name} />}
           </Field>
@@ -415,11 +479,13 @@ export function RequestListingModal({ onClose }: Props) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label={t('request.field.phoneRequired')}>
               <input value={form.phone} onChange={(e) => { set('phone', e.target.value); clearErr('phone'); }}
+                onBlur={() => validateField('phone')}
                 className={inputCls + (errors.phone ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
               {errors.phone && <Err msg={errors.phone} />}
             </Field>
             <Field label={t('request.field.whatsappOptional')}>
               <input value={form.whatsapp} onChange={(e) => { set('whatsapp', e.target.value); clearErr('whatsapp'); }}
+                onBlur={() => validateField('whatsapp')}
                 className={inputCls + (errors.whatsapp ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
               {errors.whatsapp && <Err msg={errors.whatsapp} />}
             </Field>
@@ -427,12 +493,14 @@ export function RequestListingModal({ onClose }: Props) {
 
           <Field label={t('request.field.addressRequired')}>
             <input value={form.address} onChange={(e) => { set('address', e.target.value); clearErr('address'); }}
+              onBlur={() => validateField('address')}
               className={inputCls + (errors.address ? ' border-destructive' : '')} placeholder={t('request.placeholder.address')} maxLength={250} />
             {errors.address && <Err msg={errors.address} />}
           </Field>
 
           <Field label={t('request.field.areaRequired')}>
             <input value={form.area} onChange={(e) => { set('area', e.target.value); clearErr('area'); }}
+              onBlur={() => validateField('area')}
               className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder={t('request.placeholder.area')}
               list="req-common-areas" maxLength={100} />
             <datalist id="req-common-areas">
@@ -440,6 +508,7 @@ export function RequestListingModal({ onClose }: Props) {
             </datalist>
             {errors.area && <Err msg={errors.area} />}
           </Field>
+
 
           <Field label={t('request.field.subAreaOptional')}>
             <input value={form.sub_area} onChange={(e) => set('sub_area', e.target.value)}

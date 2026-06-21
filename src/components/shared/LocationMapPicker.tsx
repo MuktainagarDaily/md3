@@ -56,6 +56,19 @@ function loadGoogleMaps(): Promise<GMaps> {
 const GEOCODE_CACHE = new Map<string, { address: string; area: string }>();
 const GEOCODE_CACHE_MAX = 200;
 const geocodeKey = (lat: number, lng: number) => `${lat.toFixed(4)},${lng.toFixed(4)}`;
+/**
+ * Invalidate cached reverse-geocode entries within ~110m of the given coords.
+ * Call this when the user explicitly clears their pinned location so the next
+ * pick fetches a fresh address from Google instead of reusing stale data.
+ */
+export function clearGeocodeCacheNear(lat: number, lng: number, radiusKeys = 1): void {
+  for (let dx = -radiusKeys; dx <= radiusKeys; dx++) {
+    for (let dy = -radiusKeys; dy <= radiusKeys; dy++) {
+      GEOCODE_CACHE.delete(geocodeKey(lat + dx * 0.0001, lng + dy * 0.0001));
+    }
+  }
+}
+export function clearAllGeocodeCache(): void { GEOCODE_CACHE.clear(); }
 const cacheGet = (k: string) => {
   const v = GEOCODE_CACHE.get(k);
   if (v) { GEOCODE_CACHE.delete(k); GEOCODE_CACHE.set(k, v); }

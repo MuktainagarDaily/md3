@@ -600,6 +600,8 @@
   "shops.filters.openShort": "Open now",
   "shops.filters.closedShort": "Closed now",
   "shopDetail.backAria": "Back",
+  "shopDetail.relatedTitle": "Related Shops",
+  "shopDetail.relatedSubtitle": "More shops in {category}",
   "amenities.customPlaceholder": "Add custom amenity (e.g. Pet Friendly)",
   "amenities.add": "Add",
   "timePicker.hourAria": "Hour",

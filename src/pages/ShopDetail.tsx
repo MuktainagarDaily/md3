@@ -11,6 +11,7 @@ import { BookmarkButton } from '@/components/BookmarkButton';
 import { ClaimShopModal } from '@/components/ClaimShopModal';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { ShopImage } from '@/components/shared/ShopImage';
+import { ShopCard } from '@/components/ShopCard';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import { useAuth } from '@/hooks/useAuth';
 import { formatTime, isShopOpen } from '@/lib/shopUtils';
@@ -68,6 +69,40 @@ export default function ShopDetail() {
       return data as any;
     },
     enabled: !!id,
+  });
+
+  // Related shops: other active shops sharing at least one category with this one.
+  const currentShopId: string | undefined = (rawShop as any)?.id;
+  const relatedCategoryIds: string[] = ((rawShop as any)?.shop_categories ?? [])
+    .filter((sc: any) => sc?.categories?.is_active !== false)
+    .map((sc: any) => sc.category_id)
+    .filter(Boolean);
+
+  const { data: relatedShops = [], isLoading: relatedLoading } = useQuery({
+    queryKey: ['related-shops', currentShopId, relatedCategoryIds.sort().join(',')],
+    enabled: !!currentShopId && relatedCategoryIds.length > 0,
+    queryFn: async () => {
+      // Fetch shop_categories rows for those category ids, embed shop details,
+      // then dedupe (a shop in two shared categories should appear once).
+      const { data, error } = await supabase
+        .from('shop_categories')
+        .select('shop_id, shops!inner(*, shop_categories(category_id, categories(name, icon, is_active)))')
+        .in('category_id', relatedCategoryIds)
+        .neq('shop_id', currentShopId!)
+        .eq('shops.is_active', true)
+        .limit(40);
+      if (error) throw error;
+      const seen = new Set<string>();
+      const out: any[] = [];
+      for (const row of (data as any[]) ?? []) {
+        const s = row.shops;
+        if (!s || seen.has(s.id)) continue;
+        seen.add(s.id);
+        out.push(s);
+        if (out.length >= 12) break;
+      }
+      return out;
+    },
   });
 
   // Overlay Marathi translations (name/address/area/desc) when locale = mr.
@@ -549,7 +584,41 @@ export default function ShopDetail() {
             You own this shop — Manage
           </button>
         )}
+
+        {/* ── Related Shops (same-category horizontal strip) ── */}
+        {(relatedLoading || relatedShops.length > 0) && (
+          <section className="mt-8" aria-labelledby="related-shops-title">
+            <div className="flex items-baseline justify-between mb-3">
+              <h2 id="related-shops-title" className="text-base font-bold text-foreground">
+                {t('shopDetail.relatedTitle')}
+              </h2>
+              {allCats[0]?.name && (
+                <p className="text-xs text-muted-foreground truncate ml-3">
+                  {t('shopDetail.relatedSubtitle', { category: localizeCat(allCats[0].id, allCats[0].name) })}
+                </p>
+              )}
+            </div>
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 scrollbar-thin">
+              {relatedLoading
+                ? Array.from({ length: 3 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="shrink-0 min-w-[78%] sm:min-w-[42%] lg:min-w-[280px] h-56 rounded-2xl bg-muted animate-pulse snap-start"
+                    />
+                  ))
+                : relatedShops.map((s: any) => (
+                    <div
+                      key={s.id}
+                      className="shrink-0 min-w-[78%] sm:min-w-[42%] lg:min-w-[280px] snap-start"
+                    >
+                      <ShopCard shop={s} />
+                    </div>
+                  ))}
+            </div>
+          </section>
+        )}
       </main>
+
 
       {showClaim && shop && (
         <ClaimShopModal shopId={shop.id} shopName={shop.name} onClose={() => setShowClaim(false)} />
