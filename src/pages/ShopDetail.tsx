@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
 import { BannerSlot } from '@/components/banners/BannerSlot';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /** Fire-and-forget engagement log — never blocks the UI */
 async function logEngagement(shopId: string, eventType: 'call' | 'whatsapp') {
@@ -33,6 +34,36 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function sameSearchParams(a: URLSearchParams, b: URLSearchParams) {
   return a.toString() === b.toString();
+}
+
+/** Skeleton placeholder that mirrors the ShopCard layout for the related-shops strip. */
+function RelatedShopSkeleton() {
+  return (
+    <div className="shrink-0 w-[82vw] sm:w-[46%] lg:w-[300px] snap-start bg-card rounded-xl border border-border overflow-hidden">
+      {/* Image */}
+      <div className="relative w-full" style={{ aspectRatio: '16/9' }}>
+        <Skeleton className="absolute inset-0 rounded-none" />
+      </div>
+      {/* Content */}
+      <div className="p-3 sm:p-4 space-y-2.5">
+        <div className="flex items-center gap-1.5">
+          <Skeleton className="w-4 h-4 rounded-full" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+        <Skeleton className="h-3 w-1/2" />
+        <div className="flex gap-1.5">
+          <Skeleton className="h-5 w-16 rounded-full" />
+          <Skeleton className="h-5 w-14 rounded-full" />
+        </div>
+        <Skeleton className="h-3 w-5/12" />
+        {/* Action buttons */}
+        <div className="flex gap-2 pt-1">
+          <Skeleton className="h-10 flex-1 rounded-lg" />
+          <Skeleton className="h-10 flex-1 rounded-lg" />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function ShopDetail() {
@@ -600,16 +631,11 @@ export default function ShopDetail() {
             </div>
             <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 scrollbar-thin">
               {relatedLoading
-                ? Array.from({ length: 3 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="shrink-0 min-w-[78%] sm:min-w-[42%] lg:min-w-[280px] h-56 rounded-2xl bg-muted animate-pulse snap-start"
-                    />
-                  ))
+                ? Array.from({ length: 3 }).map((_, i) => <RelatedShopSkeleton key={i} />)
                 : relatedShops.map((s: any) => (
                     <div
                       key={s.id}
-                      className="shrink-0 min-w-[78%] sm:min-w-[42%] lg:min-w-[280px] snap-start"
+                      className="shrink-0 w-[82vw] sm:w-[46%] lg:w-[300px] snap-start"
                     >
                       <ShopCard shop={s} />
                     </div>
