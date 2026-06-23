@@ -37,7 +37,7 @@ export function CategoriesTab({ onEdit }: CategoriesTabProps) {
       (links || []).forEach((row: any) => {
         countMap.set(row.category_id, (countMap.get(row.category_id) || 0) + 1);
       });
-      return (cats || []).map((c) => ({ ...c, shopCount: countMap.get(c.id) || 0 }));
+      return (cats || []).map((c: any) => ({ ...(c as any), shopCount: countMap.get(c.id) || 0 })) as any[];
     },
   });
 

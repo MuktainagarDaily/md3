@@ -10,134 +10,350 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.1"
+    PostgrestVersion: "14.5"
   }
   public: {
     Tables: {
-      amenity_translations: {
+      banners: {
         Row: {
-          amenity_key: string
-          label: string
-          locale: string
+          active: boolean
+          created_at: string
+          id: string
+          image_url: string | null
+          link: string | null
+          sort: number
+          subtitle: string | null
+          title: string
         }
         Insert: {
-          amenity_key: string
-          label: string
-          locale: string
+          active?: boolean
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          link?: string | null
+          sort?: number
+          subtitle?: string | null
+          title: string
         }
         Update: {
-          amenity_key?: string
-          label?: string
-          locale?: string
+          active?: boolean
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          link?: string | null
+          sort?: number
+          subtitle?: string | null
+          title?: string
         }
         Relationships: []
       }
-      banners: {
+      brands: {
         Row: {
-          click_count: number
-          close_enable_seconds: number
-          created_at: string
-          end_date: string | null
           id: string
-          image_url: string
-          is_active: boolean
-          placement: string
-          popup_delay_seconds: number
-          sort_order: number
-          start_date: string | null
-          target_url: string
-          title: string
-          updated_at: string
-          view_count: number
+          logo_url: string | null
+          name: string
+          slug: string
+          sort: number
         }
         Insert: {
-          click_count?: number
-          close_enable_seconds?: number
-          created_at?: string
-          end_date?: string | null
           id?: string
-          image_url: string
-          is_active?: boolean
-          placement: string
-          popup_delay_seconds?: number
-          sort_order?: number
-          start_date?: string | null
-          target_url: string
-          title: string
-          updated_at?: string
-          view_count?: number
+          logo_url?: string | null
+          name: string
+          slug: string
+          sort?: number
         }
         Update: {
-          click_count?: number
-          close_enable_seconds?: number
-          created_at?: string
-          end_date?: string | null
           id?: string
-          image_url?: string
-          is_active?: boolean
-          placement?: string
-          popup_delay_seconds?: number
-          sort_order?: number
-          start_date?: string | null
-          target_url?: string
-          title?: string
-          updated_at?: string
-          view_count?: number
+          logo_url?: string | null
+          name?: string
+          slug?: string
+          sort?: number
         }
         Relationships: []
       }
       categories: {
         Row: {
           created_at: string
-          icon: string
           id: string
-          is_active: boolean
           name: string
-          updated_at: string
+          slug: string
+          sort: number
+          type: Database["public"]["Enums"]["category_type"]
         }
         Insert: {
           created_at?: string
-          icon?: string
           id?: string
-          is_active?: boolean
           name: string
-          updated_at?: string
+          slug: string
+          sort?: number
+          type: Database["public"]["Enums"]["category_type"]
         }
         Update: {
           created_at?: string
-          icon?: string
           id?: string
-          is_active?: boolean
           name?: string
+          slug?: string
+          sort?: number
+          type?: Database["public"]["Enums"]["category_type"]
+        }
+        Relationships: []
+      }
+      enquiries: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          message: string | null
+          name: string
+          phone: string
+          product_id: string | null
+          service_slug: string | null
+          source: Database["public"]["Enums"]["enquiry_source"]
+          status: Database["public"]["Enums"]["enquiry_status"]
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          message?: string | null
+          name: string
+          phone: string
+          product_id?: string | null
+          service_slug?: string | null
+          source?: Database["public"]["Enums"]["enquiry_source"]
+          status?: Database["public"]["Enums"]["enquiry_status"]
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          message?: string | null
+          name?: string
+          phone?: string
+          product_id?: string | null
+          service_slug?: string | null
+          source?: Database["public"]["Enums"]["enquiry_source"]
+          status?: Database["public"]["Enums"]["enquiry_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "enquiries_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      festival_themes: {
+        Row: {
+          accent_color: string
+          active: boolean
+          banner_image_url: string | null
+          banner_text: string | null
+          bg_gradient: string | null
+          created_at: string
+          ends_at: string | null
+          id: string
+          key: string
+          name: string
+          sort: number
+          starts_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          accent_color: string
+          active?: boolean
+          banner_image_url?: string | null
+          banner_text?: string | null
+          bg_gradient?: string | null
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          key: string
+          name: string
+          sort?: number
+          starts_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          accent_color?: string
+          active?: boolean
+          banner_image_url?: string | null
+          banner_text?: string | null
+          bg_gradient?: string | null
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          key?: string
+          name?: string
+          sort?: number
+          starts_at?: string | null
           updated_at?: string
         }
         Relationships: []
       }
-      category_translations: {
+      gallery_images: {
         Row: {
-          category_id: string
+          caption: string | null
+          category: string | null
+          created_at: string
           id: string
-          locale: string
+          published: boolean
+          sort: number
+          url: string
+        }
+        Insert: {
+          caption?: string | null
+          category?: string | null
+          created_at?: string
+          id?: string
+          published?: boolean
+          sort?: number
+          url: string
+        }
+        Update: {
+          caption?: string | null
+          category?: string | null
+          created_at?: string
+          id?: string
+          published?: boolean
+          sort?: number
+          url?: string
+        }
+        Relationships: []
+      }
+      offers: {
+        Row: {
+          badge: string | null
+          created_at: string
+          cta_label: string | null
+          description: string | null
+          ends_at: string | null
+          id: string
+          image_url: string | null
+          link: string | null
+          published: boolean
+          sort: number
+          starts_at: string | null
+          subtitle: string | null
+          title: string
+          updated_at: string
+          video_url: string | null
+        }
+        Insert: {
+          badge?: string | null
+          created_at?: string
+          cta_label?: string | null
+          description?: string | null
+          ends_at?: string | null
+          id?: string
+          image_url?: string | null
+          link?: string | null
+          published?: boolean
+          sort?: number
+          starts_at?: string | null
+          subtitle?: string | null
+          title: string
+          updated_at?: string
+          video_url?: string | null
+        }
+        Update: {
+          badge?: string | null
+          created_at?: string
+          cta_label?: string | null
+          description?: string | null
+          ends_at?: string | null
+          id?: string
+          image_url?: string | null
+          link?: string | null
+          published?: boolean
+          sort?: number
+          starts_at?: string | null
+          subtitle?: string | null
+          title?: string
+          updated_at?: string
+          video_url?: string | null
+        }
+        Relationships: []
+      }
+      products: {
+        Row: {
+          badges: string[]
+          brand_id: string | null
+          category_id: string | null
+          created_at: string
+          description: string | null
+          featured: boolean
+          id: string
+          images: string[]
+          in_stock: boolean
+          mrp: number | null
           name: string
+          price: number | null
+          published: boolean
+          ram_gb: number | null
+          slug: string
+          sort: number
+          specs: Json
+          storage_gb: number | null
+          type: Database["public"]["Enums"]["product_type"]
           updated_at: string
         }
         Insert: {
-          category_id: string
+          badges?: string[]
+          brand_id?: string | null
+          category_id?: string | null
+          created_at?: string
+          description?: string | null
+          featured?: boolean
           id?: string
-          locale: string
+          images?: string[]
+          in_stock?: boolean
+          mrp?: number | null
           name: string
+          price?: number | null
+          published?: boolean
+          ram_gb?: number | null
+          slug: string
+          sort?: number
+          specs?: Json
+          storage_gb?: number | null
+          type: Database["public"]["Enums"]["product_type"]
           updated_at?: string
         }
         Update: {
-          category_id?: string
+          badges?: string[]
+          brand_id?: string | null
+          category_id?: string | null
+          created_at?: string
+          description?: string | null
+          featured?: boolean
           id?: string
-          locale?: string
+          images?: string[]
+          in_stock?: boolean
+          mrp?: number | null
           name?: string
+          price?: number | null
+          published?: boolean
+          ram_gb?: number | null
+          slug?: string
+          sort?: number
+          specs?: Json
+          storage_gb?: number | null
+          type?: Database["public"]["Enums"]["product_type"]
           updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "category_translations_category_id_fkey"
+            foreignKeyName: "products_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_category_id_fkey"
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "categories"
@@ -148,525 +364,219 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          email: string | null
           full_name: string | null
           id: string
-          locale: string
-          phone: string | null
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          full_name?: string | null
+          id?: string
+        }
+        Relationships: []
+      }
+      promo_videos: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          placement: string | null
+          poster_url: string | null
+          sort: number
+          title: string
+          video_url: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          placement?: string | null
+          poster_url?: string | null
+          sort?: number
+          title: string
+          video_url: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          placement?: string | null
+          poster_url?: string | null
+          sort?: number
+          title?: string
+          video_url?: string
+        }
+        Relationships: []
+      }
+      services: {
+        Row: {
+          created_at: string
+          cta_label: string | null
+          description: string | null
+          icon: string | null
+          id: string
+          image_url: string | null
+          published: boolean
+          slug: string
+          sort: number
+          title: string
           updated_at: string
         }
         Insert: {
           created_at?: string
-          full_name?: string | null
-          id: string
-          locale?: string
-          phone?: string | null
+          cta_label?: string | null
+          description?: string | null
+          icon?: string | null
+          id?: string
+          image_url?: string | null
+          published?: boolean
+          slug: string
+          sort?: number
+          title: string
           updated_at?: string
         }
         Update: {
           created_at?: string
-          full_name?: string | null
+          cta_label?: string | null
+          description?: string | null
+          icon?: string | null
           id?: string
-          locale?: string
-          phone?: string | null
+          image_url?: string | null
+          published?: boolean
+          slug?: string
+          sort?: number
+          title?: string
           updated_at?: string
         }
         Relationships: []
       }
-      shop_bookmarks: {
+      site_settings: {
         Row: {
-          created_at: string
-          id: string
-          shop_id: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          shop_id: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          shop_id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shop_bookmarks_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_bookmarks_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops_with_claim"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      shop_categories: {
-        Row: {
-          category_id: string
-          id: string
-          shop_id: string
-        }
-        Insert: {
-          category_id: string
-          id?: string
-          shop_id: string
-        }
-        Update: {
-          category_id?: string
-          id?: string
-          shop_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shop_categories_category_id_fkey"
-            columns: ["category_id"]
-            isOneToOne: false
-            referencedRelation: "categories"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_categories_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_categories_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops_with_claim"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      shop_claims: {
-        Row: {
-          admin_notes: string | null
-          contact_phone: string | null
-          created_at: string
-          id: string
-          note: string | null
-          reviewed_at: string | null
-          reviewed_by: string | null
-          shop_id: string
-          status: string
-          updated_at: string
-          user_id: string
-        }
-        Insert: {
-          admin_notes?: string | null
-          contact_phone?: string | null
-          created_at?: string
-          id?: string
-          note?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          shop_id: string
-          status?: string
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          admin_notes?: string | null
-          contact_phone?: string | null
-          created_at?: string
-          id?: string
-          note?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          shop_id?: string
-          status?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shop_claims_reviewed_profile_fkey"
-            columns: ["reviewed_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_claims_reviewed_profile_fkey"
-            columns: ["reviewed_by"]
-            isOneToOne: false
-            referencedRelation: "profiles_public"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_claims_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_claims_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops_with_claim"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_claims_user_profile_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_claims_user_profile_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles_public"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      shop_engagement: {
-        Row: {
-          created_at: string
-          event_type: string
-          id: string
-          shop_id: string
-        }
-        Insert: {
-          created_at?: string
-          event_type: string
-          id?: string
-          shop_id: string
-        }
-        Update: {
-          created_at?: string
-          event_type?: string
-          id?: string
-          shop_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shop_engagement_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_engagement_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops_with_claim"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      shop_owners: {
-        Row: {
-          assigned_at: string
-          assigned_by: string | null
-          id: string
-          shop_id: string
-          user_id: string
-        }
-        Insert: {
-          assigned_at?: string
-          assigned_by?: string | null
-          id?: string
-          shop_id: string
-          user_id: string
-        }
-        Update: {
-          assigned_at?: string
-          assigned_by?: string | null
-          id?: string
-          shop_id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shop_owners_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_owners_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops_with_claim"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_owners_user_profile_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_owners_user_profile_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles_public"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      shop_requests: {
-        Row: {
+          active_theme_key: string | null
           address: string | null
-          admin_notes: string | null
-          amenities: string[]
-          area: string | null
-          category_text: string | null
-          closing_time: string | null
-          created_at: string
-          description: string | null
-          id: string
-          image_url: string | null
-          keywords: string | null
-          latitude: number | null
-          longitude: number | null
-          maps_link: string | null
-          name: string
-          opening_time: string | null
-          phone: string
-          status: string
-          sub_area: string | null
-          submitter_name: string | null
-          submitter_user_id: string | null
+          announcement: string | null
+          announcement_active: boolean
+          business_name: string
+          email: string | null
+          favicon_url: string | null
+          hours: Json
+          id: number
+          logo_url: string | null
+          map_embed: string | null
+          og_image_url: string | null
+          phone: string | null
+          seo_description: string | null
+          seo_title: string | null
+          tagline: string | null
           updated_at: string
           whatsapp: string | null
         }
         Insert: {
+          active_theme_key?: string | null
           address?: string | null
-          admin_notes?: string | null
-          amenities?: string[]
-          area?: string | null
-          category_text?: string | null
-          closing_time?: string | null
-          created_at?: string
-          description?: string | null
-          id?: string
-          image_url?: string | null
-          keywords?: string | null
-          latitude?: number | null
-          longitude?: number | null
-          maps_link?: string | null
-          name: string
-          opening_time?: string | null
-          phone: string
-          status?: string
-          sub_area?: string | null
-          submitter_name?: string | null
-          submitter_user_id?: string | null
+          announcement?: string | null
+          announcement_active?: boolean
+          business_name?: string
+          email?: string | null
+          favicon_url?: string | null
+          hours?: Json
+          id?: number
+          logo_url?: string | null
+          map_embed?: string | null
+          og_image_url?: string | null
+          phone?: string | null
+          seo_description?: string | null
+          seo_title?: string | null
+          tagline?: string | null
           updated_at?: string
           whatsapp?: string | null
         }
         Update: {
+          active_theme_key?: string | null
           address?: string | null
-          admin_notes?: string | null
-          amenities?: string[]
-          area?: string | null
-          category_text?: string | null
-          closing_time?: string | null
-          created_at?: string
-          description?: string | null
-          id?: string
-          image_url?: string | null
-          keywords?: string | null
-          latitude?: number | null
-          longitude?: number | null
-          maps_link?: string | null
-          name?: string
-          opening_time?: string | null
-          phone?: string
-          status?: string
-          sub_area?: string | null
-          submitter_name?: string | null
-          submitter_user_id?: string | null
+          announcement?: string | null
+          announcement_active?: boolean
+          business_name?: string
+          email?: string | null
+          favicon_url?: string | null
+          hours?: Json
+          id?: number
+          logo_url?: string | null
+          map_embed?: string | null
+          og_image_url?: string | null
+          phone?: string | null
+          seo_description?: string | null
+          seo_title?: string | null
+          tagline?: string | null
           updated_at?: string
           whatsapp?: string | null
         }
         Relationships: []
       }
-      shop_translations: {
+      social_links: {
         Row: {
-          address: string | null
-          area: string | null
-          description: string | null
+          active: boolean
           id: string
-          keywords: string | null
-          locale: string
-          name: string | null
-          shop_id: string
-          sub_area: string | null
-          updated_at: string
+          platform: string
+          sort: number
+          url: string
         }
         Insert: {
-          address?: string | null
-          area?: string | null
-          description?: string | null
+          active?: boolean
           id?: string
-          keywords?: string | null
-          locale: string
-          name?: string | null
-          shop_id: string
-          sub_area?: string | null
-          updated_at?: string
+          platform: string
+          sort?: number
+          url: string
         }
         Update: {
-          address?: string | null
-          area?: string | null
-          description?: string | null
+          active?: boolean
           id?: string
-          keywords?: string | null
-          locale?: string
-          name?: string | null
-          shop_id?: string
-          sub_area?: string | null
-          updated_at?: string
+          platform?: string
+          sort?: number
+          url?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "shop_translations_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_translations_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops_with_claim"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
-      shops: {
+      testimonials: {
         Row: {
-          address: string | null
-          amenities: string[]
-          area: string | null
-          category_id: string | null
-          closing_time: string | null
+          avatar_url: string | null
           created_at: string
-          description: string | null
           id: string
-          image_url: string | null
-          is_active: boolean
-          is_open: boolean
-          is_verified: boolean
-          keywords: string | null
-          latitude: number | null
-          longitude: number | null
+          location: string | null
+          message: string
           name: string
-          opening_time: string | null
-          phone: string | null
-          slug: string | null
-          sub_area: string | null
-          updated_at: string
-          whatsapp: string | null
+          published: boolean
+          rating: number
+          sort: number
         }
         Insert: {
-          address?: string | null
-          amenities?: string[]
-          area?: string | null
-          category_id?: string | null
-          closing_time?: string | null
+          avatar_url?: string | null
           created_at?: string
-          description?: string | null
           id?: string
-          image_url?: string | null
-          is_active?: boolean
-          is_open?: boolean
-          is_verified?: boolean
-          keywords?: string | null
-          latitude?: number | null
-          longitude?: number | null
+          location?: string | null
+          message: string
           name: string
-          opening_time?: string | null
-          phone?: string | null
-          slug?: string | null
-          sub_area?: string | null
-          updated_at?: string
-          whatsapp?: string | null
+          published?: boolean
+          rating?: number
+          sort?: number
         }
         Update: {
-          address?: string | null
-          amenities?: string[]
-          area?: string | null
-          category_id?: string | null
-          closing_time?: string | null
+          avatar_url?: string | null
           created_at?: string
-          description?: string | null
           id?: string
-          image_url?: string | null
-          is_active?: boolean
-          is_open?: boolean
-          is_verified?: boolean
-          keywords?: string | null
-          latitude?: number | null
-          longitude?: number | null
+          location?: string | null
+          message?: string
           name?: string
-          opening_time?: string | null
-          phone?: string | null
-          slug?: string | null
-          sub_area?: string | null
-          updated_at?: string
-          whatsapp?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shops_category_id_fkey"
-            columns: ["category_id"]
-            isOneToOne: false
-            referencedRelation: "categories"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      translation_cache: {
-        Row: {
-          created_at: string
-          direction: string
-          hit_count: number
-          id: string
-          last_used_at: string
-          source_text: string
-          translated: string
-          updated_at: string
-        }
-        Insert: {
-          created_at?: string
-          direction: string
-          hit_count?: number
-          id?: string
-          last_used_at?: string
-          source_text: string
-          translated: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          direction?: string
-          hit_count?: number
-          id?: string
-          last_used_at?: string
-          source_text?: string
-          translated?: string
-          updated_at?: string
+          published?: boolean
+          rating?: number
+          sort?: number
         }
         Relationships: []
       }
@@ -689,184 +599,14 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "user_roles_user_profile_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "user_roles_user_profile_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles_public"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
     }
     Views: {
-      profiles_public: {
-        Row: {
-          created_at: string | null
-          full_name: string | null
-          id: string | null
-        }
-        Insert: {
-          created_at?: string | null
-          full_name?: string | null
-          id?: string | null
-        }
-        Update: {
-          created_at?: string | null
-          full_name?: string | null
-          id?: string | null
-        }
-        Relationships: []
-      }
-      shop_engagement_stats: {
-        Row: {
-          calls_30d: number | null
-          last_event_at: string | null
-          shop_id: string | null
-          total_30d: number | null
-          waps_30d: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shop_engagement_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "shop_engagement_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops_with_claim"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      shops_with_claim: {
-        Row: {
-          address: string | null
-          amenities: string[] | null
-          area: string | null
-          category_id: string | null
-          closing_time: string | null
-          created_at: string | null
-          description: string | null
-          id: string | null
-          image_url: string | null
-          is_active: boolean | null
-          is_claimed: boolean | null
-          is_open: boolean | null
-          is_verified: boolean | null
-          keywords: string | null
-          latitude: number | null
-          longitude: number | null
-          name: string | null
-          opening_time: string | null
-          phone: string | null
-          slug: string | null
-          sub_area: string | null
-          updated_at: string | null
-          whatsapp: string | null
-        }
-        Insert: {
-          address?: string | null
-          amenities?: string[] | null
-          area?: string | null
-          category_id?: string | null
-          closing_time?: string | null
-          created_at?: string | null
-          description?: string | null
-          id?: string | null
-          image_url?: string | null
-          is_active?: boolean | null
-          is_claimed?: never
-          is_open?: boolean | null
-          is_verified?: boolean | null
-          keywords?: string | null
-          latitude?: number | null
-          longitude?: number | null
-          name?: string | null
-          opening_time?: string | null
-          phone?: string | null
-          slug?: string | null
-          sub_area?: string | null
-          updated_at?: string | null
-          whatsapp?: string | null
-        }
-        Update: {
-          address?: string | null
-          amenities?: string[] | null
-          area?: string | null
-          category_id?: string | null
-          closing_time?: string | null
-          created_at?: string | null
-          description?: string | null
-          id?: string | null
-          image_url?: string | null
-          is_active?: boolean | null
-          is_claimed?: never
-          is_open?: boolean | null
-          is_verified?: boolean | null
-          keywords?: string | null
-          latitude?: number | null
-          longitude?: number | null
-          name?: string | null
-          opening_time?: string | null
-          phone?: string | null
-          slug?: string | null
-          sub_area?: string | null
-          updated_at?: string | null
-          whatsapp?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shops_category_id_fkey"
-            columns: ["category_id"]
-            isOneToOne: false
-            referencedRelation: "categories"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
+      [_ in never]: never
     }
     Functions: {
-      approve_shop_claim: { Args: { _claim_id: string }; Returns: undefined }
-      assign_shop_owner: {
-        Args: { _shop_id: string; _user_id: string }
-        Returns: undefined
-      }
-      generate_shop_slug: {
-        Args: { p_exclude_id?: string; p_name: string }
-        Returns: string
-      }
-      get_trending_shops: {
-        Args: { lim?: number }
-        Returns: {
-          area: string
-          calls_30d: number
-          closing_time: string
-          id: string
-          image_url: string
-          is_open: boolean
-          is_verified: boolean
-          name: string
-          opening_time: string
-          phone: string
-          slug: string
-          total_30d: number
-          waps_30d: number
-          whatsapp: string
-        }[]
-      }
+      claim_first_admin: { Args: never; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -874,46 +614,14 @@ export type Database = {
         }
         Returns: boolean
       }
-      increment_banner_click: { Args: { _id: string }; Returns: undefined }
-      increment_banner_view: { Args: { _id: string }; Returns: undefined }
-      is_shop_owner: {
-        Args: { _shop_id: string; _user_id: string }
-        Returns: boolean
-      }
-      refresh_engagement_stats: { Args: never; Returns: undefined }
-      reject_shop_claim: {
-        Args: { _claim_id: string; _notes?: string }
-        Returns: undefined
-      }
-      reorder_banners: { Args: { _ids: string[] }; Returns: undefined }
-      revoke_shop_owner: {
-        Args: { _shop_id: string; _user_id: string }
-        Returns: undefined
-      }
-      search_shops: {
-        Args: { lim?: number; q: string }
-        Returns: {
-          address: string
-          area: string
-          closing_time: string
-          id: string
-          image_url: string
-          is_open: boolean
-          is_verified: boolean
-          name: string
-          opening_time: string
-          phone: string
-          score: number
-          slug: string
-          whatsapp: string
-        }[]
-      }
-      shop_is_claimed: { Args: { _shop_id: string }; Returns: boolean }
-      show_limit: { Args: never; Returns: number }
-      show_trgm: { Args: { "": string }; Returns: string[] }
+      is_admin: { Args: never; Returns: boolean }
     }
     Enums: {
-      app_role: "admin" | "shopkeeper" | "user"
+      app_role: "admin"
+      category_type: "mobile" | "accessory" | "service"
+      enquiry_source: "contact" | "service" | "product" | "repair"
+      enquiry_status: "new" | "contacted" | "closed"
+      product_type: "mobile" | "accessory"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1041,7 +749,11 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "shopkeeper", "user"],
+      app_role: ["admin"],
+      category_type: ["mobile", "accessory", "service"],
+      enquiry_source: ["contact", "service", "product", "repair"],
+      enquiry_status: ["new", "contacted", "closed"],
+      product_type: ["mobile", "accessory"],
     },
   },
 } as const
