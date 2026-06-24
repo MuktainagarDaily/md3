@@ -4,10 +4,10 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   AlertTriangle, Lock, ShieldAlert, SearchX, ServerCrash,
-  Unplug, TimerOff, Home, ArrowLeft, RefreshCw,
+  Unplug, TimerOff, Home, ArrowLeft, RefreshCw, WifiOff,
 } from 'lucide-react';
 
-export type ErrorCode = 400 | 401 | 403 | 404 | 500 | 502 | 503;
+export type ErrorCode = 400 | 401 | 403 | 404 | 500 | 502 | 503 | 'offline';
 
 interface ErrorConfig {
   icon: React.ReactNode;
@@ -18,6 +18,13 @@ interface ErrorConfig {
 
 function getConfig(code: ErrorCode): ErrorConfig {
   switch (code) {
+    case 'offline':
+      return {
+        icon: <WifiOff className="w-16 h-16" />,
+        colorClass: 'text-muted-foreground',
+        bgClass: 'bg-muted',
+        showRetry: true,
+      };
     case 400:
       return {
         icon: <AlertTriangle className="w-16 h-16" />,
@@ -90,6 +97,7 @@ export default function ErrorPage({ code }: ErrorPageProps) {
   const config = getConfig(code);
   const titleKey = `error.${code}.title`;
   const descKey = `error.${code}.desc`;
+  const isOffline = code === 'offline';
 
   const handleRetry = () => {
     window.location.reload();
@@ -103,13 +111,15 @@ export default function ErrorPage({ code }: ErrorPageProps) {
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-background px-6 py-12">
       <div className="relative w-full max-w-md text-center">
-        {/* Large faded code background */}
-        <span
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[10rem] sm:text-[12rem] font-bold leading-none select-none pointer-events-none opacity-[0.04] text-foreground"
-          aria-hidden="true"
-        >
-          {code}
-        </span>
+        {/* Large faded code background — only for numeric HTTP codes */}
+        {!isOffline && (
+          <span
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[10rem] sm:text-[12rem] font-bold leading-none select-none pointer-events-none opacity-[0.04] text-foreground"
+            aria-hidden="true"
+          >
+            {code}
+          </span>
+        )}
 
         {/* Icon */}
         <div className={cn('mx-auto mb-6 inline-flex items-center justify-center rounded-3xl p-5', config.bgClass, config.colorClass)}>
@@ -117,9 +127,11 @@ export default function ErrorPage({ code }: ErrorPageProps) {
         </div>
 
         {/* Code label */}
-        <p className={cn('text-sm font-semibold tracking-widest uppercase mb-2', config.colorClass)}>
-          {t('error.codeLabel')} {code}
-        </p>
+        {!isOffline && (
+          <p className={cn('text-sm font-semibold tracking-widest uppercase mb-2', config.colorClass)}>
+            {t('error.codeLabel')} {code}
+          </p>
+        )}
 
         {/* Title */}
         <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-3">

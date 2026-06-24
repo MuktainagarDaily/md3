@@ -558,6 +558,8 @@
   "error.502.desc": "Our servers are having trouble communicating. Please try again shortly.",
   "error.503.title": "Service Unavailable",
   "error.503.desc": "The service is temporarily down for maintenance. Please check back later.",
+  "error.offline.title": "You're offline",
+  "error.offline.desc": "Check your internet connection and try again. Muktainagar Daily needs a live connection to load shops.",
 
   "user.guestUser": "Guest User",
   "user.menu.openMenu": "Open user menu",

@@ -12,6 +12,7 @@ import Shops from "./pages/Shops";
 import ShopDetail from "./pages/ShopDetail";
 import NotFound from "./pages/NotFound";
 import { useToast } from "@/hooks/use-toast";
+import { OfflineOverlay } from "@/components/shared/OfflineOverlay";
 
 // Code-split routes that are not on the public hot path. The admin subtree,
 // auth flows, account pages, and rarely-hit error pages all become their
@@ -22,12 +23,7 @@ const Auth              = lazy(() => import("./pages/Auth"));
 const ResetPassword     = lazy(() => import("./pages/ResetPassword"));
 const MyShop            = lazy(() => import("./pages/MyShop"));
 const SavedShops        = lazy(() => import("./pages/SavedShops"));
-const BadRequest        = lazy(() => import("./pages/BadRequest"));
-const Unauthorized      = lazy(() => import("./pages/Unauthorized"));
-const Forbidden         = lazy(() => import("./pages/Forbidden"));
-const InternalError     = lazy(() => import("./pages/InternalError"));
-const BadGateway        = lazy(() => import("./pages/BadGateway"));
-const ServiceUnavailable= lazy(() => import("./pages/ServiceUnavailable"));
+const ErrorRoute        = lazy(() => import("./pages/ErrorRoute"));
 
 // Render nothing while the lazy chunk downloads. Each page already shows
 // its own skeleton as soon as it mounts, so an extra centered "Loading…"
@@ -134,6 +130,7 @@ const App = () => (
       <BrowserRouter>
         <AuthProvider>
           <HistoryTracker />
+          <OfflineOverlay />
           <Suspense fallback={<RouteFallback />}>
             <Routes>
             <Route path="/" element={<Home />} />
@@ -146,12 +143,8 @@ const App = () => (
             <Route path="/admin" element={<ProtectedRoute requireRole="admin"><AdminDashboard /></ProtectedRoute>} />
             <Route path="/my-shop" element={<ProtectedRoute><MyShop /></ProtectedRoute>} />
             <Route path="/saved-shops" element={<ProtectedRoute><SavedShops /></ProtectedRoute>} />
-            <Route path="/error/400" element={<BadRequest />} />
-            <Route path="/error/401" element={<Unauthorized />} />
-            <Route path="/error/403" element={<Forbidden />} />
-            <Route path="/error/500" element={<InternalError />} />
-            <Route path="/error/502" element={<BadGateway />} />
-            <Route path="/error/503" element={<ServiceUnavailable />} />
+            {/* Single dynamic route handles every HTTP status (400/401/403/404/500/502/503). */}
+            <Route path="/error/:code" element={<ErrorRoute />} />
             <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
