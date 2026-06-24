@@ -603,7 +603,7 @@ export function RequestListingModal({ onClose }: Props) {
                 <div className="px-3 py-2 rounded-lg flex items-center justify-between gap-2"
                   style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
                   <span className="text-[11px] font-mono text-foreground truncate">
-                    📍 {form.latitude}, {form.longitude}
+                    <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3" />{form.latitude}, {form.longitude}</span>
                     {geocoding && <span className="ml-1 text-muted-foreground not-italic">· {t('request.location.fetchingAddress')}</span>}
                   </span>
                   <button type="button" onClick={clearLocation} className="shrink-0 text-xs text-destructive font-semibold hover:opacity-70">{t('request.location.clear')}</button>
@@ -635,7 +635,7 @@ export function RequestListingModal({ onClose }: Props) {
             {categories.length > 0 ? (
               <select value={form.category_text} onChange={(e) => set('category_text', e.target.value)} className={inputCls + ' cursor-pointer'}>
                 <option value="">Select a category…</option>
-                {categories.map((c) => <option key={c.id} value={c.name}>{c.icon} {c.name}</option>)}
+                {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
               </select>
             ) : (
               <input value={form.category_text} onChange={(e) => set('category_text', e.target.value)}

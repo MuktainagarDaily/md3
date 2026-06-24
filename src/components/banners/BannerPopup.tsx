@@ -4,15 +4,27 @@ import { useT } from '@/i18n';
 import { useBannersForPlacement } from '@/hooks/useBanners';
 import {
   markPopupSeen,
+  markPopupShownThisSession,
   trackClick,
   trackView,
-  wasPopupSeenRecently,
+  wasPopupSeenToday,
+  wasPopupShownThisSession,
 } from '@/lib/banners/store';
 
+// Gating constants
+const MIN_DELAY_MS = 20_000; // 20s minimum dwell time
+const SCROLL_DEPTH = 0.3;    // 30% of document height OR
+const SCROLL_PX = 600;       // 600px scrolled, whichever first
+
 /**
- * Full-screen popup banner. Shown once per 7 days per banner (localStorage).
- * Honors popup_delay_seconds before showing; X is disabled until
- * close_enable_seconds countdown reaches 0.
+ * Full-screen popup banner. Gated so it never punches a first-time user
+ * in the face: requires ALL of
+ *   1. Banner not already seen today (per device)
+ *   2. Banner not already shown in this tab session
+ *   3. At least 20s elapsed on the page
+ *   4. User has scrolled past 30% of document OR 600px
+ * Admin-configured `popup_delay_seconds` only widens the delay (never shrinks
+ * below 20s). X is disabled until `close_enable_seconds` countdown reaches 0.
  */
 export function BannerPopup() {
   const { t } = useT();
@@ -23,17 +35,55 @@ export function BannerPopup() {
   const [open, setOpen] = useState(false);
   const [remaining, setRemaining] = useState(0);
 
-  // Decide whether & when to open
+  // Decide whether & when to open — requires time + scroll-depth both satisfied.
   useEffect(() => {
     if (!banner) return;
-    if (wasPopupSeenRecently(banner.id)) return;
-    const delay = Math.max(0, banner.popup_delay_seconds || 0) * 1000;
-    const t = window.setTimeout(() => {
+    if (wasPopupSeenToday(banner.id)) return;
+    if (wasPopupShownThisSession(banner.id)) return;
+
+    const mountedAt = Date.now();
+    const minDelay = Math.max(MIN_DELAY_MS, (banner.popup_delay_seconds || 0) * 1000);
+    let scrolledEnough = false;
+    let cancelled = false;
+
+    const show = () => {
+      if (cancelled) return;
+      cancelled = true;
+      cleanup();
+      markPopupShownThisSession(banner.id);
       setOpen(true);
       setRemaining(Math.max(0, banner.close_enable_seconds || 0));
       trackView(banner.id);
-    }, delay);
-    return () => window.clearTimeout(t);
+    };
+
+    const tryShow = () => {
+      if (cancelled) return;
+      if (Date.now() - mountedAt < minDelay) return;
+      if (!scrolledEnough) return;
+      show();
+    };
+
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const max = Math.max(doc.scrollHeight - window.innerHeight, 1);
+      const y = window.scrollY || doc.scrollTop || 0;
+      if (y >= SCROLL_PX || y / max >= SCROLL_DEPTH) {
+        scrolledEnough = true;
+        window.removeEventListener('scroll', onScroll);
+        tryShow();
+      }
+    };
+
+    const timer = window.setTimeout(tryShow, minDelay);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll(); // in case page is already scrolled
+
+    function cleanup() {
+      window.clearTimeout(timer);
+      window.removeEventListener('scroll', onScroll);
+    }
+
+    return () => { cancelled = true; cleanup(); };
   }, [banner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Countdown for close button

@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { PageSeo } from '@/components/seo/PageSeo';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, MapPin, TrendingUp, Store, ShieldCheck, SlidersHorizontal, X, ChevronRight } from 'lucide-react';
+import { Search, MapPin, TrendingUp, Store, ShieldCheck, SlidersHorizontal, X, ChevronRight, Sparkles, Check, Phone, MessageCircle } from 'lucide-react';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { isShopOpen } from '@/lib/shopUtils';
 import { RequestListingModal } from '@/components/RequestListingModal';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
+import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { ShopImage } from '@/components/shared/ShopImage';
 import { BannerPopup } from '@/components/banners/BannerPopup';
 import { BannerSlot } from '@/components/banners/BannerSlot';
@@ -99,7 +100,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
     return [];
   }, [shop]);
 
-  const catIcon = allCats[0]?.icon || '🏪';
+  const primaryCatName = allCats[0]?.name as string | undefined;
 
   return (
     <button
@@ -130,7 +131,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
           className="w-full flex items-center justify-center py-4"
           style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.06), hsl(var(--primary) / 0.02))' }}
         >
-          <span className="text-3xl">{catIcon}</span>
+          <CategoryIcon name={primaryCatName} className="w-8 h-8 text-primary/80" />
           <span
             className={`absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${open ? 'animate-pulse-open' : 'opacity-40'}`}
             style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--muted-foreground))' }}
@@ -164,10 +165,10 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
             <a
               href={`tel:${shop.phone}`}
               onClick={(e) => { e.stopPropagation(); logEngagement('call'); }}
-              className="flex-1 flex items-center justify-center py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
+              className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
               style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
             >
-              📞 Call
+              <Phone className="w-3 h-3" /> Call
             </a>
           )}
           {(shop.whatsapp || shop.phone) && (
@@ -176,10 +177,10 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => { e.stopPropagation(); logEngagement('whatsapp'); }}
-              className="flex-1 flex items-center justify-center py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
+              className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
               style={{ background: 'hsl(var(--whatsapp-soft))', color: 'hsl(var(--whatsapp))' }}
             >
-              💬 WA
+              <MessageCircle className="w-3 h-3" /> WA
             </a>
           )}
         </div>
@@ -662,14 +663,14 @@ export default function Home() {
                     : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
                 }`}
               >
-                {cat.icon} {localizeCat(cat.id, cat.name)}
+                <CategoryIcon name={cat.name} className="w-3.5 h-3.5" /> {localizeCat(cat.id, cat.name)}
               </button>
             ))}
 
             {/* Active filter pills for non-quick filters */}
             {availability === 'closed' && (
               <span className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary">
-                🔴 {t('shops.filter.closedNow')}
+                <span className="w-2 h-2 rounded-full bg-destructive shrink-0" /> {t('shops.filter.closedNow')}
                 <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeClosedNowAria')} className="ml-0.5 hover:opacity-70">
                   <X className="w-3 h-3" />
                 </button>
@@ -677,7 +678,7 @@ export default function Home() {
             )}
             {selectedAreas.map((area) => (
               <span key={area} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                📍 {area}
+                <MapPin className="w-3 h-3 shrink-0" /> {area}
                 <button onClick={() => removeFilter('area', area)} aria-label={`Remove ${area} filter`} className="ml-0.5 hover:opacity-70">
                   <X className="w-3 h-3" />
                 </button>
@@ -690,7 +691,7 @@ export default function Home() {
                 const label = opt ? localizeCat(opt.id, opt.name) : cat;
                 return (
                   <span key={cat} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                    {opt?.icon} {label}
+                    <CategoryIcon name={opt?.name} className="w-3 h-3" /> {label}
                     <button onClick={() => removeFilter('category', cat)} aria-label={`Remove ${label} filter`} className="ml-0.5 hover:opacity-70">
                       <X className="w-3 h-3" />
                     </button>
@@ -751,7 +752,7 @@ export default function Home() {
         {recentShops.length >= 3 && (
           <section className="mb-6">
             <div className="flex items-center gap-2 mb-3">
-              <span className="text-sm leading-none">🆕</span>
+              <Sparkles className="w-4 h-4 text-primary shrink-0" />
               <h2 className="text-base sm:text-lg font-bold text-foreground">{t('home.recentlyAdded')}</h2>
               <span className="text-[10px] font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{t('home.recentlyAdded.badge')}</span>
             </div>
@@ -837,10 +838,10 @@ export default function Home() {
                         </span>
                       )}
                       <div
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-xl sm:text-2xl group-hover:scale-110 transition-transform duration-200"
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform duration-200"
                         style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.12), hsl(var(--primary) / 0.04))' }}
                       >
-                        {cat.icon}
+                        <CategoryIcon name={cat.name} className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
                       </div>
                       <span className="text-[10px] sm:text-xs font-semibold text-foreground text-center leading-tight line-clamp-2 w-full">
                         {localizeCat(cat.id, cat.name)}
@@ -912,7 +913,11 @@ export default function Home() {
                         : 'bg-card text-foreground border-border hover:border-primary/40'
                     }`}
                   >
-                    {opt === 'all' ? t('shops.filter.all') : opt === 'open' ? `🟢 ${t('shops.filter.open')}` : `🔴 ${t('shops.filter.closed')}`}
+                    <span className="inline-flex items-center justify-center gap-1.5">
+                      {opt === 'open' && <span className="w-2 h-2 rounded-full bg-success shrink-0" />}
+                      {opt === 'closed' && <span className="w-2 h-2 rounded-full bg-destructive shrink-0" />}
+                      {opt === 'all' ? t('shops.filter.all') : opt === 'open' ? t('shops.filter.open') : t('shops.filter.closed')}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -964,7 +969,7 @@ export default function Home() {
                         <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
                           active ? 'bg-primary border-primary' : 'border-muted-foreground/40'
                         }`}>
-                          {active && <span className="text-primary-foreground text-[10px] font-bold leading-none">✓</span>}
+                          {active && <Check className="w-3 h-3 text-primary-foreground" />}
                         </span>
                         <span className="truncate flex-1">{area}</span>
                         {count > 0 && (
@@ -1007,7 +1012,7 @@ export default function Home() {
                             : 'bg-card text-foreground border-border hover:border-primary/40'
                         }`}
                       >
-                        <span>{cat.icon}</span>
+                        <CategoryIcon name={cat.name} className="w-3.5 h-3.5" />
                         <span>{localizeCat(cat.id, cat.name)}</span>
                         {count > 0 && (
                           <span className={`text-[10px] ${active ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>

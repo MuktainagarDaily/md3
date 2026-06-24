@@ -14,8 +14,32 @@ const BUCKET = 'shop-images';
 const PREFIX = 'banners/';
 
 const SEEN_PREFIX = 'md_banner_seen_';
+const SEEN_DAY_PREFIX = 'md_banner_seen_day_';
+const SESSION_SHOWN_PREFIX = 'md_banner_shown_session_';
 const SESSION_VIEW_PREFIX = 'md_banner_view_session_';
 const SEEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+/** True if popup for this banner was already shown today (any device session). */
+export function wasPopupSeenToday(id: string): boolean {
+  try {
+    return window.localStorage.getItem(SEEN_DAY_PREFIX + id) === todayKey();
+  } catch { return false; }
+}
+
+/** True if popup already shown in *this* tab session (prevents re-show on SPA route changes). */
+export function wasPopupShownThisSession(id: string): boolean {
+  try { return sessionStorage.getItem(SESSION_SHOWN_PREFIX + id) === '1'; }
+  catch { return false; }
+}
+
+export function markPopupShownThisSession(id: string): void {
+  try { sessionStorage.setItem(SESSION_SHOWN_PREFIX + id, '1'); } catch { /* ignore */ }
+}
 
 /* ---------------- Image upload helpers ---------------- */
 
@@ -230,5 +254,8 @@ export function wasPopupSeenRecently(id: string): boolean {
 }
 
 export function markPopupSeen(id: string): void {
-  try { window.localStorage.setItem(SEEN_PREFIX + id, String(Date.now())); } catch { /* ignore */ }
+  try {
+    window.localStorage.setItem(SEEN_PREFIX + id, String(Date.now()));
+    window.localStorage.setItem(SEEN_DAY_PREFIX + id, todayKey());
+  } catch { /* ignore */ }
 }

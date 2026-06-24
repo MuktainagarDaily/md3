@@ -10,6 +10,7 @@ import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import { ClaimShopModal } from '@/components/ClaimShopModal';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
+import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { ShopImage } from '@/components/shared/ShopImage';
 import { ShopCard } from '@/components/ShopCard';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
@@ -444,7 +445,7 @@ export default function ShopDetail() {
                         color: 'hsl(var(--primary-foreground))',
                       }}
                     >
-                      ✓ Verified by Muktainagar Daily
+                      <span className="inline-flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> Verified by Muktainagar Daily</span>
                       {/* Arrow */}
                       <span
                         className="absolute -top-1 left-3 w-2 h-2 rotate-45"
@@ -469,7 +470,7 @@ export default function ShopDetail() {
                       className="flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium transition-all hover:opacity-80 active:scale-95"
                       style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
                     >
-                      <span>{c.icon}</span> {localizeCat(c.id, c.name)}
+                      <CategoryIcon name={c.name} className="w-3 h-3" /> {localizeCat(c.id, c.name)}
                     </button>
                   ))}
                 </div>
@@ -585,7 +586,7 @@ export default function ShopDetail() {
             <DetailRow
               icon={<Tag className="w-5 h-5 text-primary" />}
               label="Categories"
-              value={allCats.map((c) => `${c.icon} ${c.name}`).join('  •  ')}
+              value={allCats.map((c) => c.name).join('  •  ')}
             />
           )}
         </div>

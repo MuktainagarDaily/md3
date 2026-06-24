@@ -6,6 +6,7 @@ import { ShopImage } from '@/components/shared/ShopImage';
 import { StatusChip } from '@/components/shared/StatusChip';
 import { haptic } from '@/lib/uxUtils';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
+import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
 
@@ -91,9 +92,9 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             {/* Name row — icon + name on same line; verified badge on new chip row below */}
-            <div className="flex items-center gap-1 mb-0.5">
+            <div className="flex items-center gap-1.5 mb-0.5">
               {allCats.slice(0, 1).map((c, i) => (
-                <span key={i} className="text-base leading-none shrink-0">{c.icon}</span>
+                <CategoryIcon key={i} name={c.name} className="w-4 h-4 shrink-0 text-primary" />
               ))}
               <h2 className="font-bold text-foreground text-sm sm:text-base leading-snug truncate min-w-0">{shop.name}</h2>
             </div>
@@ -126,10 +127,11 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
                 {allCats.slice(0, 2).map((c, i) => (
                   <span
                     key={i}
-                    className="text-[11px] px-1.5 sm:px-2 py-0.5 rounded-full font-medium"
+                    className="inline-flex items-center gap-1 text-[11px] px-1.5 sm:px-2 py-0.5 rounded-full font-medium"
                     style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
                   >
-                    {c.icon} {localizeCat(c.id, c.name)}
+                    <CategoryIcon name={c.name} className="w-3 h-3" />
+                    {localizeCat(c.id, c.name)}
                   </span>
                 ))}
                 {allCats.length > 2 && (

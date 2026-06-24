@@ -4,7 +4,8 @@ import { PageSeo } from '@/components/seo/PageSeo';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { ArrowLeft, Search, X, AlertCircle, SlidersHorizontal, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Search, X, AlertCircle, SlidersHorizontal, ShieldCheck, MapPin, Store, Check } from 'lucide-react';
+import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { ShopCard } from '@/components/ShopCard';
 import { isShopOpen } from '@/lib/shopUtils';
@@ -498,14 +499,14 @@ export default function Shops() {
                     : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
                 }`}
               >
-                {cat.icon} {localizeCat(cat.id, cat.name)}
+                <CategoryIcon name={cat.name} className="w-3.5 h-3.5" /> {localizeCat(cat.id, cat.name)}
               </button>
             ))}
 
             {/* Active filter pills (only for non-quick filters: areas, remaining categories, closed) */}
             {availability === 'closed' && (
               <span className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary">
-                🔴 {t('shops.filter.closedNow')}
+                <span className="w-2 h-2 rounded-full bg-destructive shrink-0" /> {t('shops.filter.closedNow')}
                 <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeClosedNowAria')} className="ml-0.5 hover:opacity-70">
                   <X className="w-3 h-3" />
                 </button>
@@ -513,7 +514,7 @@ export default function Shops() {
             )}
             {selectedAreas.map((area) => (
               <span key={area} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                📍 {area}
+                <MapPin className="w-3 h-3 shrink-0" /> {area}
                 <button onClick={() => removeFilter('area', area)} aria-label={t('shops.removeFilterAria', { label: area })} className="ml-0.5 hover:opacity-70">
                   <X className="w-3 h-3" />
                 </button>
@@ -526,7 +527,7 @@ export default function Shops() {
                 const label = opt ? localizeCat(opt.id, opt.name) : cat;
                 return (
                   <span key={cat} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                    {opt?.icon} {label}
+                    <CategoryIcon name={opt?.name} className="w-3 h-3" /> {label}
                     <button onClick={() => removeFilter('category', cat)} aria-label={t('shops.removeFilterAria', { label })} className="ml-0.5 hover:opacity-70">
                       <X className="w-3 h-3" />
                     </button>
@@ -630,7 +631,7 @@ export default function Shops() {
               </>
             ) : selectedAreas.length > 0 && activeFilterCount === selectedAreas.length ? (
               <>
-                <p className="text-4xl mb-3">📍</p>
+                <MapPin className="w-10 h-10 mb-3 text-muted-foreground mx-auto" strokeWidth={1.5} />
                 <p className="font-semibold text-foreground">
                   {t('shops.empty.area.title', { area: selectedAreas.length === 1 ? selectedAreas[0] : t('shops.empty.area.multipleAreas') })}
                 </p>
@@ -646,7 +647,7 @@ export default function Shops() {
               </>
             ) : activeFilterCount > 0 ? (
               <>
-                <p className="text-4xl mb-3">🔍</p>
+                <Search className="w-10 h-10 mb-3 text-muted-foreground mx-auto" strokeWidth={1.5} />
                 <p className="font-semibold text-foreground">{t('shops.empty.filters.title')}</p>
                 <p className="text-sm text-muted-foreground mt-1">
                   {t('shops.empty.filters.hint', { count: activeFilterCount })}
@@ -679,7 +680,7 @@ export default function Shops() {
                         className="inline-flex items-center gap-1.5 bg-muted text-foreground px-3 py-1.5 rounded-full text-xs font-medium hover:bg-muted/70 active:scale-95 transition-all"
                       >
                         <X className="w-3 h-3" />
-                        📍 {a}
+                        <MapPin className="w-3 h-3" /> {a}
                       </button>
                     ))}
                     {selectedCategories.map((c) => (
@@ -705,7 +706,7 @@ export default function Shops() {
               </>
             ) : (
               <>
-                <p className="text-4xl mb-3">🏪</p>
+                <Store className="w-10 h-10 mb-3 text-muted-foreground mx-auto" strokeWidth={1.5} />
                 <p className="font-semibold text-foreground">{t('shops.empty.none.title')}</p>
                 <p className="text-sm text-muted-foreground mt-1">{t('shops.empty.none.hint')}</p>
                 <div className="flex justify-center gap-2 mt-4">
@@ -818,7 +819,11 @@ export default function Shops() {
                         : 'bg-card text-foreground border-border hover:border-primary/40'
                     }`}
                   >
-                    {opt === 'all' ? t('shops.filter.all') : opt === 'open' ? `🟢 ${t('shops.filter.open')}` : `🔴 ${t('shops.filter.closed')}`}
+                    <span className="inline-flex items-center justify-center gap-1.5">
+                      {opt === 'open' && <span className="w-2 h-2 rounded-full bg-success shrink-0" />}
+                      {opt === 'closed' && <span className="w-2 h-2 rounded-full bg-destructive shrink-0" />}
+                      {opt === 'all' ? t('shops.filter.all') : opt === 'open' ? t('shops.filter.open') : t('shops.filter.closed')}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -872,7 +877,7 @@ export default function Shops() {
                         <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
                           active ? 'bg-primary border-primary' : 'border-muted-foreground/40'
                         }`}>
-                          {active && <span className="text-primary-foreground text-[10px] font-bold leading-none">✓</span>}
+                          {active && <Check className="w-3 h-3 text-primary-foreground" />}
                         </span>
                         <span className="truncate flex-1">{area}</span>
                         {count > 0 && (
@@ -917,7 +922,7 @@ export default function Shops() {
                             : 'bg-card text-foreground border-border hover:border-primary/40'
                         }`}
                       >
-                        {cat.icon} {localizeCat(cat.id, cat.name)}
+                        <CategoryIcon name={cat.name} className="w-3.5 h-3.5" /> {localizeCat(cat.id, cat.name)}
                         {count > 0 && (
                           <span className={`text-[10px] ${active ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
                             ({count})
