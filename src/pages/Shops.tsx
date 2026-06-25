@@ -12,6 +12,7 @@ import { isShopOpen } from '@/lib/shopUtils';
 import { BannerSlot } from '@/components/banners/BannerSlot';
 import { haptic } from '@/lib/uxUtils';
 import { useInterval } from '@/hooks/useInterval';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 // useSmartBack intentionally not used on /shops — back always goes to Home.
 import {
   Drawer,
@@ -112,6 +113,7 @@ export default function Shops() {
     return Number.isFinite(p) && p > 0 ? p : 1;
   });
   const [areaSearch, setAreaSearch] = useState('');
+  const debouncedAreaSearch = useDebouncedValue(areaSearch, 200);
 
   // Temporary state inside the sheet (applied on "Show Results")
   const [sheetAvailability, setSheetAvailability] = useState<AvailabilityFilter>('all');
@@ -119,11 +121,10 @@ export default function Shops() {
   const [sheetCategories, setSheetCategories] = useState<string[]>([]);
   const [sheetVerifiedOnly, setSheetVerifiedOnly] = useState(false);
 
-  useEffect(() => {
-    // Renamed from `t` to avoid shadowing the i18n `t` translator.
-    const timer = setTimeout(() => setDebouncedSearch(localSearch), 300);
-    return () => clearTimeout(timer);
-  }, [localSearch]);
+  // Debounce the main search box. 350 ms feels responsive on mobile while
+  // skipping per-keystroke fuzzy recomputes and URL rewrites.
+  const debouncedFromHook = useDebouncedValue(localSearch, 350);
+  useEffect(() => { setDebouncedSearch(debouncedFromHook); }, [debouncedFromHook]);
 
   // Reset page whenever filters or search change (skip on first run so we
   // preserve the ?page= value when arriving from a back-navigation).
@@ -365,10 +366,10 @@ export default function Shops() {
 
   // Filtered areas for drawer search
   const filteredAreaOptions = useMemo(() => {
-    if (!areaSearch.trim()) return areaOptions;
-    const q = areaSearch.trim().toLowerCase();
+    if (!debouncedAreaSearch.trim()) return areaOptions;
+    const q = debouncedAreaSearch.trim().toLowerCase();
     return areaOptions.filter((a) => a.toLowerCase().includes(q));
-  }, [areaOptions, areaSearch]);
+  }, [areaOptions, debouncedAreaSearch]);
 
   return (
     <div className="min-h-screen bg-background">

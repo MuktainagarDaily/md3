@@ -26,6 +26,7 @@ import { useT } from '@/i18n';
 import { useLocalizeCategoryName, useLocalizedShop, useShopTranslations, useCategoryTranslations } from '@/hooks/useTranslationsCache';
 import { buildShopFuse, fuzzySearchShops } from '@/lib/fuzzySearch';
 import { HighlightedText } from '@/components/shared/HighlightedText';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 function HomeSuggestionRow({ shop: rawShop, query, onPick, localizeCat }: { shop: any; query: string; onPick: (path: string) => void; localizeCat: (id: string | null | undefined, fallback: string) => string }) {
   const shop = useLocalizedShop(rawShop) || rawShop;
@@ -304,10 +305,14 @@ export default function Home() {
   );
 
   // Autocomplete suggestions — top 5 fuzzy matches (typo-tolerant, EN+MR)
+  // Debounce the query: rapid typing was running fuzzy search and re-rendering
+  // the suggestion list on every keystroke. 250 ms keeps it snappy while
+  // collapsing bursts.
+  const debouncedSearch = useDebouncedValue(search, 250);
   const searchSuggestions = useMemo(() => {
-    if (!searchFocused || search.trim().length < 2) return [];
-    return fuzzySearchShops(homeFuse, shops as any[], search, shopTrMap, catTrMap, 5);
-  }, [homeFuse, shops, search, searchFocused, shopTrMap, catTrMap]);
+    if (!searchFocused || debouncedSearch.trim().length < 2) return [];
+    return fuzzySearchShops(homeFuse, shops as any[], debouncedSearch, shopTrMap, catTrMap, 5);
+  }, [homeFuse, shops, debouncedSearch, searchFocused, shopTrMap, catTrMap]);
 
   const catShopCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -653,42 +658,50 @@ export default function Home() {
 
           {/* Compact stats ribbon — single scannable line, tappable */}
           {shops.length > 0 && (
-            <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap scrollbar-none text-[11px] font-semibold pt-0.5">
+            // Trust strip — bumped contrast: solid primary-foreground text
+            // (no 75-85% opacity wash), brighter separators, and stronger
+            // accent chips for the live "Open now" and "Verified" counts so
+            // they stay legible in both light and dark themes.
+            <div className="flex items-center gap-2.5 overflow-x-auto whitespace-nowrap scrollbar-none text-[11px] font-semibold pt-0.5 text-primary-foreground">
               <button
                 onClick={() => navigate('/shops')}
-                className="shrink-0 flex items-center gap-1.5 text-primary-foreground/85 hover:text-primary-foreground transition-colors"
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 hover:bg-primary-foreground/15 transition-colors"
+                style={{ background: 'hsl(var(--primary-foreground) / 0.08)' }}
               >
-                <Store className="w-3 h-3 opacity-70" />
-                <span className="text-primary-foreground">{shops.length}</span>
-                <span className="opacity-75">{t('home.stats.shops', { count: shops.length }).replace(/^\S+\s*/, '')}</span>
+                <Store className="w-3 h-3" />
+                <span className="font-bold tabular-nums">{shops.length}</span>
+                <span>{t('home.stats.shops', { count: shops.length }).replace(/^\S+\s*/, '')}</span>
               </button>
-              <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+              <span className="w-1 h-1 rounded-full bg-primary-foreground/50 shrink-0" />
               <button
                 onClick={() => navigate('/shops?filter=open')}
-                className="shrink-0 flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 transition-opacity hover:opacity-90"
+                style={{ background: 'hsl(var(--success) / 0.18)', color: 'hsl(var(--success))' }}
               >
                 <span className="w-1.5 h-1.5 rounded-full shrink-0 animate-pulse-open" style={{ background: 'hsl(var(--success))' }} />
-                <span style={{ color: 'hsl(var(--success))' }}>{openNowCount}</span>
-                <span className="opacity-75 text-primary-foreground">{t('home.stats.openNow', { count: openNowCount }).replace(/^\S+\s*/, '')}</span>
+                <span className="font-bold tabular-nums">{openNowCount}</span>
+                <span>{t('home.stats.openNow', { count: openNowCount }).replace(/^\S+\s*/, '')}</span>
               </button>
-              <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+              <span className="w-1 h-1 rounded-full bg-primary-foreground/50 shrink-0" />
               <button
                 onClick={scrollToCategories}
-                className="shrink-0 flex items-center gap-1.5 text-primary-foreground/85 hover:text-primary-foreground transition-colors"
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 hover:bg-primary-foreground/15 transition-colors"
+                style={{ background: 'hsl(var(--primary-foreground) / 0.08)' }}
               >
-                <TrendingUp className="w-3 h-3 opacity-70" />
-                <span className="text-primary-foreground">{categories.length}</span>
-                <span className="opacity-75">{t('home.stats.categories', { count: categories.length }).replace(/^\S+\s*/, '')}</span>
+                <TrendingUp className="w-3 h-3" />
+                <span className="font-bold tabular-nums">{categories.length}</span>
+                <span>{t('home.stats.categories', { count: categories.length }).replace(/^\S+\s*/, '')}</span>
               </button>
               {verifiedCount > 0 && verifiedCount < shops.length && (
                 <>
-                  <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+                  <span className="w-1 h-1 rounded-full bg-primary-foreground/50 shrink-0" />
                   <button
                     onClick={() => navigate('/shops?filter=verified')}
-                    className="shrink-0 flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                    className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 transition-opacity hover:opacity-90"
+                    style={{ background: 'hsl(var(--secondary) / 0.20)', color: 'hsl(var(--secondary))' }}
                   >
-                    <ShieldCheck className="w-3 h-3 opacity-80" style={{ color: 'hsl(var(--secondary))' }} />
-                    <span style={{ color: 'hsl(var(--secondary))' }}>{t('home.stats.verified', { count: verifiedCount }).replace(/^\d+\s*/, '')}</span>
+                    <ShieldCheck className="w-3 h-3" />
+                    <span className="font-bold">{t('home.stats.verified', { count: verifiedCount }).replace(/^\d+\s*/, '')}</span>
                   </button>
                 </>
               )}
