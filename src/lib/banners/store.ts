@@ -218,6 +218,19 @@ export async function toggleActive(id: string, current: boolean): Promise<void> 
   if (error) throw error;
 }
 
+/** Bulk "pause all" / "resume all". Used by the global ad-visibility control
+ *  in AdvertisementsTab so an admin can take every ad off the directory in a
+ *  single tap without touching individual rows. */
+export async function setAllBannersActive(active: boolean): Promise<number> {
+  const { data, error } = await supabase
+    .from('banners')
+    .update({ is_active: active })
+    .neq('is_active', active)
+    .select('id');
+  if (error) throw error;
+  return (data ?? []).length;
+}
+
 export async function reorderBanners(ids: string[]): Promise<void> {
   const { error } = await (supabase as any).rpc('reorder_banners', { _ids: ids });
   if (error) throw error;

@@ -1,11 +1,29 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Banner, BannerPlacement, isBannerLive } from '@/lib/banners/types';
 import { fetchAllBanners, fetchLiveBanners } from '@/lib/banners/store';
+import { adsEnabled, runtimeAdsEnabled } from '@/lib/banners/flags';
 
 const EMPTY: Banner[] = [];
 
-/** All banners (admin) — refetches on invalidation. */
+/** Subscribe to the runtime ad-visibility flag so toggling it re-renders. */
+function useAdsRuntime(): boolean {
+  const [on, setOn] = useState<boolean>(() => runtimeAdsEnabled());
+  useEffect(() => {
+    const handler = (e: Event) => setOn((e as CustomEvent<boolean>).detail);
+    const storageHandler = () => setOn(runtimeAdsEnabled());
+    window.addEventListener('md_ads_runtime_change', handler as EventListener);
+    window.addEventListener('storage', storageHandler);
+    return () => {
+      window.removeEventListener('md_ads_runtime_change', handler as EventListener);
+      window.removeEventListener('storage', storageHandler);
+    };
+  }, []);
+  return on;
+}
+
+/** All banners (admin) — refetches on invalidation. Always returns rows,
+ *  regardless of the runtime flag, so admins can manage hidden ads. */
 export function useAllBanners(): Banner[] {
   const { data } = useQuery({
     queryKey: ['banners', 'all'],
@@ -15,15 +33,20 @@ export function useAllBanners(): Banner[] {
   return data ?? EMPTY;
 }
 
-/** Active, live banners for a given placement (public). */
+/** Active, live banners for a given placement (public). Honors the build
+ *  flag and runtime admin override — both must be ON for any banner to
+ *  reach this hook's return value. */
 export function useBannersForPlacement(p: BannerPlacement): Banner[] {
+  const runtimeOn = useAdsRuntime();
   const { data } = useQuery({
     queryKey: ['banners', 'live'],
     queryFn: fetchLiveBanners,
     staleTime: 60_000,
+    enabled: adsEnabled(),
   });
   return useMemo(
-    () => (data ?? EMPTY).filter((b) => b.placement === p && isBannerLive(b)),
-    [data, p],
+    () => (runtimeOn && adsEnabled() ? (data ?? EMPTY).filter((b) => b.placement === p && isBannerLive(b)) : EMPTY),
+    [data, p, runtimeOn],
   );
 }
+

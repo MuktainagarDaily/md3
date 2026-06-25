@@ -512,7 +512,11 @@
 
   "banner.ad": "Ad",
   "banner.sponsored": "Sponsored",
+  "banner.sponsoredFull": "Sponsored — paid placement, not part of our editorial directory.",
   "banner.visit": "Visit",
+  "myShop.conflict.title": "Shop was updated elsewhere",
+  "myShop.conflict.desc": "An admin (or another device) saved this shop while you were editing. We refreshed the form with the latest values — please review and save again.",
+  "myShop.conflict.reload": "Show latest",
 
   "admin.dashboard": "Admin Dashboard",
   "admin.shops": "Shops",

@@ -8,6 +8,7 @@ import { compressImage } from '@/lib/imageUtils';
 import { parseGoogleMapsLink } from '@/lib/mapsUtils';
 import { extractStoragePath, normalizeWhatsApp, inputCls } from './adminHelpers';
 import { isValidIndianPhone } from '@/lib/utils';
+import { updateShopWithConcurrency } from '@/lib/shopConcurrency';
 import { uploadShopImage, renameShopImage } from '@/lib/storageNaming';
 import { TimePickerField } from '@/components/shared/TimePickerField';
 import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
@@ -268,9 +269,24 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
     };
 
     let shopId = shop.id;
-    let error;
+    let error: any;
     if (isEdit) {
-      ({ error } = await supabase.from('shops').update(payload).eq('id', shop.id));
+      // Admin edits are concurrency-checked against the row's `updated_at`
+      // that we loaded in the modal — if a shop owner saved a change via
+      // /my-shop between our load and this save, we surface a conflict
+      // instead of silently overwriting the owner's edit.
+      const result = await updateShopWithConcurrency(shop.id, shop.updated_at, payload);
+      if (!result.ok) {
+        const r = result as Extract<typeof result, { ok: false }>;
+        if (r.conflict) {
+          toast.error(
+            'This shop was updated by its owner (or another admin) while you were editing. Close this dialog and reopen to see the latest values, then re-apply your changes.',
+          );
+          setSaving(false);
+          return;
+        }
+        error = { message: (r as any).error };
+      }
     } else {
       const { data: inserted, error: insertError } = await supabase.from('shops').insert(payload).select('id').single();
       error = insertError;

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Plus, Pencil, ArrowUp, ArrowDown, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Pencil, ArrowUp, ArrowDown, Loader2, Eye, EyeOff } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Banner, BannerPlacement, PLACEMENT_LABELS } from '@/lib/banners/types';
 import { useAllBanners } from '@/hooks/useBanners';
-import { removeBanner, toggleActive, reorderBanners } from '@/lib/banners/store';
+import { removeBanner, toggleActive, reorderBanners, setAllBannersActive } from '@/lib/banners/store';
+import { adsState, setRuntimeAdsEnabled, runtimeAdsEnabled } from '@/lib/banners/flags';
 import { BannerModal } from './BannerModal';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
 import { EmptyState } from './_shared/EmptyState';
@@ -35,6 +36,15 @@ export function AdvertisementsTab() {
   const [editing, setEditing] = useState<Banner | null | undefined>(undefined);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reorderingPlacement, setReorderingPlacement] = useState<BannerPlacement | null>(null);
+  const [bulkBusy, setBulkBusy] = useState<'pause' | 'resume' | null>(null);
+  const [runtimeOn, setRuntimeOn] = useState<boolean>(() => runtimeAdsEnabled());
+  const state = adsState();
+  const offReason: 'build' | 'runtime' | null = state.on === false ? state.reason : null;
+  useEffect(() => {
+    const h = (e: Event) => setRuntimeOn((e as CustomEvent<boolean>).detail);
+    window.addEventListener('md_ads_runtime_change', h as EventListener);
+    return () => window.removeEventListener('md_ads_runtime_change', h as EventListener);
+  }, []);
 
   const grouped = useMemo(() => {
     const map = new Map<BannerPlacement, Banner[]>();
@@ -87,11 +97,81 @@ export function AdvertisementsTab() {
   };
 
   const total = banners.length;
+  const activeCount = banners.filter((b) => b.is_active).length;
+
+  const handleBulk = async (mode: 'pause' | 'resume') => {
+    setBulkBusy(mode);
+    try {
+      const changed = await setAllBannersActive(mode === 'resume');
+      await invalidate();
+      toast({
+        title: mode === 'pause' ? 'All banners paused' : 'All banners resumed',
+        description: `${changed} banner${changed === 1 ? '' : 's'} updated.`,
+      });
+    } catch (e: any) {
+      toast({ title: 'Bulk action failed', description: e?.message, variant: 'destructive' });
+    } finally { setBulkBusy(null); }
+  };
 
   return (
     <div className="space-y-4">
+      {/* Global ad-visibility panel — keeps the trusted editorial directory
+          and paid placements clearly separated for both admins and users. */}
+      <div className="rounded-xl border border-dashed border-border bg-muted/30 p-3 space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+              Ad visibility (Sponsored content)
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Banners are <strong>paid placements</strong> shown with a “Sponsored” label, separate from the curated directory.
+            </p>
+          </div>
+          <span className={`shrink-0 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${
+            state.on
+              ? 'bg-success/15 text-success border-success/30'
+              : 'bg-muted text-muted-foreground border-border'
+          }`}>
+            {state.on ? 'Ads ON' : offReason === 'build' ? 'Ads OFF (build)' : 'Ads OFF (admin)'}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setRuntimeAdsEnabled(!runtimeOn)}
+            disabled={offReason === 'build'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-border bg-card hover:bg-muted disabled:opacity-50"
+            title={offReason === 'build' ? 'Disabled at build time via VITE_ADS_ENABLED=false' : ''}
+          >
+            {runtimeOn ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            {runtimeOn ? 'Hide ads for me' : 'Show ads for me'}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleBulk('pause')}
+            disabled={bulkBusy !== null || activeCount === 0}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-border bg-card hover:bg-muted disabled:opacity-50"
+          >
+            {bulkBusy === 'pause' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Pause all banners ({activeCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleBulk('resume')}
+            disabled={bulkBusy !== null || total - activeCount === 0}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-border bg-card hover:bg-muted disabled:opacity-50"
+          >
+            {bulkBusy === 'resume' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Resume all banners
+          </button>
+        </div>
+        <p className="text-[10px] text-muted-foreground">
+          “Hide ads for me” is a per-admin preview only (stored locally). To take ads off the live directory, use <em>Pause all banners</em> or set individual banners inactive.
+        </p>
+      </div>
+
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{total} banner{total === 1 ? '' : 's'}</p>
+        <p className="text-sm text-muted-foreground">{total} banner{total === 1 ? '' : 's'} · {activeCount} active</p>
         <button
           onClick={() => setEditing(null)}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 active:scale-95 transition"

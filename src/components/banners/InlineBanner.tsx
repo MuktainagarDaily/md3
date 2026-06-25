@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { Banner } from '@/lib/banners/types';
 import { trackView, trackClick } from '@/lib/banners/store';
+import { useT } from '@/i18n';
 
 interface Props { banner: Banner; }
 
-/** Compact, mobile-first inline banner. Rounded 2xl, soft shadow. */
+/** Compact, mobile-first inline banner.
+ *  The `Sponsored` pill is mandatory — it is the visual contract that this
+ *  surface is paid placement and NOT part of the curated directory. Do not
+ *  remove it without product approval. */
 export function InlineBanner({ banner }: Props) {
   const ref = useRef<HTMLAnchorElement>(null);
+  const { t } = useT();
 
   useEffect(() => {
     const el = ref.current;
@@ -32,10 +37,10 @@ export function InlineBanner({ banner }: Props) {
       ref={ref}
       href={banner.target_url}
       target="_blank"
-      rel="noopener noreferrer"
-      aria-label={banner.title}
+      rel="noopener noreferrer sponsored"
+      aria-label={`${t('banner.sponsored')}: ${banner.title}`}
       onClick={() => trackClick(banner.id)}
-      className="block relative w-full overflow-hidden rounded-2xl border border-border shadow-sm hover:shadow-md transition-shadow group aspect-[16/9] sm:aspect-[3/1]"
+      className="block relative w-full overflow-hidden rounded-2xl border border-dashed border-border/80 shadow-sm hover:shadow-md transition-shadow group aspect-[16/9] sm:aspect-[3/1]"
     >
       <img
         src={banner.image_url}
@@ -43,9 +48,15 @@ export function InlineBanner({ banner }: Props) {
         loading="lazy"
         className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
       />
-      <span className="absolute top-1.5 left-1.5 text-[9px] sm:text-[10px] font-bold tracking-wide uppercase px-1 sm:px-1.5 py-px sm:py-0.5 rounded-md bg-background/70 text-foreground backdrop-blur-sm">
-        Ad
+      {/* Visible to users: clear "Sponsored" label distinguishes paid ads
+          from curated directory listings. */}
+      <span
+        title={t('banner.sponsoredFull')}
+        className="absolute top-1.5 left-1.5 text-[9px] sm:text-[10px] font-bold tracking-wide uppercase px-1.5 sm:px-2 py-px sm:py-0.5 rounded-md bg-background/85 text-foreground backdrop-blur-sm border border-border/60"
+      >
+        {t('banner.sponsored')}
       </span>
     </a>
   );
 }
+

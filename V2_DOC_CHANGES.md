@@ -703,3 +703,40 @@ Three fields added:
 | Contextual empty states on Shops.tsx and CategoryPage.tsx | ✅ unchanged |
 | Engagement tracking (ShopDetail + CompactShopCard) | ✅ unchanged |
 
+
+---
+
+## V2.x — Concurrency, Ad Flags, and Auth Doc Sync
+
+### Added
+
+| Item | Detail |
+| --- | --- |
+| `src/lib/shopConcurrency.ts` | Optimistic concurrency helper. `updateShopWithConcurrency(id, baseline, patch)` writes with `eq('updated_at', baseline)` and returns a `conflict` result when the row moved. `pickOwnerEditable()` strips admin-only fields from owner patches as defence in depth. |
+| `src/lib/banners/flags.ts` | Three-layer ad visibility: build flag (`VITE_ADS_ENABLED`), runtime admin override (`localStorage['md_ads_runtime']`), per-banner `is_active`. Exports `adsEnabled()`, `adsState()`, `setRuntimeAdsEnabled()`. |
+| `setAllBannersActive(active)` in `src/lib/banners/store.ts` | Bulk pause/resume of every banner row in one call. |
+| Admin "Ad visibility" panel in `AdvertisementsTab` | Shows current ON/OFF state and reason, exposes "Hide ads for me", "Pause all banners (N)", and "Resume all banners". Labels banners explicitly as "Sponsored content, separate from the curated directory". |
+| i18n keys | `banner.sponsoredFull`, `myShop.conflict.title`, `myShop.conflict.desc`, `myShop.conflict.reload` in `en.json` and `mr.json`. |
+
+### Changed
+
+| Item | Detail |
+| --- | --- |
+| `MyShop.tsx` `save()` and `quickToggleOpen()` | Route through `updateShopWithConcurrency`. On conflict, the form's optimistic write rolls back, the latest server row is merged into the cache, and the user sees "Shop was updated elsewhere" — no silent overwrite of an admin edit. |
+| `MyShop.tsx` save payload | Run through `pickOwnerEditable()` before sending so admin-only fields can never reach the DB from the owner UI. |
+| `admin/ShopModal.tsx` `executeSave()` | Edit path now uses `updateShopWithConcurrency` against the loaded `updated_at`. On conflict the admin is told to close+reopen to see the owner's latest values and re-apply changes. Insert path unchanged. |
+| `InlineBanner.tsx` | Replaces the small "Ad" pill with a clearer **"Sponsored"** pill (i18n), dashed border on the card, `rel="noopener noreferrer sponsored"`. |
+| `useBanners.ts` `useBannersForPlacement` | Honors `adsEnabled()` build flag and subscribes to runtime admin override; returns `[]` while ads are off. `useAllBanners` (admin) ignores the flag so hidden banners remain manageable. |
+
+### Documentation alignment
+
+- `DOCUMENT.md` sections 18–20 added: authoritative description of the auth model (admin / shopkeeper / user), MyShop + claim flow, owner-editable allow-list, admin↔owner precedence rules, and the full banners/advertisements subsystem (data model, visibility hierarchy, UI separation, tracking). Earlier "Admin only auth" framing is superseded by §18.
+
+### Precedence rule (single source of truth)
+
+> Last successful write wins **only if it saw the latest baseline**.
+> Otherwise the writer is shown a conflict and asked to retry against
+> the refreshed row. Owners can never write admin-only fields
+> (`is_active`, `is_verified`, slug, categories, `*_mr` mirrors,
+> `admin_notes`, `owner_user_id`) — these are stripped client-side and
+> blocked by RLS.

@@ -512,3 +512,133 @@ This ensures public pages reflect changes immediately without requiring a browse
 | Dynamic OG images per shop | Requires SSR; client-side React cannot generate per-URL meta at crawl time |
 | PWA screenshots in manifest | Requires actual device screenshots + design work |
 
+
+---
+
+## 18. Auth Model (Implemented)
+
+This supersedes any earlier "Admin only" framing.
+
+The app uses Supabase Auth with three roles resolved from `public.user_roles`
+via the `has_role()` SECURITY DEFINER function:
+
+| Role | How it's set | What it can do |
+| --- | --- | --- |
+| `admin` | Manually granted in `user_roles` | Full admin panel: CRUD shops, categories, banners, areas, submissions, analytics. Subject to RLS that gates writes through `has_role(auth.uid(), 'admin')`. |
+| `shopkeeper` | Set automatically when an owner claims a shop via `MyShop` | Can edit only their own shop rows via `shops.owner_user_id = auth.uid()` RLS. Restricted to the owner-editable field set (see §19). |
+| `user` (default) | Any signed-in account with no other role | Can submit shops for review, save shops, leave feedback. No write access to existing shop rows. |
+
+Anonymous visitors can browse the directory, submit a shop for review, and
+view banners — no account required.
+
+### Routes & gating
+
+- `/admin` → requires `admin` role (else redirects).
+- `/my-shop` → requires any signed-in user; shows their claimed shops (zero, one, or many).
+- `/admin-login` → email/password sign-in for admins.
+- All public routes work signed-out.
+
+## 19. MyShop & Claim Flow (Implemented)
+
+Shop owners manage their listing through `/my-shop` after claiming it. The
+claim flow:
+
+1. Owner signs in (or signs up) with an email account.
+2. From a shop's public page, owner taps **"Claim this shop"**.
+3. A row is inserted into `shop_claim_requests` (status `pending`).
+4. Admin reviews the request in the admin panel's claim queue and **approves**
+   or **rejects**.
+5. On approval, `shops.owner_user_id` is set to the requester's `auth.uid()`
+   and the requester is added to `user_roles` with role `shopkeeper`.
+6. The owner can now edit the shop at `/my-shop`.
+
+### Owner-editable field allow-list
+
+Owners can write only this set (enforced both by RLS and by
+`pickOwnerEditable()` in `src/lib/shopConcurrency.ts`):
+
+```
+name, description, address, area, sub_area,
+phone, whatsapp, opening_time, closing_time,
+is_open, image_url
+```
+
+Admin-only fields owners cannot touch: `is_active`, `is_verified`, `slug`,
+`categories`, `owner_user_id`, `admin_notes`, `_mr` mirror fields.
+
+### Precedence & conflict handling (admin vs. owner)
+
+Both admins (via `ShopModal`) and owners (via `MyShop`) write to the same
+`shops` row. To prevent silent overwrites:
+
+- Every write goes through `updateShopWithConcurrency(id, baselineUpdatedAt, patch)`
+  which adds `eq('updated_at', baseline)` to the UPDATE. If the row's
+  `updated_at` changed since the writer loaded it (because the *other side*
+  saved in between), the UPDATE matches zero rows and a **conflict** is
+  returned.
+- On conflict, the writer's UI shows a non-destructive error
+  ("Shop was updated elsewhere") and reloads the latest row into the cache.
+  The user reviews and re-saves. **Nothing is overwritten silently.**
+- Mirror fields (`*_mr`) are admin-only and not in the owner patch set, so a
+  Marathi translation will never be clobbered by an owner edit even in the
+  worst-case race window.
+- Admin moderation fields (`is_active`, `is_verified`) are always preserved
+  because `pickOwnerEditable()` strips them from owner patches before they
+  reach the database.
+
+This gives a single rule: **last successful write wins, but only if it saw
+the latest baseline. Otherwise the user is told and asked to retry.**
+
+## 20. Banners / Advertisements Subsystem (Implemented)
+
+The directory hosts paid placements ("banners") that are **kept visually
+and operationally separate** from the curated editorial content.
+
+### Data model
+
+Table `public.banners` with columns: `id, title, image_url, target_url,
+placement, is_active, popup_delay_seconds, close_enable_seconds,
+start_date, end_date, view_count, click_count, sort_order, created_at,
+updated_at`.
+
+Placements (enum-like string column):
+
+```
+popup, homepage_inline, home_bottom, shops_inline,
+shops_infeed, category_inline, shop_detail_inline, saved_inline
+```
+
+`BannerSlot` supports a `fallback` placement so empty slots inherit from a
+sibling (e.g. `shop_detail_inline → homepage_inline`).
+
+### Visibility hierarchy (any layer OFF hides ads)
+
+1. **Build flag** — `VITE_ADS_ENABLED=false` strips ads from the build.
+2. **Runtime admin override** — `localStorage['md_ads_runtime']` toggled by
+   the "Hide ads for me" button in the admin Advertisements tab. Per-admin
+   preview only; does not affect other users.
+3. **Per-banner `is_active`** — flipped from the admin tab.
+4. **Per-row date window** — `start_date` / `end_date` checked in local time
+   by `isBannerLive()` and `fetchLiveBanners()`.
+
+Bulk control: **"Pause all banners"** sets every row to `is_active=false`
+in one call (`setAllBannersActive(false)`); **"Resume all banners"** does
+the inverse. These affect the live directory for all users.
+
+### UI separation from editorial content
+
+- Every banner renders with a visible **"Sponsored"** pill (i18n keys
+  `banner.sponsored` / `banner.sponsoredFull`) plus `rel="noopener
+  noreferrer sponsored"` on the anchor.
+- Banner containers use a `border-dashed` style so they read as
+  distinct from shop cards.
+- The admin tab carries an explanatory panel: *"Banners are paid
+  placements shown with a 'Sponsored' label, separate from the curated
+  directory."*
+
+### View / click tracking
+
+- Views: `IntersectionObserver` (≥ 0.4) fires `increment_banner_view` RPC
+  once per tab session per banner (deduped via `sessionStorage`).
+- Clicks: `increment_banner_click` RPC on anchor click.
+- Popup banners: dedupe via `localStorage` daily + 7-day TTL.

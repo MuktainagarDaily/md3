@@ -16,6 +16,7 @@ import { compressImage } from '@/lib/imageUtils';
 import { uploadShopImage } from '@/lib/storageNaming';
 import { extractStoragePath } from '@/components/admin/adminHelpers';
 import { isValidIndianPhone } from '@/lib/utils';
+import { updateShopWithConcurrency, pickOwnerEditable } from '@/lib/shopConcurrency';
 import { useT } from '@/i18n';
 
 const inputCls =
@@ -321,16 +322,30 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
     set('is_open', next);
     patchCache({ is_open: next });
 
-    const { error } = await supabase.from('shops').update({ is_open: next }).eq('id', shop.id);
+    // Concurrency-guarded write: if an admin closed/opened the shop between
+    // our last cache sync and this click, we must NOT silently overwrite it.
+    const result = await updateShopWithConcurrency(shop.id, shop.updated_at, { is_open: next });
     toggleInFlight.current = false;
-    if (error) {
-      // Rollback
+    if (!result.ok) {
+      // Rollback local optimistic state
       set('is_open', prev);
+      const r = result as Extract<typeof result, { ok: false }>;
+      if (r.conflict && (r as any).latest) {
+        // Refresh cache with whatever the server says is current
+        patchCache((r as any).latest);
+        setToggleStatus('error');
+        setToggleErr(t('myShop.conflict.title'));
+        toast.error(t('myShop.conflict.desc'));
+        return;
+      }
       patchCache({ is_open: prev });
       setToggleStatus('error');
-      setToggleErr(error.message);
+      setToggleErr(r.conflict ? t('myShop.conflict.title') : (r as any).error);
       return;
     }
+    // Merge fresh row (incl. new updated_at) into cache so the next write
+    // uses the latest baseline.
+    patchCache(result.row);
     setToggleStatus('saved');
     toast.success(next ? t('myShop.toast.markedOpen') : t('myShop.toast.markedClosed'));
     if (toggleStatusTimer.current !== null) window.clearTimeout(toggleStatusTimer.current);
@@ -356,7 +371,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
         return;
       }
     }
-    const patch = retryPatch ?? {
+    const rawPatch = retryPatch ?? {
       name: form.name.trim(),
       description: form.description.trim() || null,
       address: form.address.trim() || null,
@@ -369,6 +384,10 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
       is_open: form.is_open,
       image_url: form.image_url || null,
     };
+    // Defence in depth: even if a future bug adds an admin-only field to the
+    // form, strip it before sending so owners can never overwrite moderation
+    // state (is_active / is_verified / slug / categories).
+    const patch = pickOwnerEditable(rawPatch);
     saveInFlight.current = true;
     const prevSnapshot = qc.getQueryData(['my-shops', user?.id]);
     setSaveStatus('pending');
@@ -376,16 +395,31 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
     // Optimistic: write to cache before network round-trip.
     patchCache(patch);
 
-    const { error } = await supabase.from('shops').update(patch).eq('id', shop.id);
+    const result = await updateShopWithConcurrency(shop.id, shop.updated_at, patch);
     saveInFlight.current = false;
-    if (error) {
+    if (!result.ok) {
       // Rollback to pre-save snapshot
       qc.setQueryData(['my-shops', user?.id], prevSnapshot);
+      const r = result as Extract<typeof result, { ok: false }>;
+      if (r.conflict) {
+        // Refresh cache with the latest server row so the form auto-syncs
+        // (the ShopEditor's `useEffect` resets `form` to `initial` when not
+        // dirty — and `initial` is derived from the cached shop, which we
+        // just refreshed). The retry button is still available.
+        if ((r as any).latest) patchCache((r as any).latest);
+        lastFailedSavePatch.current = patch;
+        setSaveStatus('error');
+        setSaveErr(t('myShop.conflict.title'));
+        toast.error(t('myShop.conflict.desc'));
+        return;
+      }
       lastFailedSavePatch.current = patch;
       setSaveStatus('error');
-      setSaveErr(error.message);
+      setSaveErr((r as any).error);
       return;
     }
+    // Merge fresh row into cache so the next save uses the new updated_at.
+    patchCache(result.row);
     lastFailedSavePatch.current = null;
     setSaveStatus('saved');
     toast.success(t('myShop.toast.updated'));
