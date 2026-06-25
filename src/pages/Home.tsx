@@ -105,7 +105,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
   return (
     <button
       onClick={() => navigate(shopPath)}
-      className="flex flex-col bg-card rounded-xl border border-border hover:border-primary/60 shadow-sm hover:shadow-lg transition-all duration-200 active:scale-[0.97] w-[185px] shrink-0 text-left overflow-hidden group"
+      className="flex flex-col bg-card rounded-xl border border-border hover:border-primary/60 shadow-sm hover:shadow-lg transition-all duration-200 active:scale-[0.97] w-[185px] h-[260px] shrink-0 text-left overflow-hidden group"
     >
       {/* Image thumbnail if available */}
       {shop.image_url && !imgError ? (
@@ -122,23 +122,41 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
             style={{ background: 'linear-gradient(to top, hsl(var(--card)), hsl(var(--card) / 0.4), transparent)' }}
           />
           <span
-            className={`absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-card ${open ? 'animate-pulse-open' : 'opacity-60'}`}
+            role="img"
+            aria-label={open ? 'Open now' : 'Closed'}
+            title={open ? 'Open now' : 'Closed'}
+            className={`group/dot absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full ring-2 ring-card transition-all ${open ? 'animate-pulse-open' : 'opacity-70'}`}
             style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--muted-foreground))' }}
-          />
+          >
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" />
+            <span
+              className="hidden group-hover/dot:inline pr-1.5 text-[9px] font-bold leading-none text-white whitespace-nowrap"
+            >
+              {open ? 'Open' : 'Closed'}
+            </span>
+          </span>
         </div>
       ) : (
         <div
-          className="w-full flex items-center justify-center py-4"
+          className="relative w-full flex items-center justify-center py-4"
           style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.06), hsl(var(--primary) / 0.02))' }}
         >
           <CategoryIcon name={primaryCatName} className="w-8 h-8 text-primary/80" />
           <span
-            className={`absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${open ? 'animate-pulse-open' : 'opacity-40'}`}
+            role="img"
+            aria-label={open ? 'Open now' : 'Closed'}
+            title={open ? 'Open now' : 'Closed'}
+            className={`group/dot absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full transition-all ${open ? 'animate-pulse-open' : 'opacity-60'}`}
             style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--muted-foreground))' }}
-          />
+          >
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" />
+            <span className="hidden group-hover/dot:inline pr-1.5 text-[9px] font-bold leading-none text-white whitespace-nowrap">
+              {open ? 'Open' : 'Closed'}
+            </span>
+          </span>
         </div>
       )}
-      <div className="flex flex-col gap-1.5 p-3 pt-2">
+      <div className="flex flex-col gap-1.5 p-3 pt-2 flex-1 min-h-0">
         <p className="text-xs font-bold text-foreground leading-tight line-clamp-2 w-full">{shop.name}</p>
         {shop.area && (
           <p className="text-[10px] text-muted-foreground leading-tight flex items-center gap-1">

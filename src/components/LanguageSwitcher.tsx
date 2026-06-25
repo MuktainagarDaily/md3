@@ -1,5 +1,6 @@
 import { useT, type Locale } from '@/i18n';
 import { toast } from 'sonner';
+import { checkCooldown } from '@/lib/rateLimit';
 
 interface Props {
   variant?: 'pill' | 'compact';
@@ -20,6 +21,13 @@ export function LanguageSwitcher({ variant = 'pill', tone = 'onPrimary', classNa
 
   const pick = (next: Locale) => {
     if (next === locale) return;
+    // Throttle: prevent rapid back-and-forth flipping (keyboard repeat,
+    // double-taps). The DB write + profile sync is fire-and-forget, so
+    // hammering the pill used to queue many updates.
+    if (!checkCooldown('lang-switch', 600)) {
+      toast.error(t('rate.tooFast'));
+      return;
+    }
     setLocale(next);
     toast.success(t('lang.saved'));
   };

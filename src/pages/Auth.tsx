@@ -8,6 +8,7 @@ import { MapPin, Mail, Lock, User as UserIcon, ArrowLeft, CheckCircle2, UserCirc
 import { useToast } from '@/hooks/use-toast';
 import { safeRelativePath } from '@/lib/utils';
 import { useT } from '@/i18n';
+import { checkCooldown } from '@/lib/rateLimit';
 
 type Mode = 'signin' | 'signup' | 'forgot';
 
@@ -117,6 +118,14 @@ export default function Auth() {
     e.preventDefault();
     setError('');
     setFieldErrors({});
+
+    // Throttle auth attempts — protects against keyboard-Enter mashing on
+    // sign-in / sign-up / forgot-password. Server-side Supabase rate limits
+    // remain authoritative.
+    if (!checkCooldown(`auth-submit:${mode}`, 1500)) {
+      setError(t('rate.tooFast'));
+      return;
+    }
 
     // Sanitize first so what we validate is what we send.
     const cleanEmail = sanitize(email).toLowerCase();

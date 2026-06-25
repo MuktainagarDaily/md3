@@ -19,6 +19,7 @@ import { isValidIndianPhone, inputCls } from '@/lib/utils';
 import { normalizeWhatsApp } from '@/components/admin/adminHelpers';
 import { useT } from '@/i18n';
 import { z } from 'zod';
+import { checkCooldown } from '@/lib/rateLimit';
 
 /* ── Zod schema (single source of truth for runtime + client validation) ── */
 const optTrim = (max: number) =>
@@ -313,6 +314,13 @@ export function RequestListingModal({ onClose }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
+    // Throttle: block rapid re-submits (impatient double-tap on slow
+    // networks). `saving` already disables the button, but a user can hit
+    // Enter on the keyboard before React flips state.
+    if (!checkCooldown('shop-request-submit', 3000)) {
+      toast.error(t('rate.tooFast'));
+      return;
+    }
     setSaving(true);
     let finalImageUrl = '';
     try {
