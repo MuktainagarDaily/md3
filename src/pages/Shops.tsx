@@ -444,107 +444,103 @@ export default function Shops() {
             )}
           </div>
 
-          {/* Quick filter chips + filter button */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none scroll-fade-right">
-            {/* Filter button */}
-            <button
-              onClick={() => setFilterOpen(true)}
-              className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                activeFilterCount > 0
-                  ? 'bg-secondary text-secondary-foreground'
-                  : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {t('shops.filters')}
-              {activeFilterCount > 0 && (
-                <span className="bg-primary text-primary-foreground rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold leading-none">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {/* Quick chips — Open Now */}
-            <button
-              onClick={toggleQuickOpen}
-              className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                availability === 'open'
-                  ? 'bg-primary-foreground text-primary'
-                  : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
-              }`}
-            >
-              🟢 {t('shops.openNow')}
-            </button>
-
-            {/* Quick chips — Verified */}
-            <button
-              onClick={toggleQuickVerified}
-              className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                verifiedOnly
-                  ? 'bg-primary-foreground text-primary'
-                  : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
-              }`}
-            >
-              <ShieldCheck className="w-3 h-3" /> {t('common.verified')}
-            </button>
-
-            {/* Quick chips — Top 3 categories */}
-            {topCategories.map((cat) => (
-              <button
-                key={cat.name}
-                onClick={() => toggleQuickCategory(cat.name)}
-                className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
-                  selectedCategories.includes(cat.name)
-                    ? 'bg-primary-foreground text-primary'
-                    : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
-                }`}
-              >
-                <CategoryIcon name={cat.name} className="w-3.5 h-3.5" /> {localizeCat(cat.id, cat.name)}
-              </button>
-            ))}
-
-            {/* Active filter pills (only for non-quick filters: areas, remaining categories, closed) */}
-            {availability === 'closed' && (
-              <span className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary">
-                <span className="w-2 h-2 rounded-full bg-destructive shrink-0" /> {t('shops.filter.closedNow')}
-                <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeClosedNowAria')} className="ml-0.5 hover:opacity-70">
-                  <X className="w-3 h-3" />
+          {/* Compact stats ribbon — header trimmed; Filters now floats near the list */}
+          <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap scrollbar-none text-[11px] font-semibold text-primary-foreground/85 pt-0.5">
+            <div className="shrink-0 flex items-center gap-1.5">
+              <Store className="w-3 h-3 opacity-70" />
+              <span className="text-primary-foreground">{filteredShops.length}</span>
+              <span className="opacity-75">{filteredShops.length === 1 ? 'shop' : 'shops'}</span>
+            </div>
+            <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+            <div className="shrink-0 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full shrink-0 animate-pulse-open" style={{ background: 'hsl(var(--success))' }} />
+              <span style={{ color: 'hsl(var(--success))' }}>{openCount}</span>
+              <span className="opacity-75 text-primary-foreground">open</span>
+            </div>
+            {activeFilterCount > 0 && (
+              <>
+                <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+                <button
+                  onClick={() => { setAvailability('all'); setSelectedAreas([]); setSelectedCategories([]); setVerifiedOnly(false); }}
+                  className="shrink-0 underline text-primary-foreground/70 hover:text-primary-foreground"
+                >
+                  {t('filters.clearAll')}
                 </button>
-              </span>
-            )}
-            {selectedAreas.map((area) => (
-              <span key={area} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                <MapPin className="w-3 h-3 shrink-0" /> {area}
-                <button onClick={() => removeFilter('area', area)} aria-label={t('shops.removeFilterAria', { label: area })} className="ml-0.5 hover:opacity-70">
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-            {selectedCategories
-              .filter((c) => !topCategories.some((tc) => tc.name === c))
-              .map((cat) => {
-                const opt = categoryOptions.find((c) => c.name === cat);
-                const label = opt ? localizeCat(opt.id, opt.name) : cat;
-                return (
-                  <span key={cat} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                    <CategoryIcon name={opt?.name} className="w-3 h-3" /> {label}
-                    <button onClick={() => removeFilter('category', cat)} aria-label={t('shops.removeFilterAria', { label })} className="ml-0.5 hover:opacity-70">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                );
-              })}
-            {activeFilterCount > 1 && (
-              <button
-                onClick={() => { setAvailability('all'); setSelectedAreas([]); setSelectedCategories([]); setVerifiedOnly(false); }}
-                className="shrink-0 text-xs text-primary-foreground/60 hover:text-primary-foreground underline whitespace-nowrap"
-              >
-                {t('filters.clearAll')}
-              </button>
+              </>
             )}
           </div>
         </div>
       </header>
+
+      {/* Floating filter pill — fixed FAB stays visible while scrolling the list */}
+      <div className="fixed bottom-6 right-4 z-30 sm:right-[calc(50%-15rem)] pointer-events-none">
+        <button
+          type="button"
+          onClick={() => setFilterOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setFilterOpen(true); }
+          }}
+          aria-label={`${t('shops.filters')}${activeFilterCount > 0 ? ` (${activeFilterCount} ${t('shops.filters.activeCount') || 'active'})` : ''}`}
+          aria-haspopup="dialog"
+          aria-expanded={filterOpen}
+          aria-controls="shops-filter-drawer"
+          className="pointer-events-auto inline-flex items-center gap-2 px-5 py-3 rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-1 ring-primary-foreground/10 hover:shadow-xl hover:shadow-primary/40 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background animate-in fade-in slide-in-from-bottom-4"
+        >
+          <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+          <span className="text-xs font-bold tracking-wide">{t('shops.filters')}</span>
+          {activeFilterCount > 0 && (
+            <span
+              className="flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold bg-secondary text-secondary-foreground"
+              aria-hidden="true"
+            >
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Active filter pills — moved out of header, sit above the list when present */}
+      {activeFilterCount > 0 && (
+        <div className="max-w-lg mx-auto px-4 mt-2">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+            {availability === 'open' && (
+              <span className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
+                <span className="w-1.5 h-1.5 rounded-full bg-success" /> {t('shops.openNow')}
+                <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeOpenNowAria')} className="ml-0.5 hover:opacity-70"><X className="w-3 h-3" /></button>
+              </span>
+            )}
+            {availability === 'closed' && (
+              <span className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
+                <span className="w-1.5 h-1.5 rounded-full bg-destructive" /> {t('shops.filter.closedNow')}
+                <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeClosedNowAria')} className="ml-0.5 hover:opacity-70"><X className="w-3 h-3" /></button>
+              </span>
+            )}
+            {verifiedOnly && (
+              <span className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
+                <ShieldCheck className="w-3 h-3" /> {t('common.verified')}
+                <button onClick={() => removeFilter('verified')} className="ml-0.5 hover:opacity-70"><X className="w-3 h-3" /></button>
+              </span>
+            )}
+            {selectedAreas.map((area) => (
+              <span key={area} className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary/10 text-primary whitespace-nowrap">
+                <MapPin className="w-3 h-3" /> {area}
+                <button onClick={() => removeFilter('area', area)} aria-label={t('shops.removeFilterAria', { label: area })} className="ml-0.5 hover:opacity-70"><X className="w-3 h-3" /></button>
+              </span>
+            ))}
+            {selectedCategories.map((cat) => {
+              const opt = categoryOptions.find((c) => c.name === cat);
+              const label = opt ? localizeCat(opt.id, opt.name) : cat;
+              return (
+                <span key={cat} className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary/10 text-primary whitespace-nowrap">
+                  <CategoryIcon name={opt?.name} className="w-3 h-3" /> {label}
+                  <button onClick={() => removeFilter('category', cat)} aria-label={t('shops.removeFilterAria', { label })} className="ml-0.5 hover:opacity-70"><X className="w-3 h-3" /></button>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
 
       <main className="max-w-lg mx-auto px-4 py-4 pb-28">
         {/* Inline ad slot — category-specific when a single category is filtered, falls back to generic shops_inline */}
@@ -793,7 +789,7 @@ export default function Shops() {
 
       {/* Filter Bottom Sheet */}
       <Drawer open={filterOpen} onOpenChange={setFilterOpen}>
-        <DrawerContent className="max-h-[85vh]">
+        <DrawerContent id="shops-filter-drawer" aria-label={t('filters.title')} className="max-h-[85vh]">
           <DrawerHeader className="flex items-center justify-between px-5 pt-4 pb-2">
             <DrawerTitle className="text-base font-bold">{t('filters.title')}</DrawerTitle>
             <DrawerDescription className="sr-only">{t('shops.filtersDrawerDesc')}</DrawerDescription>
@@ -808,20 +804,23 @@ export default function Shops() {
             {/* Availability */}
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2.5">{t('filters.availability')}</p>
-              <div className="flex gap-2">
+              <div className="flex gap-2" role="radiogroup" aria-label={t('filters.availability')}>
                 {(['all', 'open', 'closed'] as AvailabilityFilter[]).map((opt) => (
                   <button
                     key={opt}
+                    type="button"
+                    role="radio"
+                    aria-checked={sheetAvailability === opt}
                     onClick={() => setSheetAvailability(opt)}
-                    className={`flex-1 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                    className={`flex-1 py-2.5 rounded-xl text-sm font-semibold border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       sheetAvailability === opt
                         ? 'bg-primary text-primary-foreground border-primary'
                         : 'bg-card text-foreground border-border hover:border-primary/40'
                     }`}
                   >
                     <span className="inline-flex items-center justify-center gap-1.5">
-                      {opt === 'open' && <span className="w-2 h-2 rounded-full bg-success shrink-0" />}
-                      {opt === 'closed' && <span className="w-2 h-2 rounded-full bg-destructive shrink-0" />}
+                      {opt === 'open' && <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true" />}
+                      {opt === 'closed' && <span className="w-2 h-2 rounded-full bg-destructive shrink-0" aria-hidden="true" />}
                       {opt === 'all' ? t('shops.filter.all') : opt === 'open' ? t('shops.filter.open') : t('shops.filter.closed')}
                     </span>
                   </button>
@@ -860,28 +859,31 @@ export default function Shops() {
                     />
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('filters.areaLocality')}>
                   {filteredAreaOptions.map((area) => {
                     const active = sheetAreas.includes(area);
                     const count = areaShopCounts[area] || 0;
                     return (
                       <button
                         key={area}
+                        type="button"
+                        aria-pressed={active}
+                        aria-label={`${area}${count > 0 ? ` (${count})` : ''}`}
                         onClick={() => toggleSheetArea(area)}
-                        className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm border transition-all text-left ${
+                        className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm border transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           active
                             ? 'bg-primary/10 text-primary border-primary/40 font-semibold'
                             : 'bg-card text-foreground border-border hover:border-primary/30'
                         }`}
                       >
-                        <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
+                        <span aria-hidden="true" className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
                           active ? 'bg-primary border-primary' : 'border-muted-foreground/40'
                         }`}>
                           {active && <Check className="w-3 h-3 text-primary-foreground" />}
                         </span>
                         <span className="truncate flex-1">{area}</span>
                         {count > 0 && (
-                          <span className="text-[10px] text-muted-foreground shrink-0">({count})</span>
+                          <span className="text-[10px] text-muted-foreground shrink-0" aria-hidden="true">({count})</span>
                         )}
                       </button>
                     );
@@ -908,23 +910,27 @@ export default function Shops() {
                     </button>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('filters.category')}>
                   {categoryOptions.map((cat) => {
                     const active = sheetCategories.includes(cat.name);
                     const count = catShopCounts[cat.name] || 0;
+                    const label = localizeCat(cat.id, cat.name);
                     return (
                       <button
                         key={cat.name}
+                        type="button"
+                        aria-pressed={active}
+                        aria-label={`${label}${count > 0 ? ` (${count})` : ''}`}
                         onClick={() => toggleSheetCategory(cat.name)}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-sm border transition-all font-medium ${
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-sm border transition-all font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           active
                             ? 'bg-primary text-primary-foreground border-primary'
                             : 'bg-card text-foreground border-border hover:border-primary/40'
                         }`}
                       >
-                        <CategoryIcon name={cat.name} className="w-3.5 h-3.5" /> {localizeCat(cat.id, cat.name)}
+                        <CategoryIcon name={cat.name} className="w-3.5 h-3.5" /> {label}
                         {count > 0 && (
-                          <span className={`text-[10px] ${active ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
+                          <span className={`text-[10px] ${active ? 'text-primary-foreground/70' : 'text-muted-foreground'}`} aria-hidden="true">
                             ({count})
                           </span>
                         )}
@@ -939,18 +945,22 @@ export default function Shops() {
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2.5">{t('filters.trust')}</p>
               <button
+                type="button"
+                role="switch"
+                aria-checked={sheetVerifiedOnly}
+                aria-label={t('filters.verifiedOnly')}
                 onClick={() => setSheetVerifiedOnly((v) => !v)}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border transition-all ${
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   sheetVerifiedOnly
                     ? 'bg-primary/10 border-primary/40 text-primary'
                     : 'bg-card border-border text-foreground hover:border-primary/30'
                 }`}
               >
                 <span className="flex items-center gap-2.5 text-sm font-semibold">
-                  <span className="text-base">✅</span>
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                   {t('filters.verifiedOnly')}
                 </span>
-                <span className={`w-11 h-6 rounded-full flex items-center transition-all duration-200 px-0.5 ${
+                <span aria-hidden="true" className={`w-11 h-6 rounded-full flex items-center transition-all duration-200 px-0.5 ${
                   sheetVerifiedOnly ? 'bg-primary justify-end' : 'bg-muted justify-start'
                 }`}>
                   <span className="w-5 h-5 rounded-full bg-background shadow-sm" />
@@ -962,8 +972,10 @@ export default function Shops() {
           {/* Apply CTA */}
           <div className="px-5 pb-8 pt-2 border-t border-border">
             <button
+              type="button"
               onClick={handleApply}
-              className="w-full py-3.5 bg-primary text-primary-foreground rounded-xl font-bold text-sm active:scale-[0.98] transition-all"
+              aria-label={`${t('shops.filters')} — Show ${sheetPreviewCount} ${sheetPreviewCount === 1 ? 'shop' : 'shops'}`}
+              className="w-full py-3.5 bg-primary text-primary-foreground rounded-xl font-bold text-sm active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               Show {sheetPreviewCount} {sheetPreviewCount === 1 ? 'Shop' : 'Shops'}
             </button>

@@ -633,106 +633,46 @@ export default function Home() {
             )}
           </form>
 
-          {/* Quick filter chips + filter bar */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 mb-3 scrollbar-none">
-            <button
-              onClick={handleOpenFilter}
-              className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                activeFilterCount > 0
-                  ? 'bg-secondary text-secondary-foreground'
-                  : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {t('shops.filters')}
-              {activeFilterCount > 0 && (
-                <span className="bg-primary text-primary-foreground rounded-full w-4 h-4 flex items-center justify-center text-[10px] font-bold leading-none">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {/* Quick chips — Top 3 categories */}
-            {topCategories.map((cat) => (
-              <button
-                key={cat.name}
-                onClick={() => toggleQuickCategory(cat.name)}
-                className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
-                  selectedCategories.includes(cat.name)
-                    ? 'bg-primary-foreground text-primary'
-                    : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
-                }`}
-              >
-                <CategoryIcon name={cat.name} className="w-3.5 h-3.5" /> {localizeCat(cat.id, cat.name)}
-              </button>
-            ))}
-
-            {/* Active filter pills for non-quick filters */}
-            {availability === 'closed' && (
-              <span className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary">
-                <span className="w-2 h-2 rounded-full bg-destructive shrink-0" /> {t('shops.filter.closedNow')}
-                <button onClick={() => removeFilter('availability')} aria-label={t('shops.removeClosedNowAria')} className="ml-0.5 hover:opacity-70">
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            )}
-            {selectedAreas.map((area) => (
-              <span key={area} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                <MapPin className="w-3 h-3 shrink-0" /> {area}
-                <button onClick={() => removeFilter('area', area)} aria-label={`Remove ${area} filter`} className="ml-0.5 hover:opacity-70">
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-            {selectedCategories
-              .filter((c) => !topCategories.some((tc) => tc.name === c))
-              .map((cat) => {
-                const opt = categoryOptions.find((c) => c.name === cat);
-                const label = opt ? localizeCat(opt.id, opt.name) : cat;
-                return (
-                  <span key={cat} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-primary-foreground text-primary whitespace-nowrap">
-                    <CategoryIcon name={opt?.name} className="w-3 h-3" /> {label}
-                    <button onClick={() => removeFilter('category', cat)} aria-label={`Remove ${label} filter`} className="ml-0.5 hover:opacity-70">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                );
-              })}
-            {activeFilterCount > 1 && (
-              <button
-                onClick={() => { setAvailability('all'); setSelectedAreas([]); setSelectedCategories([]); setVerifiedOnly(false); }}
-                className="shrink-0 text-xs text-primary-foreground/60 hover:text-primary-foreground underline whitespace-nowrap"
-              >
-                {t('filters.clearAll')}
-              </button>
-            )}
-          </div>
-
-          {/* Stats Row — clickable pills */}
+          {/* Compact stats ribbon — single scannable line, tappable */}
           {shops.length > 0 && (
-            <div className="flex items-center justify-center gap-1.5 flex-wrap">
-              <StatPill
-                icon={<Store className="w-3 h-3" />}
-                label={t('home.stats.shops', { count: shops.length })}
+            <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap scrollbar-none text-[11px] font-semibold pt-0.5">
+              <button
                 onClick={() => navigate('/shops')}
-              />
-              <StatPill
-                icon={<span className="w-1.5 h-1.5 rounded-full animate-pulse-open shrink-0" style={{ background: 'hsl(var(--success))' }} />}
-                label={t('home.stats.openNow', { count: openNowCount })}
-                highlight
+                className="shrink-0 flex items-center gap-1.5 text-primary-foreground/85 hover:text-primary-foreground transition-colors"
+              >
+                <Store className="w-3 h-3 opacity-70" />
+                <span className="text-primary-foreground">{shops.length}</span>
+                <span className="opacity-75">{t('home.stats.shops', { count: shops.length }).replace(/^\S+\s*/, '')}</span>
+              </button>
+              <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+              <button
                 onClick={() => navigate('/shops?filter=open')}
-              />
-              <StatPill
-                icon={<TrendingUp className="w-3 h-3" />}
-                label={t('home.stats.categories', { count: categories.length })}
+                className="shrink-0 flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+              >
+                <span className="w-1.5 h-1.5 rounded-full shrink-0 animate-pulse-open" style={{ background: 'hsl(var(--success))' }} />
+                <span style={{ color: 'hsl(var(--success))' }}>{openNowCount}</span>
+                <span className="opacity-75 text-primary-foreground">{t('home.stats.openNow', { count: openNowCount }).replace(/^\S+\s*/, '')}</span>
+              </button>
+              <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+              <button
                 onClick={scrollToCategories}
-              />
-              {verifiedCount > 0 && (
-                <StatPill
-                  icon={<ShieldCheck className="w-3 h-3" />}
-                  label={t('home.stats.verified', { count: verifiedCount })}
-                  onClick={() => navigate('/shops?filter=verified')}
-                />
+                className="shrink-0 flex items-center gap-1.5 text-primary-foreground/85 hover:text-primary-foreground transition-colors"
+              >
+                <TrendingUp className="w-3 h-3 opacity-70" />
+                <span className="text-primary-foreground">{categories.length}</span>
+                <span className="opacity-75">{t('home.stats.categories', { count: categories.length }).replace(/^\S+\s*/, '')}</span>
+              </button>
+              {verifiedCount > 0 && verifiedCount < shops.length && (
+                <>
+                  <span className="w-1 h-1 rounded-full bg-primary-foreground/25 shrink-0" />
+                  <button
+                    onClick={() => navigate('/shops?filter=verified')}
+                    className="shrink-0 flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                  >
+                    <ShieldCheck className="w-3 h-3 opacity-80" style={{ color: 'hsl(var(--secondary))' }} />
+                    <span style={{ color: 'hsl(var(--secondary))' }}>{t('home.stats.verified', { count: verifiedCount }).replace(/^\d+\s*/, '')}</span>
+                  </button>
+                </>
               )}
             </div>
           )}
