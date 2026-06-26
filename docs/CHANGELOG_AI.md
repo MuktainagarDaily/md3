@@ -4,6 +4,20 @@
 
 ---
 
+## 2026-06-26 — Supabase types consolidated to a single source of truth
+
+### Modified Features
+- **Type layer:** Deleted `src/integrations/supabase/types.ts` (Lovable-generated scaffold for the unrelated `.env` project `jfkrlnenrzwdmghsdswv` — products/brands/festival_themes; the only `app_role` value it listed was `"admin"`). `src/integrations/supabase/external-types.ts` is now the sole Supabase type module, used everywhere via `client.ts`. The file gains a precise `AppRole = 'admin' | 'shopkeeper' | 'user'` export that matches the live enum on the external project `fhlaqgzensagjangkpop`.
+- **Rationale:** The app connects to an external Supabase project (hardcoded in `client.ts`), which Lovable's type generator cannot introspect. A regenerated `types.ts` will always describe the wrong schema and must not be re-added.
+
+### Documentation Changes
+- `TECHNICAL_DEBT.md`: "Two Supabase type files" and "Two role models" entries marked RESOLVED with full rationale.
+- `ARCHITECTURE.md`: Type-safety nuance updated to reflect single-file model.
+- `SENTINEL_CONTEXT.md`: Historical Compatibility Layer entry retired; Dangerous Areas now warns against re-adding a Lovable-generated `types.ts`.
+
+---
+
+
 ## 2026-XX-XX — Baseline (first archivist run)
 
 This is the **baseline** for AI-maintained documentation. Pre-existing `docs/DOCUMENT.md`, `docs/V2_DOC_CHANGES.md`, `docs/AUDIT_REPORT.md`, and `docs/AUTH_WIREUP.md` were removed in favour of the 11-file Archivist standard set. There is no prior version to diff against.

@@ -75,7 +75,7 @@ Component
 - **Auth:** Supabase Auth — email/password only. No OAuth. JWT in `localStorage`, `autoRefreshToken: true`.
 - **DB:** PostgreSQL with RLS on every public table. See `DATABASE_REFERENCE.md`.
 - **Storage:** single bucket `shop-images` (public read).
-- **Type safety nuance:** Two type files exist. The app imports `src/integrations/supabase/external-types.ts` (intentionally permissive `Record<string, AnyTable>`). The Lovable-generated `src/integrations/supabase/types.ts` reflects a *different* scaffold schema (products/brands/testimonials/festival_themes) that **the app does not use**. See `TECHNICAL_DEBT.md`.
+- **Type safety nuance:** A single Supabase type file is used: `src/integrations/supabase/external-types.ts` (intentionally permissive `Record<string, AnyTable>` because the external project's schema can't be auto-generated from Lovable). The `app_role` enum is precisely typed inside it and re-exported as `AppRole`. The previously-coexisting Lovable-generated `types.ts` (which described an unrelated scaffold schema) was deleted on 2026-06-26 — see `TECHNICAL_DEBT.md`.
 
 ## Data Flow Example — Tap "Call" on a shop
 

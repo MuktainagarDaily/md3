@@ -46,7 +46,7 @@
 - `shops.category_id` column — deprecated but kept for compat; do not drop without auditing all `from('shops').select(...category_id...)` call sites first.
 - `shops.is_open` boolean — legacy quick-toggle; computation is the source of truth via `isShopOpen()`.
 - `/admin/login` route — redirect-only shim preserved for old bookmarks; do not remove silently.
-- `src/integrations/supabase/types.ts` — describes a different scaffold schema; the app does NOT use it but it must not be assumed deletable without confirming nothing imports it.
+- ~~`src/integrations/supabase/types.ts`~~ — deleted 2026-06-26. Single source of truth is now `external-types.ts`. Do not re-add a Lovable-generated `types.ts`: it would describe the wrong project (Lovable Cloud regenerates against `.env`'s `jfkrlnenrzwdmghsdswv`, not the external `fhlaqgzensagjangkpop` the app actually uses).
 - `mem/features/roles-and-ownership.md` — historical knowledge file documenting the roles system; should be preserved as historical context.
 
 ### Planned Future System
@@ -96,6 +96,6 @@
 | **Dropping `shops.category_id`** | Several admin code paths (audit before dropping) read it via the deprecated single-category model. |
 | **Changing `shops.updated_at` semantics** | `updateShopWithConcurrency` uses it as the optimistic-lock token. Any code path that writes `shops` without going through the trigger or without returning the new `updated_at` will silently corrupt owner edits. |
 | **Removing "Sponsored" labels** | Editorial trust gate; code review must catch this. |
-| **Importing `types.ts` instead of `external-types.ts`** | Type-checks against tables that don't exist in the connected DB; runtime queries will return shape-mismatched data. |
+| **Re-adding a Lovable-generated `types.ts`** | Lovable regenerates it against the `.env` project (`jfkrlnenrzwdmghsdswv`), not the external project this app actually queries (`fhlaqgzensagjangkpop`). Importing it type-checks against tables that don't exist at runtime. Stick with `external-types.ts`. |
 | **Editing migrations after they've been applied** | Supabase migration runner won't replay; out-of-band SQL drift accumulates and breaks new environments. |
 | **Bypassing `ConfirmTapButton` for destructive actions** | UI convention; PR review must enforce. |

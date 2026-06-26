@@ -4,18 +4,14 @@
 
 ## Duplicate / Conflicting Logic
 
-### Two Supabase type files
-- **What:** `src/integrations/supabase/types.ts` (Lovable-generated, full typed) vs `src/integrations/supabase/external-types.ts` (permissive `Record<string, AnyTable>`).
-- **Where:** `src/integrations/supabase/client.ts` imports `external-types.ts`; `types.ts` is unused by the app.
-- **Why it's debt:** `types.ts` describes a *different* scaffold schema (products, brands, testimonials, festival_themes, services, offers, gallery_images, enquiries, social_links, promo_videos, site_settings) — none of these tables are referenced anywhere in `src/`. A new contributor reading `types.ts` will assume those tables exist in the connected DB and waste hours.
-- **Prior attempts:** Created `external-types.ts` during the external-Supabase-connection turn (per chat history) as a temporary loose type to make the legacy code compile without matching the Lovable-generated types.
-- **Recommendation:** Either regenerate `types.ts` against the real `fhlaqgzensagjangkpop` project schema and delete `external-types.ts`, or delete `types.ts` outright. Don't leave both.
+### ~~Two Supabase type files~~ — RESOLVED 2026-06-26
+- **Resolution:** `src/integrations/supabase/types.ts` deleted. `external-types.ts` is the single source of truth.
+- **Rationale:** The app connects to the EXTERNAL Supabase project `fhlaqgzensagjangkpop` (hardcoded in `client.ts`). The Lovable Cloud type generator can only introspect the `.env`-referenced Lovable-managed project (`jfkrlnenrzwdmghsdswv`), whose schema is a different scaffold (products/brands/festival_themes). Regenerating `types.ts` against the real project from within Lovable is therefore impossible — keeping the permissive `external-types.ts` is the only correct choice.
+- **What changed:** Tables/Views/Functions stay permissive (unavoidable for an external project), but the `app_role` enum is now precisely typed (`'admin' | 'shopkeeper' | 'user'`) and re-exported as `AppRole`, so role-checking code is type-checked end to end. Nothing in `src/` imported the deleted file.
 
-### Two role models
-- **What:** TS union `AppRole = 'admin' | 'shopkeeper' | 'user'` in `src/hooks/useAuth.tsx` vs DB `app_role` enum that contains only `"admin"` (per `types.ts`).
-- **Where:** `useAuth.tsx`, `user_roles` table.
-- **Why it's debt:** `shopkeeper` and `user` values are stored as text but typed as part of an enum. If the DB enum is the canonical one with only `admin`, then `shopkeeper`/`user` rows are inserted as text values that don't validate against the enum.
-- **Recommendation:** Confirm via SQL editor whether the DB enum actually has 3 values (master_schema.sql says it does; `types.ts` says it doesn't — `types.ts` is suspect). Add a migration to ensure the enum matches the code.
+### ~~Two role models~~ — RESOLVED 2026-06-26
+- **Resolution:** Confirmed via `supabase/master_schema.sql` and `mem/features/roles-and-ownership.md` that the live `public.app_role` enum is `('admin','shopkeeper','user')`. The deleted `types.ts` only listed `"admin"` because it described a different scaffold project — it was never authoritative for this app.
+- **Where:** `useAuth.tsx` `AppRole` union now matches the enum re-exported from `external-types.ts`. No migration required.
 
 ### `shops.is_open` boolean vs computed open/closed
 - **What:** Column kept as quick-toggle in MyShop UI; actual open/closed status computed from `opening_time`/`closing_time` text via `isShopUtils.ts > isShopOpen()`.
