@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-06-26 — Hero header mobile fit + themed toasts with close button
+
+### Modified Features
+- **Home hero (`src/pages/Home.tsx`):** Increased right-side reserve on the centered brand title block from `mr-16` to `mr-[104px]` on mobile so the pinned `UserMenuDrawer` + `LanguageSwitcher` stack no longer overlaps the "Muktainagar Daily" / "Local Business Directory" text. Desktop layout (`sm:mr-0`) unchanged.
+- **Toasts (`src/components/ui/sonner.tsx`):** Sonner toaster restyled to match the app theme — `bg-card` / `text-card-foreground`, themed border, `rounded-xl`, soft backdrop blur, and accent-colored 4px left border per intent (`success`, `error`, `warning`, `info`) using `--success` / `--destructive` / `--secondary` / `--primary` tokens. Added persistent `closeButton` (X) on every toast, positioned top-right with muted background and accent hover. Position set to `top-center`, default `duration` 4s, `visibleToasts` capped at 4. Action and cancel buttons restyled to use primary/muted tokens.
+
+### Documentation Changes
+- `COMPONENT_CATALOG.md`: `Toaster (sonner)` row updated to note themed variants and close button.
+
+---
+
 ## 2026-06-26 — Supabase types consolidated to a single source of truth
 
 ### Modified Features

@@ -552,7 +552,7 @@ export default function Home() {
 
       {/* Hero Header */}
       <header
-        className="text-primary-foreground px-4 pt-7 pb-6 relative"
+        className="text-primary-foreground px-4 pt-12 sm:pt-7 pb-6 relative"
         style={{
           background: 'linear-gradient(145deg, hsl(var(--primary)) 0%, hsl(214 85% 28%) 60%, hsl(215 90% 22%) 100%)',
         }}
@@ -577,9 +577,22 @@ export default function Home() {
           />
         </div>
 
+        {/* Language switcher — pinned to the very top-right corner. */}
+        <div className="absolute top-2 right-3 sm:top-3 sm:right-4 z-30">
+          <LanguageSwitcher />
+        </div>
+        {/* User menu — moved down to the right of the brand row so it never
+            collides with the language switcher above it. Reserved spacing on
+            the brand title block (pr-12) guarantees no overlap on any width. */}
+        <div className="absolute right-3 sm:right-4 top-[58px] sm:top-[72px] z-30">
+          <UserMenuDrawer />
+        </div>
+
         <div className="max-w-lg mx-auto relative z-10">
-          {/* Brand Row — logo+title centered, actions pinned right */}
-          <div className="relative flex items-center justify-center gap-2 sm:gap-3 mb-1">
+          {/* Brand Row — logo + title centered. `pr-12` reserves space on the
+              right so the absolutely-positioned UserMenuDrawer never overlaps
+              the title text, regardless of screen width. */}
+          <div className="relative flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-1 pr-12 sm:pr-14">
             <div className="shrink-0 drop-shadow-md animate-[logo-enter_0.6s_cubic-bezier(0.34,1.56,0.64,1)_both]">
               <img
                 src={logoIcon}
@@ -587,7 +600,7 @@ export default function Home() {
                 className="w-11 h-11 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-2xl border-2 border-primary-foreground/20 shadow-lg"
               />
             </div>
-            <div className="flex flex-col min-w-0 mr-16 sm:mr-0">
+            <div className="flex flex-col min-w-0">
               <h1 className="text-base sm:text-xl md:text-2xl font-bold tracking-tight leading-tight text-primary-foreground truncate">
                 Muktainagar Daily
                 <span className="sr-only"> — Local Business Directory for Muktainagar, Jalgaon</span>
@@ -598,11 +611,6 @@ export default function Home() {
               >
                 Local Business Directory
               </span>
-            </div>
-            {/* User menu + Language switcher — pinned right, stacked vertically */}
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5">
-              <UserMenuDrawer />
-              <LanguageSwitcher />
             </div>
           </div>
 

@@ -101,3 +101,9 @@
 | `useTranslationsCache` | TanStack queries for `shop_translations`/`category_translations` + `useLocalizedShop`/`useLocalizeCategoryName` helpers |
 | `use-mobile` | Tailwind breakpoint hook |
 | `use-toast` | shadcn toast helper |
+
+### UI primitives (themed overrides)
+
+| Component | Notes |
+| --- | --- |
+| `ui/sonner` (`Toaster`) | App-themed sonner: `bg-card` surface, themed border, `rounded-xl`, intent-colored left border (success/error/warning/info via design tokens), persistent close (X) button, top-center position, 4s default duration, cap of 4 visible toasts. Used app-wide via `App.tsx`. |
