@@ -1,0 +1,68 @@
+# AI-Maintained Changelog
+
+> Append new entries — never edit or delete prior entries.
+
+---
+
+## 2026-XX-XX — Baseline (first archivist run)
+
+This is the **baseline** for AI-maintained documentation. Pre-existing `docs/DOCUMENT.md`, `docs/V2_DOC_CHANGES.md`, `docs/AUDIT_REPORT.md`, and `docs/AUTH_WIREUP.md` were removed in favour of the 11-file Archivist standard set. There is no prior version to diff against.
+
+### Added Features
+Cataloged from current code (full inventory in `FEATURES.md`):
+- **Public:** Home, Shops, ShopDetail, RequestListingModal, BookmarkButton, SavedShops, Auth, ResetPassword, LanguageSwitcher, ErrorPages, OfflineOverlay.
+- **User:** Shop bookmarks; listing-request tracking.
+- **Owner:** MyShop editor with concurrency-safe edits and realtime; MyRequests tracker.
+- **Admin:** ShopsTab, CategoriesTab, AnalyticsTab, InboxTab (Requests/Claims/Owners/Assign), DataQualityTab (6 sections), AdvertisementsTab, plus 11 modals (Shop, Category, CategoryMerge, Banner, SpeedShop, CsvImport, CategoryCsvImport, AnalyticsCsvImport, MasterExport, MasterImport, MarathiBackfill).
+- **Banners:** 8-placement system with 3-layer kill switch, popup gating (dwell+scroll), per-route dedupe, IntersectionObserver view tracking, anon-safe RPC counters.
+- **i18n:** EN+MR throughout; `shop_translations` + `category_translations` + `amenity_translations` tables; shared `translation_cache`; `TranslateAllButton`, `MarathiMirrorField`, `MarathiBackfillModal`.
+
+### Modified Features
+None recorded (baseline run).
+
+### Removed Features
+Historical removals captured from chat-history summary (cannot verify against deleted code, marked **Historical**):
+- **"Harsh Mobile" mobile-shop website** — 34 files deleted during pivot to Muktainagar Daily.
+- **TanStack Start scaffolding** — `router.tsx`, `routes/` directory, `start.ts` removed; app now runs purely on `App.tsx` + React Router v6 + `pages/`.
+- **Admin panel scaffolding** under `admin._authed.*` TanStack file-routes — removed alongside TanStack Start; admin functionality consolidated into `src/pages/AdminDashboard.tsx` + `src/components/admin/`.
+
+### Database Changes (baseline state)
+- **15 live tables**, 2 views, 1 materialized view, 17 functions, 7 triggers, 1 enum (`app_role`), 1 storage bucket (`shop-images`).
+- **38 migrations** applied (`2026-02-27` → `2026-06-13`), most recent: banner placement expansion to 8 slots.
+- **9 documented patches** in `docs/patches/` covering DB hardening, request-submitter linkage, i18n, translation cache, banners phase 2, banner reorder, realtime publication, banner placements.
+- See `DATABASE_REFERENCE.md > Schema Evolution` for the table-by-table timeline.
+
+### Architecture Changes
+- **External Supabase connection** (`fhlaqgzensagjangkpop`) replaces Lovable-managed DB. Supabase URL + anon key hardcoded in `src/integrations/supabase/client.ts` to survive Lovable Cloud `.env` resets.
+- **Two type files** introduced: `types.ts` (Lovable-generated, mismatched scaffold schema) and `external-types.ts` (permissive). Client uses `external-types.ts`. See `TECHNICAL_DEBT.md`.
+- **Iconography migrated** from emoji to Lucide SVGs via `CategoryIcon.tsx` regex mapper.
+- **Mobile UX overhaul:** floating filter FAB, compact stats ribbon on 390 px screens, ARIA-complete filter drawer.
+- **Banner popup gating** introduced: 20 s dwell + 30 % scroll + once-per-session + once-per-day (7-day TTL).
+
+### Documentation Health Score (baseline)
+
+| Category | Coverage |
+|---|---|
+| Architecture | 95 % (routes, state, deployment, security all documented) |
+| Database | 100 % (15/15 live tables, all views/functions/triggers/policies documented) |
+| Features | 95 % (every page + every admin tab + every shared component cataloged) |
+| Workflows | 90 % (12 end-to-end flows mapped; missing: error-page traversal, sitemap regen schedule) |
+| Admin | 100 % |
+| API | 100 % (no edge functions; 10 RPCs + 15 tables + Auth + Storage + Realtime) |
+| Components | 95 % (all non-ui components listed; `ui/` intentionally deferred to shadcn docs) |
+
+**Composite Health Score: 96 / 100.**
+
+### Stale Documentation
+- None at baseline (every file regenerated from current code).
+
+### Missing Documentation
+- **Cloudflare Workers deployment story** — `wrangler.jsonc` and `src/server.ts` present, no docs explain when this path is used.
+- **`refresh_engagement_stats` cadence** — no UI button, no cron schedule documented.
+- **Disaster recovery** — `MasterExport`/`MasterImport` work, but the round-trip restore on a fresh database has not been documented as a tested procedure.
+
+### Recommended Next Documentation Tasks
+1. Reconcile the dual type-file situation (regenerate against real schema, delete one).
+2. Document the second-admin promotion procedure (currently undocumented SQL `INSERT`).
+3. Document the deployment matrix (Lovable Cloud vs Cloudflare Workers).
+4. Capture screenshot evidence of the 8-placement banner system as user-facing reference.

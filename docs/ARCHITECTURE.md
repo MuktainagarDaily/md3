@@ -1,0 +1,129 @@
+# Architecture
+
+> Detail document. For business "why", see `PROJECT_BIBLE.md` and `FEATURES.md`.
+
+## Frontend Architecture
+
+### Stack (Confirmed)
+| Concern | Library |
+|---|---|
+| Framework | React 18.3 + TypeScript 5.8 |
+| Build | Vite 5.4 + `@vitejs/plugin-react-swc`, dev on port 8080 |
+| Router | React Router DOM v6 — `BrowserRouter` + `Routes` |
+| Server state | TanStack React Query v5 (`staleTime: 30s`, `gcTime: 5min`, `retry: 1`, `refetchOnWindowFocus: false`) |
+| Client state | React Context only (`AuthContext`, `I18nContext`) |
+| UI primitives | shadcn/ui (full Radix stack) + lucide-react |
+| Styling | Tailwind v3 + `tailwindcss-animate`, `next-themes` |
+| Forms | react-hook-form + Zod |
+| Charts | Recharts |
+| Carousel | Embla Carousel |
+| Image crop | react-easy-crop |
+| Fuzzy search | Fuse.js v7 (client-side) |
+| CSV / ZIP | jszip + custom `csvUtils.ts` |
+| SEO | react-helmet-async (`PageSeo` component) |
+| Maps | Google Maps JS API + Leaflet |
+| Testing | Vitest + @testing-library/react |
+
+### Route Table (`src/App.tsx`)
+
+| Path | Component | Protection | Lazy |
+|---|---|---|---|
+| `/` | `Home` | public | no |
+| `/shops` | `Shops` | public | no |
+| `/category/:id` | `CategoryRedirect` | public → `/shops?category=` | no |
+| `/shop/:id` | `ShopDetail` | public | no |
+| `/auth` | `Auth` | public | yes |
+| `/reset-password` | `ResetPassword` | public | yes |
+| `/admin/login` | `AdminLogin` (→`/auth`) | public | yes |
+| `/admin` | `AdminDashboard` | `requireRole="admin"` | yes |
+| `/my-shop` | `MyShop` | authenticated | yes |
+| `/saved-shops` | `SavedShops` | authenticated | yes |
+| `/error/:code` | `ErrorRoute` | public | yes |
+| `*` | `NotFound` | public | no |
+
+`ProtectedRoute` waits on `loading && rolesLoading` before redirecting; unauthorised users land on `/` with a destructive toast.
+
+`HistoryTracker` writes `prevInAppRoute` and `IN_APP_HISTORY_FLAG` to `sessionStorage` so `useSmartBack` can fall back to a sensible parent when no in-app history exists.
+
+### State & data-flow patterns
+
+```
+Component
+ └─ TanStack Query (useQuery / useMutation)
+     └─ supabase.from('table').select/insert/update/delete
+         └─ PostgREST + RLS server-side
+```
+
+- **Realtime** (Supabase Realtime) on `shops` and `shop_requests` (publication `supabase_realtime`, `REPLICA IDENTITY FULL`). Consumed by `/my-shop`.
+- **Optimistic concurrency** (`src/lib/shopConcurrency.ts`): `UPDATE shops … WHERE id=$1 AND updated_at=$2 RETURNING *` — zero rows ⇒ conflict.
+- **Translation cache** (`src/hooks/useTranslationsCache.ts`): memory → `localStorage` → `translation_cache` table → MyMemory API.
+- **Banner counters** via SECURITY DEFINER RPCs (`increment_banner_view/click`) so anon can write without table access.
+
+### i18n
+- `src/i18n/index.tsx`: custom `I18nProvider` + `useT()` hook. EN + MR bundled eagerly.
+- Init order: URL `?lang=` → `localStorage['md.locale']` → default `en`.
+- Locale applied to `<html lang>`, `body.lang-mr`, `Intl.NumberFormat`.
+- DB-stored content translations in `shop_translations`, `category_translations`, `amenity_translations`.
+
+### Theming
+- `next-themes` provider; light/dark/system via `src/components/theme-provider.tsx`.
+
+## Backend Architecture
+
+- **Provider:** Supabase project `fhlaqgzensagjangkpop` (external — connected per user instruction; hardcoded in `src/integrations/supabase/client.ts` so Lovable Cloud `.env` resets don't break it). *(Confirmed.)*
+- **Edge functions:** **None.** No `supabase/functions/` directory. *(Confirmed.)*
+- **Auth:** Supabase Auth — email/password only. No OAuth. JWT in `localStorage`, `autoRefreshToken: true`.
+- **DB:** PostgreSQL with RLS on every public table. See `DATABASE_REFERENCE.md`.
+- **Storage:** single bucket `shop-images` (public read).
+- **Type safety nuance:** Two type files exist. The app imports `src/integrations/supabase/external-types.ts` (intentionally permissive `Record<string, AnyTable>`). The Lovable-generated `src/integrations/supabase/types.ts` reflects a *different* scaffold schema (products/brands/testimonials/festival_themes) that **the app does not use**. See `TECHNICAL_DEBT.md`.
+
+## Data Flow Example — Tap "Call" on a shop
+
+```
+User taps Call button (ShopDetail.tsx)
+ ├─ window.location.href = `tel:+91...`
+ └─ supabase.from('shop_engagement').insert({ shop_id, event_type: 'call' })
+     └─ RLS: anon INSERT allowed (write-only)
+         └─ Admin later reads via AnalyticsTab (RLS: authenticated SELECT)
+             └─ Aggregated client-side; CSV export possible
+```
+
+## Security Model
+
+| Layer | Mechanism |
+|---|---|
+| RLS | Enabled on all 15 live tables. See `DATABASE_REFERENCE.md` §RLS. |
+| Role checks | `has_role(uid, role)` SECURITY DEFINER; `is_admin()` no-arg helper. |
+| Bootstrap | `claim_first_admin()` SECURITY DEFINER — one-shot first-admin grant. |
+| DB triggers | `shops_owner_column_guard` blocks owners from changing `is_verified/is_active/slug/category_id`. `trg_shop_claims_rate_limit` enforces claim rate limits. |
+| Client guards | `pickOwnerEditable()` whitelist in `shopConcurrency.ts`; `safeRelativePath()` open-redirect guard. |
+| Rate limiting | `rateLimit.ts` — `checkCooldown`, `throttle`, `debounce` (UI-only, NOT security). |
+| Input hygiene | Auth page strips control chars + collapses whitespace before Zod validation. |
+| Storage | Public read; auth write; anon INSERT only for filenames `ILIKE 'request-%'`. |
+| Profiles PII | SELECT restricted to self/admin/owner-context. `profiles_public` view = `(id, full_name)` only. |
+
+## Deployment Model
+
+- **Primary:** Lovable Cloud (built-in).
+- **Alt:** `wrangler.jsonc` (Cloudflare Workers, `nodejs_compat`, `src/server.ts` entry) — present but not the primary path.
+- **Pre/post-build:**
+  - `predev` / `prebuild` → `scripts/generate-sitemap.ts` → fetches active shops + categories from Supabase REST → `public/sitemap.xml` with per-shop `<lastmod>`.
+  - `postbuild` → `scripts/prerender.ts` → fetches active shops, writes `dist/shop/<slug>/index.html` with injected `<title>`, OG/Twitter meta, canonical, JSON-LD `LocalBusiness`. **SEO head only**, not full SSR. Falls back gracefully on Supabase outage.
+
+## Key `src/lib/` Modules
+
+| File | Purpose |
+|---|---|
+| `banners/flags.ts` | 3-layer ad kill switch (build env, runtime localStorage, per-banner active) |
+| `banners/store.ts` | Banner CRUD, upload, dedup, RPC view/click tracking |
+| `shopConcurrency.ts` | Optimistic lock; `OWNER_EDITABLE_FIELDS` whitelist |
+| `shopUtils.ts` | Open/closed computation from `opening_time`/`closing_time` text |
+| `fuzzySearch.ts` | Fuse.js wrapper for shops (EN + MR) |
+| `translateApi.ts` | MyMemory client + 3-tier cache |
+| `imageUtils.ts` | Canvas WebP compression |
+| `storageNaming.ts` | Storage path conventions, public URL helpers |
+| `rateLimit.ts` | `checkCooldown`/`throttle`/`debounce` |
+| `mapsUtils.ts` | Google Maps URL builders, coord helpers |
+| `uxUtils.ts` | Scroll, focus utilities |
+| `error-capture.ts` + `lovable-error-reporting.ts` | Error boundary capture |
+| `csvUtils.ts` | CSV parse/stringify |

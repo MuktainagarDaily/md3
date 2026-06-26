@@ -1,0 +1,101 @@
+# Sentinel Context
+
+> Written for **Sentinel**'s consumption. Use the Protected Systems Framework labels verbatim so a designation here maps 1:1 onto a deletion-safety decision Sentinel makes later.
+
+## Critical Workflows (must not break)
+
+1. **Visitor → ShopDetail → Call/WhatsApp** — the directory's reason to exist. Any regression in shop loading, slug routing, or tap actions is a P0.
+2. **Listing request submission** (`RequestListingModal` → `shop_requests` INSERT). The public-facing pipeline that grows the directory. Breaking the rate-limit, validation, or image upload silently kills growth.
+3. **Admin request approval** (`InboxTab > Requests > Approve`) — the moderated path from staging to live. Must preserve: phone normalization, duplicate detection, category resolution, image rename (storage `move` + DB `UPDATE`).
+4. **Owner shop edit with concurrency guard** (`MyShop` → `updateShopWithConcurrency`). Removing the `WHERE updated_at=$2` clause silently re-introduces last-writer-wins data loss between admin and owner.
+5. **Claim submission + approval** (`ClaimShopModal` → `shop_claims` → `approve_shop_claim` RPC). Bypasses ⇒ unverified users gain `shopkeeper` role + shop write access.
+6. **Banner serve flow** with the 3-layer kill switch (`VITE_ADS_ENABLED` → `md_ads_runtime` → per-banner `is_active`). Removing any layer breaks the "ad-free demo build" use case.
+7. **Marathi content overlay** (`useLocalizedShop`/`useLocalizeCategoryName`). Breaking this falls back to English silently — bilingual UX is a core promise.
+
+## Protected Systems
+
+### Business Critical
+- `src/pages/Home.tsx`, `Shops.tsx`, `ShopDetail.tsx` — primary discovery surfaces.
+- `src/components/ShopCard.tsx` — used by every listing surface.
+- `src/components/RequestListingModal.tsx` — only public ingestion path.
+- `src/pages/MyShop.tsx` + `src/lib/shopConcurrency.ts` — owner write path with optimistic-lock safety.
+- `src/pages/AdminDashboard.tsx` + `src/components/admin/InboxTab.tsx` + `RequestsTab.tsx` — only moderation path.
+- `src/components/admin/CategoryMergeModal.tsx` — conflict-safe merge logic; naive rewrite would orphan or duplicate shops.
+- `src/components/admin/DataQualityTab.tsx` — the only tool that recovers from data drift; deletion would leave admins blind.
+- `src/lib/banners/` + `src/components/banners/` — revenue-bearing.
+
+### Architecture Critical
+- `src/App.tsx` — route table, `ProtectedRoute`, `HistoryTracker`, `CategoryRedirect`. Changes here ripple to every page.
+- `src/integrations/supabase/client.ts` — **hardcoded** URL + anon key; do not "fix" by reintroducing `import.meta.env` without coordinating with the Lovable Cloud env reset issue (see `TECHNICAL_DEBT.md`).
+- `src/hooks/useAuth.tsx` — role-derivation logic with `setTimeout(0)` deferral to avoid auth-state deadlock; do not inline `fetchRoles` back into the listener.
+- `src/i18n/index.tsx` — locale init order is load-bearing (URL → localStorage → default).
+- `scripts/prerender.ts` + `scripts/generate-sitemap.ts` — bound to the `pre/postbuild` hooks; renaming or removing breaks SEO and Lovable deploy.
+- `vite.config.ts` `@` alias — every import in the codebase depends on it.
+
+### Security Critical
+- DB trigger `shops_owner_column_guard` — second gate behind frontend whitelist; do not drop without replacing.
+- DB trigger `trg_shop_claims_rate_limit` — only defence against claim spam.
+- `has_role`, `is_admin` SECURITY DEFINER functions — used in RLS policies app-wide.
+- Anon EXECUTE revocations on `assign_shop_owner`, `revoke_shop_owner`, `approve_shop_claim`, `reject_shop_claim`, `refresh_engagement_stats` — must persist across migrations.
+- `profiles` SELECT policy (self/admin/owner-context) + `profiles_public` view — PII boundary.
+- Storage policy `ILIKE 'request-%'` — only anon-write allowance; tightening or loosening changes the submission flow.
+- "Sponsored" labels in `InlineBanner` + `BannerPopup` — editorial trust gate; removal in code review must be blocked.
+- `src/lib/utils.ts > safeRelativePath()` — open-redirect guard on `?next=` parameter.
+
+### Historical Compatibility Layer
+- `shops.category_id` column — deprecated but kept for compat; do not drop without auditing all `from('shops').select(...category_id...)` call sites first.
+- `shops.is_open` boolean — legacy quick-toggle; computation is the source of truth via `isShopOpen()`.
+- `/admin/login` route — redirect-only shim preserved for old bookmarks; do not remove silently.
+- `src/integrations/supabase/types.ts` — describes a different scaffold schema; the app does NOT use it but it must not be assumed deletable without confirming nothing imports it.
+- `mem/features/roles-and-ownership.md` — historical knowledge file documenting the roles system; should be preserved as historical context.
+
+### Planned Future System
+- `search_shops` RPC (`pg_trgm`) — implemented server-side but client uses Fuse.js. Don't delete; will become the search backend when the directory grows past client-paginate scale.
+- `get_trending_shops` RPC + `shop_engagement_stats` MV + `refresh_engagement_stats` RPC — full server-side trending pipeline with no UI surface yet. Don't delete.
+- `claim_first_admin` RPC — one-shot bootstrap; may be unused in production but is the only documented path to grant the first admin. Don't delete.
+- `wrangler.jsonc` + `src/server.ts` — Cloudflare Workers deployment scaffolding present but not the primary host. Don't delete without explicit deployment-strategy decision.
+
+## Business Critical Features
+
+| Feature | Why critical |
+|---|---|
+| Phone-call action | The directory's primary success metric |
+| WhatsApp action | Equivalent to call in the local market |
+| Bilingual (EN/MR) content | Trust + accessibility promise |
+| Moderation queue (requests + claims) | Editorial integrity |
+| Concurrency-safe owner edit | Prevents silent data loss between admin and owner |
+| Banner system with "Sponsored" labels | Revenue + editorial trust separation |
+| Category merge | Only safe way to consolidate category sprawl |
+
+## Known Dependencies
+
+| Dependency | Used by | Impact if removed |
+|---|---|---|
+| `@supabase/supabase-js` | Everything | Total breakage |
+| `@tanstack/react-query` | Every data-fetching surface | Cache invalidation logic dies |
+| `react-router-dom` v6 | `App.tsx` + every page | Routing dies |
+| `lucide-react` | All icons (post emoji-migration) | UI dies visually |
+| `react-hook-form` + `zod` | All admin modals + auth + request | Validation dies |
+| `react-easy-crop` | `ImageCropPicker` (5 consumers) | Image upload UX dies |
+| `fuse.js` | Search on Home + Shops | Search dies |
+| `jszip` | Master Export/Import | DR pipeline dies |
+| `@types/google.maps` + Google Maps key | `LocationMapPicker`, `mapsUtils` | Map picker + directions dies |
+| MyMemory API (no key) | `translateApi.ts` | Bilingual content suffers; cache absorbs steady state |
+| `react-helmet-async` | `PageSeo` everywhere | SEO meta dies |
+| Supabase Realtime | `MyShop` | Owner sees stale data |
+| `pg_trgm` extension | `search_shops` RPC (currently latent) | Future search would need to be reimplemented |
+
+## Dangerous Areas
+
+| Area | Pattern that has caused problems |
+|---|---|
+| **Replacing `supabase.from` with new query patterns** | The codebase uses raw chained `select()` everywhere; introducing a query builder wrapper has historically broken type inference (the `external-types.ts` is loose; the loose typing masks errors). |
+| **Touching `useAuth.fetchRoles` ordering** | The `setTimeout(0)` deferral is load-bearing: removing it causes auth-state-change deadlock per Supabase docs. |
+| **Reformatting `src/lib/banners/store.ts`** | The session/day dedup logic is timestamp + storage-key sensitive; even a key-name change invalidates user state. |
+| **Renaming storage bucket paths** | The `ILIKE 'request-%'` storage policy depends on the filename prefix; changing the convention silently breaks anon upload. |
+| **Dropping `shops.category_id`** | Several admin code paths (audit before dropping) read it via the deprecated single-category model. |
+| **Changing `shops.updated_at` semantics** | `updateShopWithConcurrency` uses it as the optimistic-lock token. Any code path that writes `shops` without going through the trigger or without returning the new `updated_at` will silently corrupt owner edits. |
+| **Removing "Sponsored" labels** | Editorial trust gate; code review must catch this. |
+| **Importing `types.ts` instead of `external-types.ts`** | Type-checks against tables that don't exist in the connected DB; runtime queries will return shape-mismatched data. |
+| **Editing migrations after they've been applied** | Supabase migration runner won't replay; out-of-band SQL drift accumulates and breaks new environments. |
+| **Bypassing `ConfirmTapButton` for destructive actions** | UI convention; PR review must enforce. |

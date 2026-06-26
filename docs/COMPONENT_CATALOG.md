@@ -1,0 +1,103 @@
+# Component Catalog
+
+> Excludes `src/components/ui/` (shadcn primitives — see shadcn docs). Each entry: *Purpose · Key props · Usage locations*.
+
+## `src/components/` (top level)
+
+| File | Purpose | Key props | Used by |
+|---|---|---|---|
+| `BookmarkButton.tsx` | Bookmark/unbookmark a shop; redirects unauthenticated users to `/auth` | `shopId`, `className?` | `ShopDetail.tsx` |
+| `ClaimShopModal.tsx` | Ownership-claim submission modal with pending/approved state handling | `shopId`, `shopName`, `onClose` | `ShopDetail.tsx` |
+| `LanguageSwitcher.tsx` | EN/MR pill switcher with two tone variants (onPrimary/onSurface) | `variant?`, `tone?`, `className?` | `Home`, `Shops`, `UserMenuDrawer` |
+| `NavLink.tsx` | Nav link with active-state styling | minimal | App shell |
+| `RequestListingModal.tsx` | Full listing form: Zod-validated, image crop, map, Marathi mirrors | `onClose` | `Home.tsx` |
+| `ShopCard.tsx` | Standard shop card with image, badges, Call/WA/Maps actions | `shop` | `Shops`, `SavedShops`, `ShopDetail` (related strip) |
+| `UserMenuDrawer.tsx` | Slide-up profile drawer with nested Settings/About | (uses `useAuth` internally) | All page headers |
+| `theme-provider.tsx` | Wraps `next-themes` ThemeProvider | `children`, theme props | App root |
+
+## `src/components/admin/`
+
+| File | Purpose | Key props | Used by |
+|---|---|---|---|
+| `AdvertisementsTab.tsx` | Banner CRUD + reorder + bulk pause/resume + runtime toggle | – | `AdminDashboard` |
+| `AnalyticsCsvImportModal.tsx` | Import engagement events CSV | `onClose`, `onDone` | `AnalyticsTab` |
+| `AnalyticsTab.tsx` | Tap analytics (7d/30d/all) + top shops/categories + CSV | – | `AdminDashboard` |
+| `BannerModal.tsx` | Banner create/edit with live preview | `banner`, `onClose`, `onSaved` | `AdvertisementsTab` |
+| `CategoriesTab.tsx` | Category list with CRUD + merge + CSV | `onEdit` | `AdminDashboard` |
+| `CategoryCsvImportModal.tsx` | Categories CSV import | `onClose`, `onDone` | `CategoriesTab` |
+| `CategoryMergeModal.tsx` | Two-step merge with conflict-safe shop re-link | `source`, `allCategories`, `onClose`, `onMerged` | `CategoriesTab` |
+| `CategoryModal.tsx` | Category create/edit form | `category`, `onClose`, `onSaved` | `AdminDashboard` |
+| `CsvImportModal.tsx` | Shops CSV (3-step flow) | `onClose`, `onDone` | `AdminDashboard` (via ShopsTab) |
+| `DataQualityTab.tsx` | 6-section hygiene toolset | `onEditShop` | `AdminDashboard` |
+| `InboxTab.tsx` | Moderation hub (Requests/Claims/Owners/Assign) | `pendingRequests`, `pendingClaims`, `onShopCreated` | `AdminDashboard` |
+| `MarathiBackfillModal.tsx` | Batch MR translation backfill (cancellable) | `open`, `onClose` | `AdminDashboard` |
+| `MasterExportModal.tsx` | ZIP export of all data | `open`, `onClose` | `AdminDashboard` |
+| `MasterImportModal.tsx` | ZIP/CSV import with skip-dupe or upsert | `onClose`, `onDone` | `AdminDashboard` |
+| `RequestsTab.tsx` | Listing request review (approve/reject/delete) | `onShopCreated` | `InboxTab` |
+| `ShopModal.tsx` | Full shop create/edit (admin fields included) | `shop`, `onClose`, `onSaved` | `AdminDashboard`, `DataQualityTab` |
+| `ShopsTab.tsx` | Shop management table with filters and CSV | – | `AdminDashboard` |
+| `SpeedShopModal.tsx` | Rapid field-capture multi-shop draft tool | `onClose`, `onDone` | `AdminDashboard` |
+| `adminHelpers.ts` | Shared utils (`inputCls`, `normalizeWhatsApp`, `isValidPhone`, `extractStoragePath`) | – | Most admin modals |
+
+### `src/components/admin/_shared/`
+
+| File | Purpose | Used by |
+|---|---|---|
+| `AdminFab.tsx` | Floating action button (mobile admin) | `ShopsTab` |
+| `ConfirmTapButton.tsx` | Two-tap safety wrapper | `ShopsTab`, `InboxTab`, `AdvertisementsTab`, `DataQualityTab` |
+| `EmptyState.tsx` | Consistent empty-state UI | Multiple admin tabs |
+| `QuickFilters.tsx` | Generic chip filter row | `ShopsTab` |
+
+## `src/components/banners/`
+
+| File | Purpose | Key props | Used by |
+|---|---|---|---|
+| `BannerPopup.tsx` | Full-screen delayed popup (dwell+scroll gated) | – | `Home.tsx` |
+| `BannerPreview.tsx` | Admin preview of banner across placements | `title`, `imageUrl`, `placement`, `closeEnableSeconds` | `BannerModal` |
+| `BannerSlot.tsx` | Inline banner slot with fallback + per-route dedupe | `placement`, `fallback?`, `className?` | `Home`, `Shops`, `ShopDetail`, `SavedShops` |
+| `InlineBanner.tsx` | 16:9/3:1 ad card with IntersectionObserver view tracking | `banner` | `BannerSlot` |
+
+## `src/components/myshop/`
+
+| File | Purpose | Used by |
+|---|---|---|
+| `ShopPreviewSheet.tsx` | Slide-up preview combining ShopCard + ShopDetail simulation | `MyShop > ShopEditor` |
+
+## `src/components/seo/`
+
+| File | Purpose | Key props |
+|---|---|---|
+| `PageSeo.tsx` | Per-route title/meta/canonical/og/JSON-LD via react-helmet-async | `title`, `description?`, `path?`, `image?`, `noindex?`, `jsonLd?`, `ogType?` |
+
+## `src/components/shared/`
+
+| File | Purpose | Key props | Used by |
+|---|---|---|---|
+| `AmenitiesPicker.tsx` | Preset amenity checkboxes + custom free-text | `value`, `onChange` | `RequestListingModal`, `ShopModal`, `SpeedShopModal` |
+| `CategoryIcon.tsx` | Regex-maps category name to a Lucide icon | `name?`, `className?` | `Home`, `Shops`, `ShopCard`, `ShopDetail` |
+| `ClaimedBadge.tsx` | "Claimed" pill for owned shops | `size?` | `ShopCard`, `Home` (CompactShopCard), `MyShop` |
+| `ErrorPage.tsx` | Layout for all HTTP error pages | `code`, `title`, `message`, `actions?` | `ErrorRoute`, `BadGateway`, etc. |
+| `HighlightedText.tsx` | Bold-highlights query matches in text | `text`, `query` | `Home` + `Shops` suggestion rows |
+| `ImageCropPicker.tsx` | Full crop tool (react-easy-crop, WebP, zoom/rotate, aspect presets) | `onCropComplete`, `onClear`, `previewUrl?`, `uploading?`, `maxMB?`, `defaultAspect?` | All shop forms, `BannerModal` |
+| `ImageLightbox.tsx` | Fullscreen gallery lightbox | `images`, `alt`, `onClose` | `ShopDetail` |
+| `LocationMapPicker.tsx` | Google Maps pin-drop + reverse geocode | `value`, `onChange`, `initialCenter?`, `height?`, `onGeocode?` | `RequestListingModal`, `ShopModal`, `SpeedShopModal` |
+| `MarathiMirrorField.tsx` | Labeled MR input/textarea (lang="mr") | `label`, `source?`, `value`, `onChange`, `textarea?`, `rows?`, `maxLength?`, `placeholder?` | `RequestListingModal`, `ShopModal`, `SpeedShopModal` |
+| `OfflineOverlay.tsx` | Full-screen offline message | – | `App.tsx` |
+| `ShopImage.tsx` | Progressive image w/ Supabase URL transform | `src`, `alt`, `targetWidth?`, `quality?`, `loading?`, `fetchPriority?`, `className?`, `onError?` | `ShopCard`, `ShopDetail`, `Home` |
+| `StatusChip.tsx` | Open/closed chip with "Closes in N min" | `shop`, `variant?`, `size?` | `ShopCard` |
+| `TimePickerField.tsx` | HH:MM input + 15-min preset buttons | `label`, `value`, `onChange`, `id?` | All shop forms, `MyShop` |
+| `TranslateAllButton.tsx` | Batch EN→MR translate with progress (module-level state broadcast) | `pairs`, `className?` | `RequestListingModal`, `ShopModal`, `SpeedShopModal` |
+
+## Hooks (`src/hooks/`)
+
+| Hook | Purpose |
+|---|---|
+| `useAuth` (`useAuth.tsx`) | AuthProvider context; exposes `user`, `roles`, `isAdmin`, `isShopkeeper`, `loading`, `rolesLoading`, plus `signIn`/`signUp`/`signOut`/`resetPassword`/`updatePassword`/`refreshRoles` |
+| `useBanners` (`useBanners.ts`) | Live banner query per placement; respects ads-enabled flag chain |
+| `useDebouncedValue` | Generic debounce |
+| `useInterval` | Setinterval with cleanup |
+| `useOnlineStatus` | Reactive `navigator.onLine` |
+| `useSmartBack` | Back-button that falls back to a sensible parent route when in-app history is empty |
+| `useTranslationsCache` | TanStack queries for `shop_translations`/`category_translations` + `useLocalizedShop`/`useLocalizeCategoryName` helpers |
+| `use-mobile` | Tailwind breakpoint hook |
+| `use-toast` | shadcn toast helper |

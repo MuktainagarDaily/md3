@@ -1,0 +1,180 @@
+# Database Reference
+
+> Authoritative source: `supabase/master_schema.sql` + `supabase/migrations/*.sql` + `docs/patches/*.sql`.
+> The Lovable-generated `src/integrations/supabase/types.ts` describes a **different scaffold schema** that the app does not use; see `TECHNICAL_DEBT.md`.
+
+## Tables — 15 live + 1 materialized view + 2 views
+
+### Core directory
+
+| # | Table | Purpose | Key columns |
+|---|---|---|---|
+| 1 | `categories` | Business taxonomy | `id`, `name`, `icon` (emoji), `is_active`, `updated_at` |
+| 2 | `shops` | Central listing | `id`, `name`, `category_id` (deprecated), `phone`, `whatsapp`, `address`, `area`, `sub_area`, `description`, `keywords`, `opening_time`/`closing_time` (TEXT `HH:MM`), `is_open`, `is_active`, `is_verified`, `image_url`, `latitude`, `longitude`, `slug` (unique), `amenities text[]`, `created_at`, `updated_at` |
+| 3 | `shop_categories` | M2M shops↔categories | `id`, `shop_id`, `category_id`; UNIQUE(`shop_id`, `category_id`); CASCADE on both FKs |
+| 4 | `shop_engagement` | Tap events | `id`, `shop_id`, `event_type` (`call`/`whatsapp`/`maps`), `created_at` |
+| 5 | `shop_requests` | Public submissions inbox | `id`, `name`, `phone`, `whatsapp`, address fields, `category_text`, `description`, `keywords`, opening/closing times, lat/lng, `maps_link`, `image_url`, `submitter_name`, `submitter_user_id` (added 2026-05-19), `admin_notes`, `status` (`pending`/`approved`/`rejected`), `amenities text[]`, timestamps |
+
+### Auth / ownership (added 2026-05-01 to 2026-05-03)
+
+| # | Table | Purpose |
+|---|---|---|
+| 6 | `profiles` | Extended user profile — `id` (→`auth.users`), `full_name`, `email`, `locale` (added 2026-06-01), `phone`, `created_at` |
+| 7 | `user_roles` | RBAC — `id`, `user_id`, `role` (`app_role` enum) |
+| 8 | `shop_owners` | Direct admin-granted ownership — `id`, `shop_id`, `user_id` |
+| 9 | `shop_claims` | User-initiated claim queue — `id`, `shop_id`, `user_id`, `status` CHECK(`pending`/`approved`/`rejected`), timestamps |
+| 10 | `shop_bookmarks` | User saved shops (added 2026-05-03) — `id`, `user_id`, `shop_id`; UNIQUE; `created_at` |
+
+### i18n (added 2026-06-01 to 2026-06-05)
+
+| # | Table | Purpose |
+|---|---|---|
+| 11 | `shop_translations` | Per-shop Marathi translations — UNIQUE(`shop_id`, `locale`); fields mirror shop content |
+| 12 | `category_translations` | Per-category Marathi names |
+| 13 | `amenity_translations` | Amenity key → locale label (19 seeded keys × 2 locales) |
+| 14 | `translation_cache` | Shared MyMemory translation cache — UNIQUE(`direction`, `source_text`), `hit_count`, `last_used_at` |
+
+### Banners (added 2026-06-08 to 2026-06-13)
+
+| # | Table | Purpose |
+|---|---|---|
+| 15 | `banners` | Ad banner system — `id`, `title`, `image_url`, `target_url`, `placement` (CHECK 8 values), `is_active`, `popup_delay_seconds`, `close_enable_seconds`, `start_date`, `end_date`, `view_count`, `click_count`, `sort_order`, timestamps |
+
+**Banner placements (8):** `popup`, `homepage_inline`, `shops_inline`, `category_inline`, `shops_infeed`, `shop_detail_inline`, `home_bottom`, `saved_inline`.
+
+## Views
+
+| View | Purpose | Security |
+|---|---|---|
+| `shops_with_claim` | Shops + `is_claimed` flag | `security_invoker = on` (caller's RLS) |
+| `profiles_public` | Safe `(id, full_name)` projection for anon reads | — |
+| `shop_engagement_stats` | **Materialized view** — calls/WA/total per shop over last 30 days | Locked from public API; refreshed by `refresh_engagement_stats()` |
+
+## Triggers
+
+| Trigger | Table | When | Function |
+|---|---|---|---|
+| `shops_updated_at` | shops | BEFORE UPDATE | `set_updated_at()` |
+| `categories_updated_at` | categories | BEFORE UPDATE | `set_updated_at()` |
+| `set_shop_requests_updated_at` | shop_requests | BEFORE UPDATE | `set_updated_at()` |
+| (set_updated_at) | profiles, shop_claims | BEFORE UPDATE | `set_updated_at()` |
+| `trg_shop_slug` | shops | BEFORE INSERT/UPDATE | `set_shop_slug()` (auto-slug + collision suffix) |
+| `shops_owner_column_guard` | shops | BEFORE UPDATE | Blocks non-admins from writing `is_verified`/`is_active`/`slug`/`category_id` |
+| `trg_shop_claims_rate_limit` | shop_claims | BEFORE INSERT | Admins exempt; max 1 pending per (user,shop); 3 claims per (user,shop)/24h; 3 claims per user/1h |
+
+## Functions
+
+| Function | Type | Purpose |
+|---|---|---|
+| `set_updated_at()` | trigger fn | `NEW.updated_at = now()` |
+| `generate_shop_slug(name, exclude_id)` | PLPGSQL | URL-safe slug with collision counter |
+| `set_shop_slug()` | trigger fn | Auto-fill `shops.slug` |
+| `has_role(uid, role)` | SECURITY DEFINER | RLS helper |
+| `is_admin()` | SECURITY DEFINER | No-arg admin check |
+| `claim_first_admin()` | SECURITY DEFINER | One-shot bootstrap |
+| `search_shops(q, lim)` | SECURITY INVOKER | `pg_trgm` typo-tolerant ranked search |
+| `get_trending_shops(lim)` | SECURITY DEFINER | Reads materialized engagement view |
+| `refresh_engagement_stats()` | SECURITY DEFINER | Admin-only MV refresh |
+| `assign_shop_owner(shop_id, user_id)` | RPC | Admin grants ownership; anon EXECUTE revoked |
+| `revoke_shop_owner(shop_id, user_id)` | RPC | Admin revokes ownership; anon EXECUTE revoked |
+| `approve_shop_claim(claim_id)` | RPC | Approves + grants `shopkeeper` role |
+| `reject_shop_claim(claim_id, reason?)` | RPC | Rejects |
+| `shop_is_claimed(shop_id)` | RPC | Boolean: any approved claim? |
+| `reorder_banners(ids[])` | RPC | Bulk sort_order update |
+| `increment_banner_view(id)` / `increment_banner_click(id)` | SECURITY DEFINER RPC | Anon-safe counter increments |
+
+## RLS Policy Summary
+
+| Table | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---|---|---|
+| `categories` | Public | authenticated | authenticated | authenticated |
+| `shops` | Public | authenticated | authenticated + owner-guard trigger | authenticated |
+| `shop_categories` | Public | authenticated | — | authenticated |
+| `shop_engagement` | authenticated | **Public (anon)** | — | — |
+| `shop_requests` | authenticated + own submitter | Public (name + 10-digit phone required) | authenticated | authenticated |
+| `shop_bookmarks` | self | self | — | self |
+| `profiles` | self / admin / owner-context | (trigger on signup) | self | — |
+| `profiles_public` (view) | Public | — | — | — |
+| `user_roles` | via `has_role` | admin | admin | admin |
+| `shop_owners` | admin | admin (via RPC) | — | admin (via RPC) |
+| `shop_claims` | admin + own claimer | authenticated (rate-limited) | admin | admin |
+| `shop_translations` | Public | admin | admin | admin |
+| `category_translations` | Public | admin | admin | admin |
+| `amenity_translations` | Public | admin | admin | admin |
+| `translation_cache` | Public | Public | Public | admin |
+| `banners` | Public | admin | admin | admin |
+| `storage.objects` (`shop-images`) | Public | authenticated; anon if `name ILIKE 'request-%'` | authenticated | authenticated |
+
+## Relationships (ER overview)
+
+```
+auth.users ── profiles ── shop_owners ── shops ── shop_categories ── categories
+                ├── user_roles                       ├── shop_engagement
+                ├── shop_claims ──→ shops            ├── shop_translations
+                └── shop_bookmarks ──→ shops         └── category_translations
+                                                      shop_requests (staging, no FK to shops)
+                                                      banners (standalone)
+                                                      amenity_translations (standalone)
+                                                      translation_cache (standalone)
+```
+
+## Indexes (performance)
+
+```
+-- shops
+idx_shops_is_active   (partial WHERE is_active=true)
+idx_shops_area
+idx_shops_category_id
+idx_shops_created_at_desc
+idx_shops_name_trgm       (GIN, pg_trgm)
+idx_shops_keywords_trgm   (GIN)
+idx_shops_address_trgm    (GIN)
+shops_slug_unique         (UNIQUE)
+-- junction
+idx_shop_categories_shop_id
+idx_shop_categories_category_id
+-- engagement
+idx_engagement_created
+idx_engagement_shop
+idx_shop_engagement_shop_created
+-- requests
+idx_shop_requests_status (status, created_at DESC)
+idx_shop_requests_submitter_user (partial NOT NULL)
+-- bookmarks
+idx_shop_bookmarks_user_created
+-- claims
+idx_shop_claims_user_created
+-- cache
+translation_cache_lookup_idx (direction, source_text)
+```
+
+## Enums
+
+| Enum | Values | Note |
+|---|---|---|
+| `app_role` | `admin` (and `shopkeeper`/`user` stored as text from app code) | DB enum has only `admin` per `types.ts`; other values are app-level strings — see `TECHNICAL_DEBT.md` |
+
+## Storage
+
+| Bucket | Layout | Access |
+|---|---|---|
+| `shop-images` | `<slug>.webp` (shop), `banners/<uuid>.webp` (banners), `request-<slug>.webp` (pending requests) | Public read; auth write; anon write only for `request-*` |
+
+## Schema Evolution (cross-ref `CHANGELOG_AI.md`)
+
+| Date | Migration / Patch | Highlights |
+|---|---|---|
+| 2026-04-09 | Master file consolidated | 5 core tables + RLS + slug trigger + seed categories |
+| 2026-04-28 | Phase A | 13 indexes, 3 FKs, `pg_trgm` + `search_shops`, `shop_engagement_stats` MV + `get_trending_shops` |
+| 2026-05-01 | Auth + roles | `app_role` enum, `user_roles`, `profiles`, `shop_owners`, `shop_claims`, RPCs |
+| 2026-05-02 | DB hardening | Profile PII lockdown, `profiles_public` view, view security_invoker, anon EXECUTE revokes, shop_categories backfill |
+| 2026-05-03 | Bookmarks + first-admin | `shop_bookmarks`, `claim_first_admin` RPC |
+| 2026-05-19 | Request submitter | `shop_requests.submitter_user_id` + own-row SELECT policy |
+| 2026-06-01 | i18n core | `profiles.locale`, `shop_translations`, `category_translations`, `amenity_translations` |
+| 2026-06-02 | i18n seed | 19 amenity keys × 2 locales |
+| 2026-06-05 | Translation cache | Shared MyMemory cache table |
+| 2026-06-08 | Banners phase 2 | `banners` table + counter RPCs, 4 placements |
+| 2026-06-12 | Banner reorder + realtime | `reorder_banners` RPC; `shops`+`shop_requests` realtime publication |
+| 2026-06-13 | Banner placements | Expanded CHECK to 8 placement slots |
+
+Total: **38 migration files** + **9 patch files**.
