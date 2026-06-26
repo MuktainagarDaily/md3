@@ -265,7 +265,7 @@ export default function Auth() {
                     placeholder={t('auth.placeholder.fullName')}
                     autoComplete="name"
                     maxLength={80}
-                    className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
+                    className="w-full bg-transparent outline-none focus-visible:outline-none focus-visible:shadow-none text-foreground placeholder:text-muted-foreground text-sm"
                   />
                 </Field>
               )}
@@ -281,7 +281,7 @@ export default function Auth() {
                   inputMode="email"
                   required
                   maxLength={255}
-                  className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
+                  className="w-full bg-transparent outline-none focus-visible:outline-none focus-visible:shadow-none text-foreground placeholder:text-muted-foreground text-sm"
                 />
               </Field>
 
@@ -296,7 +296,7 @@ export default function Auth() {
                     required
                     minLength={6}
                     maxLength={72}
-                    className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
+                    className="w-full bg-transparent outline-none focus-visible:outline-none focus-visible:shadow-none text-foreground placeholder:text-muted-foreground text-sm"
                   />
                 </Field>
               )}
@@ -312,7 +312,7 @@ export default function Auth() {
                     required
                     minLength={6}
                     maxLength={72}
-                    className="w-full bg-transparent outline-none text-foreground placeholder:text-muted-foreground text-sm"
+                    className="w-full bg-transparent outline-none focus-visible:outline-none focus-visible:shadow-none text-foreground placeholder:text-muted-foreground text-sm"
                   />
                 </Field>
               )}

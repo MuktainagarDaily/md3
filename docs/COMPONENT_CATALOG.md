@@ -8,11 +8,11 @@
 |---|---|---|---|
 | `BookmarkButton.tsx` | Bookmark/unbookmark a shop; redirects unauthenticated users to `/auth` | `shopId`, `className?` | `ShopDetail.tsx` |
 | `ClaimShopModal.tsx` | Ownership-claim submission modal with pending/approved state handling | `shopId`, `shopName`, `onClose` | `ShopDetail.tsx` |
-| `LanguageSwitcher.tsx` | EN/MR pill switcher with two tone variants (onPrimary/onSurface) | `variant?`, `tone?`, `className?` | `Home`, `Shops`, `UserMenuDrawer` |
+| `LanguageSwitcher.tsx` | EN/MR pill switcher with two tone variants (onPrimary/onSurface). On `Home`, the `compact` variant is pinned top-right of the hero (`z-20`) so it never collides with the user-menu avatar pinned mid-right. | `variant?`, `tone?`, `className?` | `Home`, `Shops`, `UserMenuDrawer` |
 | `NavLink.tsx` | Nav link with active-state styling | minimal | App shell |
 | `RequestListingModal.tsx` | Full listing form: Zod-validated, image crop, map, Marathi mirrors | `onClose` | `Home.tsx` |
 | `ShopCard.tsx` | Standard shop card with image, badges, Call/WA/Maps actions | `shop` | `Shops`, `SavedShops`, `ShopDetail` (related strip) |
-| `UserMenuDrawer.tsx` | Slide-up profile drawer with nested Settings/About | (uses `useAuth` internally) | All page headers |
+| `UserMenuDrawer.tsx` | Slide-up profile drawer with nested Settings/About. On `Home`, the avatar trigger is pinned mid-right of the hero (`z-10`), vertically separated from the top-right `LanguageSwitcher` so the two never overlap at any width. | (uses `useAuth` internally) | All page headers |
 | `theme-provider.tsx` | Wraps `next-themes` ThemeProvider | `children`, theme props | App root |
 
 ## `src/components/admin/`

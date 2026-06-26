@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-06-26 — Hero corner layout + Auth input focus pill fix
+
+### Modified Features
+- **Home hero (`src/pages/Home.tsx`):** Reworked the hero corner controls so the user menu and language switcher cannot collide at any width. `LanguageSwitcher` (compact `EN`/`मराठी` pill) is pinned to the top-right of the hero with `z-20`; `UserMenuDrawer` avatar trigger is pinned mid-right with `z-10`. The brand-title block reserves right padding on mobile (`pr-[64px]`, cleared at `sm:`) so the centered "Muktainagar Daily" / taglines never sit under either control. Both controls use `flex-shrink-0` and the corner stacks are independent so flex wrapping cannot push them into each other.
+- **Auth form (`src/pages/Auth.tsx`):** Added `focus-visible:outline-none focus-visible:shadow-none` to the inner `<input>` elements in email / password / confirm / full-name fields. The global `:focus-visible` rule in `src/index.css` was painting an outline + halo *inside* the wrapper `<span>` (which already shows a `focus-within:ring-2`), and `border-radius: inherit` turned that inner outline into a visible pill-shaped ring nested inside the field. The wrapper ring is now the only focus indicator.
+
+### Documentation Changes
+- `COMPONENT_CATALOG.md`: `LanguageSwitcher` and `UserMenuDrawer` rows updated to document the fixed hero-corner placement contract.
+
+---
+
 ## 2026-06-26 — Hero header mobile fit + themed toasts with close button
 
 ### Modified Features
