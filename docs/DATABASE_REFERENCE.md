@@ -178,3 +178,23 @@ translation_cache_lookup_idx (direction, source_text)
 | 2026-06-13 | Banner placements | Expanded CHECK to 8 placement slots |
 
 Total: **38 migration files** + **9 patch files**.
+
+---
+
+## `bus_timetable` (added 2026-06-27)
+
+Admin-editable list of daily bus departures from the Muktainagar bus stand. Public read is limited to `is_active = true`. Writes are restricted to admins via `has_role(auth.uid(), 'admin')`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| id | uuid pk | `gen_random_uuid()` |
+| destination | text | required |
+| destination_mr | text | Marathi mirror (optional) |
+| departure_times | text[] | HH:MM 24-hour values |
+| notes | text | optional |
+| sort_order | int | default 0 |
+| is_active | bool | default true; public visibility flag |
+| created_at / updated_at | timestamptz | `set_updated_at` trigger |
+
+Index: `idx_bus_timetable_active_sort` on (is_active, sort_order, destination).
+Patch script: `docs/patches/2026-06-27_bus_timetable.sql` (idempotent, safe to re-run).

@@ -24,6 +24,8 @@ const ResetPassword     = lazy(() => import("./pages/ResetPassword"));
 const MyShop            = lazy(() => import("./pages/MyShop"));
 const SavedShops        = lazy(() => import("./pages/SavedShops"));
 const ErrorRoute        = lazy(() => import("./pages/ErrorRoute"));
+const BusTimetable      = lazy(() => import("./pages/BusTimetable"));
+const SectionComingSoon = lazy(() => import("./pages/SectionComingSoon"));
 
 // Render nothing while the lazy chunk downloads. Each page already shows
 // its own skeleton as soon as it mounts, so an extra centered "Loading…"
@@ -137,6 +139,8 @@ const App = () => (
             <Route path="/shops" element={<Shops />} />
             <Route path="/category/:id" element={<CategoryRedirect />} />
             <Route path="/shop/:id" element={<ShopDetail />} />
+            <Route path="/bus-timetable" element={<BusTimetable />} />
+            <Route path="/sections/:key" element={<SectionComingSoon />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/admin/login" element={<AdminLogin />} />

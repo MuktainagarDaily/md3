@@ -11,6 +11,7 @@ import { isShopOpen } from '@/lib/shopUtils';
 import { RequestListingModal } from '@/components/RequestListingModal';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
+import { SectionIcon, type SectionKey } from '@/components/shared/SectionIcon';
 import { ShopImage } from '@/components/shared/ShopImage';
 import { BannerPopup } from '@/components/banners/BannerPopup';
 import { BannerSlot } from '@/components/banners/BannerSlot';
@@ -745,11 +746,57 @@ export default function Home() {
           </section>
         )}
 
-        {/* Browse by Category */}
+        {/* Browse by Section — hub for all content types (shops, bus, schools, …) */}
+        <section className="mb-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base sm:text-lg font-bold text-foreground">{t('home.browseSection')}</h2>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            {([
+              { k: 'shops',     to: '/shops' },
+              { k: 'bus',       to: '/bus-timetable' },
+              { k: 'schools',   to: '/sections/schools' },
+              { k: 'banks',     to: '/sections/banks' },
+              { k: 'gov',       to: '/sections/government' },
+              { k: 'hospitals', to: '/sections/hospitals' },
+              { k: 'lostfound', to: '/sections/lost-found' },
+              { k: 'news',      to: '/sections/news' },
+            ] as { k: SectionKey; to: string }[]).map((s) => {
+              const live = s.k === 'shops' || s.k === 'bus';
+              return (
+                <button
+                  key={s.k}
+                  onClick={() => navigate(s.to)}
+                  className="group relative flex flex-col items-center gap-1.5 bg-card rounded-xl p-2.5 sm:p-3 border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 active:scale-[0.96]"
+                >
+                  {!live && (
+                    <span
+                      className="absolute top-1 right-1 text-[8px] sm:text-[9px] font-bold px-1 sm:px-1.5 py-0.5 rounded-full leading-none"
+                      style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
+                    >
+                      {t('home.soon')}
+                    </span>
+                  )}
+                  <div
+                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform duration-200"
+                    style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.12), hsl(var(--primary) / 0.04))' }}
+                  >
+                    <SectionIcon name={s.k} className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
+                  </div>
+                  <span className="text-[10px] sm:text-xs font-semibold text-foreground text-center leading-tight line-clamp-2 w-full">
+                    {t(`home.sections.${s.k}`)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Browse by Shop Category (existing — demoted under the Section hub) */}
         <section id="category-section" ref={categorySectionRef}>
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">{t('home.browseCategory')}</h2>
+              <h2 className="text-base sm:text-lg font-bold text-foreground">{t('home.browseShopCategory')}</h2>
             </div>
             {canExpandCats && (
               <button

@@ -107,3 +107,15 @@
 | Component | Notes |
 | --- | --- |
 | `ui/sonner` (`Toaster`) | App-themed sonner: `bg-card` surface, themed border, `rounded-xl`, intent-colored left border (success/error/warning/info via design tokens), persistent close (X) button, top-center position, 4s default duration, cap of 4 visible toasts. Used app-wide via `App.tsx`. |
+
+---
+
+## Added 2026-06-27
+
+| Component / Page | Location | Notes |
+| --- | --- | --- |
+| `BusTimetable` (page) | `src/pages/BusTimetable.tsx` | Public route `/bus-timetable`. Debounced search, EN/MR aware, "next departure" highlight, `ItemList` JSON-LD. |
+| `BusTimetableTab` | `src/components/admin/BusTimetableTab.tsx` | Admin CRUD for `bus_timetable`. HH:MM chip validation, `MarathiMirrorField`, two-tap delete. |
+| `SectionIcon` | `src/components/shared/SectionIcon.tsx` | Inline SVG icons for the Browse-by-Section hub (shops, bus, schools, banks, gov, hospitals, lostfound, news). |
+| `SectionComingSoon` (page) | `src/pages/SectionComingSoon.tsx` | Shared "coming soon" placeholder for `/sections/:key` so hub links never dead-end. |
+| `ImageCropPicker` | `src/components/shared/ImageCropPicker.tsx` | **Updated:** persisted-preview view now exposes "Edit current photo" alongside "Change photo". Fetches the existing image into the crop surface and reuses the same `onCropComplete` pipeline. |

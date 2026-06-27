@@ -440,6 +440,12 @@ CREATE INDEX IF NOT EXISTS idx_shops_address_trgm  ON public.shops USING gin (ad
 -- END OF MASTER SCHEMA
 -- ============================================================================
 -- CHANGE LOG:
+--   2026-06-27 — Bus Timetable feature:
+--      • Added public.bus_timetable (admin-editable, public read of active rows).
+--      • Full DDL lives in docs/patches/2026-06-27_bus_timetable.sql.
+--      • RLS: public SELECT where is_active, admin-only insert/update/delete via has_role.
+--      • Grants: anon/authenticated SELECT; authenticated write; service_role ALL.
+--      • Seed: 36 destinations transcribed from the Muktainagar bus-stand photo.
 --   2026-05-02 — DB hardening patch:
 --      • Dropped duplicate FK fk_eng_shop on shop_engagement.
 --      • Added FKs from user_roles/shop_owners/shop_claims to public.profiles

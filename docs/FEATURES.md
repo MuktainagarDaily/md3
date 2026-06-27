@@ -136,3 +136,16 @@
 
 ### Lovable scaffold tables (products / brands / testimonials / festival_themes / offers / services / site_settings / social_links / promo_videos / gallery_images / enquiries)
 - **Status:** **Removed from app code** — still present in `src/integrations/supabase/types.ts` because it reflects a different connected project. The runtime client uses `external-types.ts` and **never references these tables**. See `TECHNICAL_DEBT.md`.
+
+---
+
+### Bus Timetable (`/bus-timetable`)
+- **Status:** **Live (2026-06-27).** Public mobile-first page listing daily departures from the Muktainagar bus stand. Debounced destination search, EN/MR labels, and a highlighted "next departure" chip based on the current clock. `ItemList` JSON-LD for SEO.
+- **Data:** `public.bus_timetable` (admin-editable; public read of `is_active=true` rows). Seed of 36 destinations from the bus-stand photo.
+- **Admin:** `BusTimetableTab` in Admin Dashboard provides full CRUD with HH:MM chip validation, Marathi mirror, sort_order, and a visibility toggle.
+
+### Browse by Section (homepage hub)
+- **Status:** **Live (2026-06-27).** Replaces the top "Browse by Category" block on the homepage with a section-type hub: Shops, Bus Timetable, Schools, Banks, Government, Hospitals, Lost & Found, Local News. Future sections render a shared `SectionComingSoon` page at `/sections/:key`. The previous shop-category grid is preserved directly below under the heading **Browse Shop Categories**.
+
+### Edit existing shop photo (admin)
+- **Status:** **Live (2026-06-27).** `ImageCropPicker` now exposes "Edit current photo" alongside "Change photo" when a saved image exists. Loads the current photo into the same crop surface and re-runs the existing crop→WebP pipeline; the existing replace-cleanup path in `ShopModal` continues to delete the old storage object.

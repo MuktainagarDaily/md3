@@ -13,7 +13,7 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import Cropper, { Area } from 'react-easy-crop';
 import {
-  Loader2, Crop as CropIcon, RefreshCw, RotateCw, ZoomIn, ZoomOut,
+  Loader2, Crop as CropIcon, RefreshCw, RotateCw, ZoomIn, ZoomOut, Pencil,
   Monitor, Smartphone, Image as ImageIcon, AlertTriangle, Check,
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
@@ -214,17 +214,45 @@ export function ImageCropPicker({
 
   // ---- Render: persisted preview (already uploaded) ----
   if (previewUrl && !srcUrl) {
+    const handleEditExisting = async () => {
+      setError(null);
+      try {
+        const res = await fetch(previewUrl, { mode: 'cors', cache: 'no-cache' });
+        if (!res.ok) throw new Error('fetch failed');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        if (srcUrl) URL.revokeObjectURL(srcUrl);
+        setSrcUrl(url);
+        resetTransforms();
+        const i = new Image();
+        i.onload = () => setNaturalSize({ w: i.naturalWidth, h: i.naturalHeight });
+        i.src = url;
+      } catch {
+        setError(t('imageCrop.error.editLoadFailed'));
+      }
+    };
     return (
       <div className="space-y-2">
         <img src={previewUrl} alt="Shop preview" className="w-full object-cover rounded-xl border border-border" style={{ aspectRatio: '16 / 9' }} />
-        <button
-          type="button"
-          onClick={handleChange}
-          disabled={uploading}
-          className="flex items-center gap-2 text-sm text-primary font-medium hover:underline disabled:opacity-50"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> {t('imageCrop.changePhoto')}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleEditExisting}
+            disabled={uploading}
+            className="flex items-center gap-1.5 text-sm text-primary font-semibold hover:underline disabled:opacity-50"
+          >
+            <Pencil className="w-3.5 h-3.5" /> {t('imageCrop.editPhoto')}
+          </button>
+          <button
+            type="button"
+            onClick={handleChange}
+            disabled={uploading}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground font-medium hover:underline disabled:opacity-50"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> {t('imageCrop.changePhoto')}
+          </button>
+        </div>
+        {error && <p className="text-xs text-destructive">{error}</p>}
         <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} className="sr-only" />
       </div>
     );

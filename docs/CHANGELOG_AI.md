@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-06-27 — Bus timetable, Browse-by-Section hub, edit-existing-photo
+
+### New Features
+- **Bus Timetable (`src/pages/BusTimetable.tsx`, route `/bus-timetable`):** Public mobile-first page listing daily departures from Muktainagar bus stand. Debounced destination search, EN/MR aware labels, and a "next departure" chip highlighted on the row whose first upcoming time is after the current clock. Includes `PageSeo` with `ItemList` JSON-LD.
+- **Admin Bus tab (`src/components/admin/BusTimetableTab.tsx`):** New tab in `AdminDashboard` for full CRUD on `bus_timetable` rows. Chip-validated HH:MM time entry (accepts comma/space/newline, auto-zero-pads, de-dupes + sorts), Marathi mirror field, sort_order, active toggle, and two-tap delete via `ConfirmTapButton`.
+- **Browse by Section hub (`src/pages/Home.tsx`):** New 3-col grid above the existing shop-category grid. Entries: Shops, Bus Timetable, Schools, Banks, Government, Hospitals, Lost & Found, Local News. Live entries link to real pages; future sections (`/sections/:key`) render a shared `SectionComingSoon` page so the hub is never a dead-end. Inline SVG icons live in `src/components/shared/SectionIcon.tsx` so they inherit `currentColor` for both themes. Existing shop-category grid is preserved below under a new `home.browseShopCategory` heading — not deleted.
+- **Edit existing photo (`src/components/shared/ImageCropPicker.tsx`):** When a saved `previewUrl` exists the persisted-preview view now exposes both "Edit current photo" and "Change photo". Edit fetches the current image as a Blob, opens it inside the same react-easy-crop surface, and re-runs the existing crop→WebP pipeline; the existing replace cleanup path in `ShopModal` continues to delete the previous storage object.
+
+### Database
+- New table `public.bus_timetable` (admin-editable) shipped as `docs/patches/2026-06-27_bus_timetable.sql`. Public SELECT on `is_active=true`; admin-only writes via `has_role(auth.uid(),'admin')`. Seed data transcribed from the bus-stand photo (36 destinations). Patch is idempotent (uses `IF NOT EXISTS` / `WHERE NOT EXISTS`).
+
+### i18n
+- Added `home.browseSection`, `home.browseShopCategory`, `home.soon`, `home.sections.*` (8 keys), `sections.comingSoon.*` (3 keys), `bus.*` (10 keys), `imageCrop.editPhoto`, `imageCrop.error.editLoadFailed` to both `en.json` and `mr.json`.
+
+### Documentation Changes
+- `FEATURES.md`: added Bus Timetable + Browse-by-Section + edit-existing-photo entries.
+- `DATABASE_REFERENCE.md`: added `bus_timetable` table reference.
+- `COMPONENT_CATALOG.md`: added `BusTimetableTab`, `SectionIcon`, `SectionComingSoon`, `BusTimetable` page; noted new ImageCropPicker action.
+- `supabase/master_schema.sql`: noted bus_timetable patch in change log; full DDL lives in the patch file.
+
+---
+
 ## 2026-06-26 — Hero corner layout + Auth input focus pill fix
 
 ### Modified Features
