@@ -1,6 +1,6 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Search, Bus, Clock } from 'lucide-react';
+import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PageSeo } from '@/components/seo/PageSeo';
@@ -15,6 +15,14 @@ interface Row {
   notes: string | null;
   sort_order: number;
   is_active: boolean;
+}
+
+interface UpcomingDeparture {
+  rowId: string;
+  destination: string;
+  time: string;
+  minutes: number;
+  minutesUntil: number;
 }
 
 function toMinutes(hhmm: string): number | null {
@@ -36,11 +44,22 @@ function formatTime(hhmm: string): string {
   return `${hh}:${m.toString().padStart(2, '0')} ${ampm}`;
 }
 
+function formatNowLabel(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hh = ((h + 11) % 12) + 1;
+  return `${hh}:${m.toString().padStart(2, '0')} ${ampm}`;
+}
+
+const ALPHABET = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'];
+
 export default function BusTimetable() {
   const navigate = useNavigate();
   const { t, locale } = useT();
   const [search, setSearch] = useState('');
   const debounced = useDebouncedValue(search, 200);
+  const listRef = useRef<HTMLUListElement | null>(null);
 
   const [nowMin, setNowMin] = useState<number>(() => {
     const d = new Date();
@@ -69,6 +88,28 @@ export default function BusTimetable() {
     staleTime: 5 * 60_000,
   });
 
+  // Citywide "leaving soon" — flatten + sort by time, keep next 8.
+  const upcoming = useMemo<UpcomingDeparture[]>(() => {
+    const out: UpcomingDeparture[] = [];
+    for (const r of rows) {
+      const dest = locale === 'mr' && r.destination_mr ? r.destination_mr : r.destination;
+      for (const tt of r.departure_times || []) {
+        const m = toMinutes(tt);
+        if (m == null) continue;
+        if (m < nowMin) continue;
+        out.push({
+          rowId: r.id,
+          destination: dest,
+          time: tt,
+          minutes: m,
+          minutesUntil: m - nowMin,
+        });
+      }
+    }
+    out.sort((a, b) => a.minutes - b.minutes);
+    return out.slice(0, 8);
+  }, [rows, nowMin, locale]);
+
   const filtered = useMemo(() => {
     const q = debounced.trim().toLowerCase();
     if (!q) return rows;
@@ -77,6 +118,34 @@ export default function BusTimetable() {
       (r.destination_mr || '').toLowerCase().includes(q),
     );
   }, [rows, debounced]);
+
+  // Which letters actually have destinations (for alphabet jump bar).
+  const availableLetters = useMemo(() => {
+    const s = new Set<string>();
+    for (const r of filtered) {
+      const first = r.destination.trim()[0]?.toUpperCase();
+      if (first && first >= 'A' && first <= 'Z') s.add(first);
+    }
+    return s;
+  }, [filtered]);
+
+  const jumpToLetter = useCallback((letter: string) => {
+    const el = document.getElementById(`bus-row-${letter}`);
+    if (el) {
+      const top = el.getBoundingClientRect().top + window.scrollY - 110;
+      window.scrollTo({ top, behavior: 'smooth' });
+    }
+  }, []);
+
+  const jumpToRow = useCallback((rowId: string) => {
+    const el = document.getElementById(`bus-row-id-${rowId}`);
+    if (el) {
+      const top = el.getBoundingClientRect().top + window.scrollY - 110;
+      window.scrollTo({ top, behavior: 'smooth' });
+      el.classList.add('ring-2', 'ring-primary');
+      window.setTimeout(() => el.classList.remove('ring-2', 'ring-primary'), 1600);
+    }
+  }, []);
 
   const jsonLd = useMemo(() => ({
     '@context': 'https://schema.org',
@@ -89,6 +158,15 @@ export default function BusTimetable() {
       'description': r.departure_times.join(', '),
     })),
   }), [rows]);
+
+  const formatUntil = (n: number) => {
+    if (n <= 0) return t('bus.departed');
+    if (n < 60) return t('bus.minLeft', { n });
+    return t('bus.hrLeft', { h: Math.floor(n / 60), m: n % 60 });
+  };
+
+  // Track which letters we've already labelled while rendering.
+  const seenLetters = new Set<string>();
 
   return (
     <div className="min-h-screen bg-background">
@@ -108,27 +186,82 @@ export default function BusTimetable() {
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <Bus className="w-5 h-5 shrink-0" />
             <div className="min-w-0">
               <h1 className="font-bold text-base sm:text-lg leading-tight truncate">{t('bus.heading')}</h1>
               <p className="text-[11px] sm:text-xs text-primary-foreground/80 leading-tight truncate">{t('bus.subheading')}</p>
             </div>
           </div>
+          <span className="text-[10px] uppercase tracking-wider text-primary-foreground/80 tabular-nums shrink-0">
+            {t('bus.asOf')} {formatNowLabel(nowMin)}
+          </span>
         </div>
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-4">
+        {/* Leaving soon strip */}
+        {!isLoading && rows.length > 0 && (
+          <section
+            aria-label={t('bus.leavingSoon')}
+            className="mb-4 rounded-xl border border-primary/30 bg-primary/5 p-3"
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-primary" />
+                <h2 className="text-xs font-bold uppercase tracking-wider text-primary">
+                  {t('bus.leavingSoon')}
+                </h2>
+              </div>
+              {upcoming.length === 0 && (
+                <span className="text-[11px] text-muted-foreground">{t('bus.noUpcoming')}</span>
+              )}
+            </div>
+            {upcoming.length > 0 && (
+              <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1 snap-x">
+                {upcoming.map((u, i) => (
+                  <button
+                    key={`${u.rowId}-${u.time}-${i}`}
+                    onClick={() => jumpToRow(u.rowId)}
+                    className="snap-start shrink-0 text-left rounded-lg bg-card border border-border hover:border-primary px-3 py-2 min-w-[140px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-0.5">
+                      <span className="text-[11px] font-semibold text-primary tabular-nums">{formatTime(u.time)}</span>
+                      <ArrowRight className="w-3 h-3 text-muted-foreground" />
+                    </div>
+                    <div className="text-sm font-semibold text-foreground truncate leading-tight">{u.destination}</div>
+                    <div className="text-[10px] text-muted-foreground tabular-nums">{formatUntil(u.minutesUntil)}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Search */}
-        <div className="relative mb-4">
+        <div className="relative mb-3">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('bus.searchPlaceholder')}
             className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            aria-label={t('bus.searchPlaceholder')}
           />
         </div>
+
+        {/* Legend + count */}
+        {!isLoading && rows.length > 0 && (
+          <div className="flex items-center justify-between gap-3 mb-3 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="inline-block w-2.5 h-2.5 rounded-full bg-primary" />
+              {t('bus.legendNext')}
+            </span>
+            <span className="text-muted-foreground tabular-nums">
+              {t('bus.destinationsCount', { count: filtered.length })}
+            </span>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="space-y-2">
@@ -141,56 +274,109 @@ export default function BusTimetable() {
             {t('bus.empty')}
           </div>
         ) : (
-          <ul className="space-y-2">
-            {filtered.map((r) => {
-              const dest = locale === 'mr' && r.destination_mr ? r.destination_mr : r.destination;
-              const times = r.departure_times || [];
-              const nextIdx = (() => {
-                for (let i = 0; i < times.length; i++) {
-                  const m = toMinutes(times[i]);
-                  if (m != null && m >= nowMin) return i;
-                }
-                return -1;
-              })();
-              return (
-                <li key={r.id} className="rounded-xl border border-border bg-card p-3">
-                  <div className="flex items-baseline justify-between gap-2 mb-2">
-                    <h2 className="font-bold text-sm sm:text-base text-foreground truncate">{dest}</h2>
-                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground shrink-0">
-                      {times.length} {times.length === 1 ? t('bus.tripOne') : t('bus.tripMany')}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {times.map((tt, i) => {
-                      const isNext = i === nextIdx;
-                      return (
-                        <span
-                          key={`${tt}-${i}`}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold tabular-nums ${
-                            isNext
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-muted text-foreground'
-                          }`}
-                          title={isNext ? t('bus.nextDeparture') : undefined}
-                        >
-                          {isNext && <Clock className="w-3 h-3" />}
-                          {formatTime(tt)}
-                        </span>
-                      );
-                    })}
-                  </div>
-                  {r.notes && (
-                    <p className="text-[11px] text-muted-foreground mt-2">{r.notes}</p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <div className="flex gap-3">
+            {/* Alphabet jump rail — desktop/tablet only */}
+            <nav
+              aria-label={t('bus.jumpTo')}
+              className="hidden sm:flex sticky top-20 self-start flex-col items-center gap-0.5 text-[10px] font-semibold text-muted-foreground"
+            >
+              {ALPHABET.map((l) => {
+                const active = availableLetters.has(l);
+                return (
+                  <button
+                    key={l}
+                    disabled={!active}
+                    onClick={() => jumpToLetter(l)}
+                    className={`w-5 h-5 rounded transition-colors ${
+                      active
+                        ? 'text-primary hover:bg-primary/10'
+                        : 'text-muted-foreground/30 cursor-default'
+                    }`}
+                    aria-label={`${t('bus.jumpTo')} ${l}`}
+                  >
+                    {l}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <ul ref={listRef} className="flex-1 space-y-2">
+              {filtered.map((r) => {
+                const dest = locale === 'mr' && r.destination_mr ? r.destination_mr : r.destination;
+                const times = r.departure_times || [];
+                const nextIdx = (() => {
+                  for (let i = 0; i < times.length; i++) {
+                    const m = toMinutes(times[i]);
+                    if (m != null && m >= nowMin) return i;
+                  }
+                  return -1;
+                })();
+                const firstLetter = r.destination.trim()[0]?.toUpperCase() || '';
+                const showLetterAnchor = firstLetter && !seenLetters.has(firstLetter);
+                if (showLetterAnchor) seenLetters.add(firstLetter);
+                const nextMinutesUntil = nextIdx >= 0
+                  ? (toMinutes(times[nextIdx])! - nowMin)
+                  : null;
+
+                return (
+                  <li
+                    key={r.id}
+                    id={`bus-row-id-${r.id}`}
+                    className="rounded-xl border border-border bg-card p-3 transition-shadow"
+                  >
+                    {showLetterAnchor && (
+                      <span id={`bus-row-${firstLetter}`} className="sr-only">
+                        {firstLetter}
+                      </span>
+                    )}
+                    <div className="flex items-baseline justify-between gap-2 mb-2">
+                      <h3 className="font-bold text-sm sm:text-base text-foreground truncate">{dest}</h3>
+                      <span className="text-[10px] uppercase tracking-wider text-muted-foreground shrink-0 tabular-nums">
+                        {times.length} {times.length === 1 ? t('bus.tripOne') : t('bus.tripMany')}
+                      </span>
+                    </div>
+                    {nextMinutesUntil != null && (
+                      <p className="text-[11px] text-primary font-medium mb-1.5 tabular-nums">
+                        {t('bus.nextDeparture')}: {formatTime(times[nextIdx])} · {formatUntil(nextMinutesUntil)}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {times.map((tt, i) => {
+                        const isNext = i === nextIdx;
+                        const m = toMinutes(tt);
+                        const past = m != null && m < nowMin;
+                        return (
+                          <span
+                            key={`${tt}-${i}`}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold tabular-nums ${
+                              isNext
+                                ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
+                                : past
+                                  ? 'bg-muted/50 text-muted-foreground line-through'
+                                  : 'bg-muted text-foreground'
+                            }`}
+                            title={isNext ? t('bus.nextDeparture') : undefined}
+                          >
+                            {isNext && <Clock className="w-3 h-3" />}
+                            {formatTime(tt)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {r.notes && (
+                      <p className="text-[11px] text-muted-foreground mt-2 italic">{r.notes}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
 
-        <p className="mt-6 text-[11px] text-muted-foreground text-center">
-          {t('bus.disclaimer')}
-        </p>
+        <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+          <AlertTriangle className="w-3 h-3" />
+          <span>{t('bus.disclaimer')}</span>
+        </div>
       </main>
     </div>
   );
