@@ -95,3 +95,11 @@
 - No documented procedure for promoting a second admin (only `claim_first_admin` for the first; subsequent admins must be promoted via SQL editor `INSERT INTO user_roles`).
 - No documented disaster-recovery (DR) workflow — `MasterExport` produces a ZIP but no testing of `MasterImport` restoration on a fresh database is documented.
 - `wrangler.jsonc` is present but no docs explain when/how Cloudflare Workers deployment is used vs Lovable Cloud.
+
+## Data integrity caveats (added 2026-06-27)
+
+### `profiles.phone` and `profiles.full_name` CHECKs are `NOT VALID`
+- **What:** `2026-06-27_profile_edit.sql` adds the phone-format and username-format CHECK constraints with `NOT VALID` so the migration doesn't fail on legacy rows (formatted phone strings, mixed-case display names predating the username concept).
+- **Why it's debt:** Existing rows are never retroactively validated. A user with a legacy display name can keep using it indefinitely until they save the Edit Profile drawer once (which forces a valid handle and stamps `full_name_changed_at`).
+- **Recommendation:** After a backfill / cleanup pass, run `ALTER TABLE public.profiles VALIDATE CONSTRAINT profiles_phone_format_check;` (and the same for `profiles_username_format_check`) so the constraints become fully trusted by the query planner.
+

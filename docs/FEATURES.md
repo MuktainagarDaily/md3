@@ -149,3 +149,16 @@
 
 ### Edit existing shop photo (admin)
 - **Status:** **Live (2026-06-27).** `ImageCropPicker` now exposes "Edit current photo" alongside "Change photo" when a saved image exists. Loads the current photo into the same crop surface and re-runs the existing crop→WebP pipeline; the existing replace-cleanup path in `ShopModal` continues to delete the old storage object.
+
+### Edit Profile (`src/components/EditProfileDrawer.tsx`)
+- **Purpose:** Let any signed-in user fill out their public identity (`@username`) and personal details (mobile, birth date, gender). Email stays read-only.
+- **Workflow:** Open from `UserMenuDrawer` → load `profiles` row → live `username_available` RPC check (debounced, case-insensitive) → on save, UPDATE `profiles`. First username change stamps `full_name_changed_at`; further changes are blocked by the `trg_profiles_lock_username` trigger.
+- **Validation:** username `^[a-z][a-z0-9_.]{2,23}$`; phone `^\+?[0-9]{10,15}$`; gender enum; birth date 1900-01-01 ≤ d ≤ today (age derived in UI, not stored).
+- **Status:** **Live (2026-06-27).** Backed by patch `2026-06-27_profile_edit.sql`.
+
+### Bus Stand Info (admin-editable)
+- **Purpose:** Surface a real click-to-call number and Google Maps deep link for the Muktainagar bus stand on `/bus-timetable` without hardcoding.
+- **Workflow:** Admin edits the single `bus_stand_info` row via the `BusTimetableTab` → public page reads it and renders Call + Open on Google Maps buttons.
+- **Dependencies:** `public.bus_stand_info` (RLS: public read, admin write).
+- **Status:** **Live (2026-06-27).**
+

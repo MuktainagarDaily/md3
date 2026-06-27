@@ -4,7 +4,35 @@
 
 ---
 
+## 2026-06-27 — Profile editor, bus stand contact/location
+
+### New Features
+- **Edit Profile drawer (`src/components/EditProfileDrawer.tsx`):** Slide-up profile editor opened from `UserMenuDrawer`. Repurposes `profiles.full_name` as a unique `@username` that is **one-time editable** (locked after first change via DB trigger), with live availability check (debounced `username_available` RPC). Edits mobile (`profiles.phone`, format-validated), birth date (`profiles.birth_date`, age derived in UI), and gender (`profiles.gender`). Email is read-only.
+- **Bus stand contact + location (`bus_stand_info`):** New admin-editable single-row table holding the bus stand's phone, address, and Google Maps URL. Surfaces on `/bus-timetable` as click-to-call + "Open on Google Maps" buttons. Admin edits live in the existing `BusTimetableTab`.
+
+### Database
+- `docs/patches/2026-06-27_profile_edit.sql` (idempotent):
+  - Adds `profiles.full_name_changed_at timestamptz`, `profiles.birth_date date`, `profiles.gender text`.
+  - CHECK constraints: gender enum (`male`/`female`/`other`/`prefer_not_to_say`), birth_date sanity (`1900-01-01` ≤ d ≤ today), phone format `^\+?[0-9]{10,15}$`, username format `^[a-z][a-z0-9_.]{2,23}$`.
+  - Phone + username constraints added `NOT VALID` so legacy rows (formatted phones, mixed-case display names) don't block the migration; new INSERT/UPDATE writes are still enforced.
+  - Case-insensitive unique partial index `profiles_full_name_lower_uidx` on `lower(full_name)`.
+  - BEFORE UPDATE trigger `trg_profiles_lock_username` → `profiles_lock_username()` enforces single-edit username rule (raises on second change; stamps `full_name_changed_at` on first change).
+  - SECURITY DEFINER RPC `username_available(text) returns boolean` — case-insensitive availability check; EXECUTE granted to `authenticated` only, revoked from `anon` and `PUBLIC`.
+- `docs/patches/2026-06-27_bus_stand_contact.sql` (idempotent): creates `public.bus_stand_info` (single-row table, `id=1` CHECK). Public SELECT, admin INSERT/UPDATE via `has_role(...,'admin')`. `set_updated_at` trigger.
+- `docs/patches/2026-06-27_bus_stand_location.sql`: adds `address` + `maps_url` columns and seeds defaults for the single row (COALESCE-preserving — never clobbers admin edits).
+- `docs/patches/2026-06-27_bus_timetable_marathi_backfill.sql`: idempotent backfill of `destination_mr` for seeded destinations; no-op if `bus_timetable` not yet created.
+
+### Documentation Changes
+- `DATABASE_REFERENCE.md`: new `profiles` columns, `bus_stand_info` table, `profiles_lock_username` trigger, `username_available` RPC, new patch entries in schema-evolution table.
+- `FEATURES.md`: added Edit Profile + Bus Stand Info entries.
+- `COMPONENT_CATALOG.md`: added `EditProfileDrawer` row.
+- `SENTINEL_CONTEXT.md`: added the one-time-edit username trigger and the `username_available` RPC to Security Critical; noted `bus_stand_info` single-row constraint.
+- `TECHNICAL_DEBT.md`: noted the `NOT VALID` constraints on `profiles.phone` / `profiles.full_name` (legacy rows are not retroactively validated; revisit after backfill).
+
+---
+
 ## 2026-06-27 — Bus timetable, Browse-by-Section hub, edit-existing-photo
+
 
 ### New Features
 - **Bus Timetable (`src/pages/BusTimetable.tsx`, route `/bus-timetable`):** Public mobile-first page listing daily departures from Muktainagar bus stand. Debounced destination search, EN/MR aware labels, and a "next departure" chip highlighted on the row whose first upcoming time is after the current clock. Includes `PageSeo` with `ItemList` JSON-LD.

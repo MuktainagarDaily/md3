@@ -19,7 +19,7 @@
 
 | # | Table | Purpose |
 |---|---|---|
-| 6 | `profiles` | Extended user profile — `id` (→`auth.users`), `full_name`, `email`, `locale` (added 2026-06-01), `phone`, `created_at` |
+| 6 | `profiles` | Extended user profile — `id` (→`auth.users`), `full_name` (**repurposed 2026-06-27 as unique `@username`, one-time editable**), `email`, `locale` (added 2026-06-01), `phone` (mobile), `birth_date` (2026-06-27, age derived in UI), `gender` (2026-06-27, CHECK enum), `full_name_changed_at` (2026-06-27, set by trigger on first username change), `created_at` |
 | 7 | `user_roles` | RBAC — `id`, `user_id`, `role` (`app_role` enum) |
 | 8 | `shop_owners` | Direct admin-granted ownership — `id`, `shop_id`, `user_id` |
 | 9 | `shop_claims` | User-initiated claim queue — `id`, `shop_id`, `user_id`, `status` CHECK(`pending`/`approved`/`rejected`), timestamps |
@@ -61,6 +61,9 @@
 | `trg_shop_slug` | shops | BEFORE INSERT/UPDATE | `set_shop_slug()` (auto-slug + collision suffix) |
 | `shops_owner_column_guard` | shops | BEFORE UPDATE | Blocks non-admins from writing `is_verified`/`is_active`/`slug`/`category_id` |
 | `trg_shop_claims_rate_limit` | shop_claims | BEFORE INSERT | Admins exempt; max 1 pending per (user,shop); 3 claims per (user,shop)/24h; 3 claims per user/1h |
+| `trg_profiles_lock_username` | profiles | BEFORE UPDATE | `profiles_lock_username()` — stamps `full_name_changed_at` on first username change; raises `check_violation` on any subsequent change |
+| `bus_stand_info_updated_at` | bus_stand_info | BEFORE UPDATE | `set_updated_at()` |
+
 
 ## Functions
 
@@ -82,6 +85,9 @@
 | `shop_is_claimed(shop_id)` | RPC | Boolean: any approved claim? |
 | `reorder_banners(ids[])` | RPC | Bulk sort_order update |
 | `increment_banner_view(id)` / `increment_banner_click(id)` | SECURITY DEFINER RPC | Anon-safe counter increments |
+| `username_available(text)` | SECURITY DEFINER (added 2026-06-27) | Case-insensitive availability check on `profiles.full_name`, excludes caller. EXECUTE granted to `authenticated` only; revoked from `anon` and `PUBLIC`. |
+| `profiles_lock_username()` | trigger fn (added 2026-06-27) | Backs `trg_profiles_lock_username` (one-time username edit rule). |
+
 
 ## RLS Policy Summary
 
@@ -176,8 +182,12 @@ translation_cache_lookup_idx (direction, source_text)
 | 2026-06-08 | Banners phase 2 | `banners` table + counter RPCs, 4 placements |
 | 2026-06-12 | Banner reorder + realtime | `reorder_banners` RPC; `shops`+`shop_requests` realtime publication |
 | 2026-06-13 | Banner placements | Expanded CHECK to 8 placement slots |
+| 2026-06-27 | Bus timetable | `bus_timetable` table + Marathi backfill |
+| 2026-06-27 | Bus stand info | `bus_stand_info` single-row table (phone, address, maps_url) |
+| 2026-06-27 | Profile edit | `profiles.birth_date` / `gender` / `full_name_changed_at`; format CHECKs (NOT VALID); username case-insensitive unique index; `trg_profiles_lock_username` trigger; `username_available` RPC |
 
-Total: **38 migration files** + **9 patch files**.
+Total: **38 migration files** + **13 patch files**.
+
 
 ---
 
@@ -198,3 +208,21 @@ Admin-editable list of daily bus departures from the Muktainagar bus stand. Publ
 
 Index: `idx_bus_timetable_active_sort` on (is_active, sort_order, destination).
 Patch script: `docs/patches/2026-06-27_bus_timetable.sql` (idempotent, safe to re-run).
+
+---
+
+## `bus_stand_info` (added 2026-06-27)
+
+Admin-editable single-row table (`id=1` enforced by CHECK) holding the Muktainagar bus stand's contact + location. Public SELECT (used by `/bus-timetable` for call + Maps buttons); INSERT/UPDATE restricted to admins via `has_role(auth.uid(),'admin')`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| id | int pk | always `1` (CHECK `bus_stand_info_single_row`) |
+| phone | text | click-to-call source |
+| address | text | shown on the page |
+| maps_url | text | Google Maps deep link |
+| notes | text | optional |
+| updated_at | timestamptz | `bus_stand_info_updated_at` trigger |
+
+Patch scripts: `2026-06-27_bus_stand_contact.sql` (table + RLS + seed) and `2026-06-27_bus_stand_location.sql` (adds `address` + `maps_url`, COALESCE-seeds defaults).
+

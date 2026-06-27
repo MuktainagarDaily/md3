@@ -12,7 +12,9 @@
 | `NavLink.tsx` | Nav link with active-state styling | minimal | App shell |
 | `RequestListingModal.tsx` | Full listing form: Zod-validated, image crop, map, Marathi mirrors | `onClose` | `Home.tsx` |
 | `ShopCard.tsx` | Standard shop card with image, badges, Call/WA/Maps actions | `shop` | `Shops`, `SavedShops`, `ShopDetail` (related strip) |
-| `UserMenuDrawer.tsx` | Slide-up profile drawer with nested Settings/About. On `Home`, the avatar trigger is pinned mid-right of the hero (`z-10`), vertically separated from the top-right `LanguageSwitcher` so the two never overlap at any width. | (uses `useAuth` internally) | All page headers |
+| `UserMenuDrawer.tsx` | Slide-up profile drawer with nested Settings/About. On `Home`, the avatar trigger is pinned mid-right of the hero (`z-10`), vertically separated from the top-right `LanguageSwitcher` so the two never overlap at any width. Opens `EditProfileDrawer` from the profile section. | (uses `useAuth` internally) | All page headers |
+| `EditProfileDrawer.tsx` | Edits `profiles` (username/mobile/birth date/gender). One-time-editable `@username` with live `username_available` RPC check; first edit stamps `full_name_changed_at` via DB trigger and locks the field thereafter. Email is read-only. | `open`, `onOpenChange` | `UserMenuDrawer` |
+
 | `theme-provider.tsx` | Wraps `next-themes` ThemeProvider | `children`, theme props | App root |
 
 ## `src/components/admin/`
@@ -119,3 +121,6 @@
 | `SectionIcon` | `src/components/shared/SectionIcon.tsx` | Inline SVG icons for the Browse-by-Section hub (shops, bus, schools, banks, gov, hospitals, lostfound, news). |
 | `SectionComingSoon` (page) | `src/pages/SectionComingSoon.tsx` | Shared "coming soon" placeholder for `/sections/:key` so hub links never dead-end. |
 | `ImageCropPicker` | `src/components/shared/ImageCropPicker.tsx` | **Updated:** persisted-preview view now exposes "Edit current photo" alongside "Change photo". Fetches the existing image into the crop surface and reuses the same `onCropComplete` pipeline. |
+| `EditProfileDrawer` | `src/components/EditProfileDrawer.tsx` | New profile editor opened from `UserMenuDrawer`. One-time `@username` (DB-trigger enforced), mobile, birth date (age derived), gender. Validates via patterns matching the `profiles` CHECK constraints; checks availability via the `username_available` RPC. |
+| `BusTimetableTab` (extended) | `src/components/admin/BusTimetableTab.tsx` | Now also hosts the `bus_stand_info` (phone/address/maps_url) single-row editor consumed by `/bus-timetable`. |
+

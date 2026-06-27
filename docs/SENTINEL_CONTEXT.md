@@ -41,6 +41,9 @@
 - Storage policy `ILIKE 'request-%'` — only anon-write allowance; tightening or loosening changes the submission flow.
 - "Sponsored" labels in `InlineBanner` + `BannerPopup` — editorial trust gate; removal in code review must be blocked.
 - `src/lib/utils.ts > safeRelativePath()` — open-redirect guard on `?next=` parameter.
+- DB trigger `trg_profiles_lock_username` + RPC `username_available` (added 2026-06-27) — enforce the one-time-edit rule on `profiles.full_name` (the public `@username`). Dropping the trigger lets users rotate handles freely; widening EXECUTE on `username_available` beyond `authenticated` leaks username existence to anon.
+- `bus_stand_info` single-row CHECK (`id = 1`) — removing it allows arbitrary rows and breaks the "single source of truth" assumption the `/bus-timetable` page relies on.
+
 
 ### Historical Compatibility Layer
 - `shops.category_id` column — deprecated but kept for compat; do not drop without auditing all `from('shops').select(...category_id...)` call sites first.
