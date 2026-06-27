@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight } from 'lucide-react';
+import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PageSeo } from '@/components/seo/PageSeo';
@@ -87,6 +87,23 @@ export default function BusTimetable() {
     },
     staleTime: 5 * 60_000,
   });
+
+  // Admin-editable bus stand phone (table: bus_stand_info, single row id=1).
+  const { data: standInfo } = useQuery({
+    queryKey: ['bus_stand_info'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('bus_stand_info')
+        .select('phone')
+        .eq('id', 1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data || null) as { phone: string | null } | null;
+    },
+    staleTime: 10 * 60_000,
+  });
+  const standPhoneRaw = standInfo?.phone?.trim() || '';
+  const standPhoneTel = standPhoneRaw.replace(/[^\d+]/g, '');
 
   // Citywide "leaving soon" — flatten + sort by time, keep next 8.
   const upcoming = useMemo<UpcomingDeparture[]>(() => {
@@ -373,7 +390,19 @@ export default function BusTimetable() {
           </div>
         )}
 
-        <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+        {standPhoneTel && (
+          <a
+            href={`tel:${standPhoneTel}`}
+            className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-3 font-semibold text-sm shadow-md hover:bg-primary/90 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`${t('bus.callStand')} ${standPhoneRaw}`}
+          >
+            <Phone className="w-4 h-4" />
+            <span>{t('bus.callStand')}</span>
+            <span className="tabular-nums opacity-90">· {standPhoneRaw}</span>
+          </a>
+        )}
+
+        <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
           <AlertTriangle className="w-3 h-3" />
           <span>{t('bus.disclaimer')}</span>
         </div>

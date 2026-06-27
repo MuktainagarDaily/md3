@@ -83,6 +83,7 @@
   "bus.tripMany": "trips",
   "bus.nextDeparture": "Next departure",
   "bus.disclaimer": "Times are indicative. Please confirm with the bus stand before travel.",
+  "bus.callStand": "Call bus stand",
   "bus.leavingSoon": "Leaving soon",
   "bus.noUpcoming": "No more buses today",
   "bus.asOf": "As of",
