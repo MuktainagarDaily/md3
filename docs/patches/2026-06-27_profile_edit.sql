@@ -30,18 +30,28 @@ ALTER TABLE public.profiles
        CHECK (birth_date IS NULL OR (birth_date <= CURRENT_DATE AND birth_date >= '1900-01-01'));
 
 -- Mobile sanity: 10–15 digits, optional leading + (validated harder client-side).
+-- NOT VALID so any legacy phone strings (formatted with spaces/dashes) don't
+-- block the migration; new writes are still enforced.
 ALTER TABLE public.profiles
   DROP CONSTRAINT IF EXISTS profiles_phone_format_check;
 ALTER TABLE public.profiles
   ADD  CONSTRAINT profiles_phone_format_check
-       CHECK (phone IS NULL OR phone ~ '^\+?[0-9]{10,15}$');
+       CHECK (phone IS NULL OR phone ~ '^\+?[0-9]{10,15}$')
+       NOT VALID;
 
 -- Username (full_name) format: 3–24 chars, [a-z0-9_.], must start with a letter.
+-- Existing rows may hold legacy display names (spaces, capitals, etc.) from
+-- before usernames were a thing. We don't want to nuke that data, so the
+-- constraint is added NOT VALID — it enforces the format on every INSERT/UPDATE
+-- going forward, but skips the one-time validation of pre-existing rows.
+-- The BEFORE UPDATE trigger below only sets full_name_changed_at when the value
+-- actually changes, so legacy rows stay editable exactly once to a valid handle.
 ALTER TABLE public.profiles
   DROP CONSTRAINT IF EXISTS profiles_username_format_check;
 ALTER TABLE public.profiles
   ADD  CONSTRAINT profiles_username_format_check
-       CHECK (full_name IS NULL OR full_name = '' OR full_name ~ '^[a-z][a-z0-9_.]{2,23}$');
+       CHECK (full_name IS NULL OR full_name = '' OR full_name ~ '^[a-z][a-z0-9_.]{2,23}$')
+       NOT VALID;
 
 -- 3. Case-insensitive unique index on username -----------------------
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_full_name_lower_uidx
