@@ -44,6 +44,22 @@ function formatTime(hhmm: string): string {
   return `${hh}:${m.toString().padStart(2, '0')} ${ampm}`;
 }
 
+/**
+ * Marathi label with safe English fallback.
+ * Treats null, empty, and whitespace-only `destination_mr` as missing so
+ * the row never renders a blank label when a translation hasn't been
+ * backfilled yet.
+ */
+function localizedDestination(
+  row: { destination: string; destination_mr: string | null },
+  locale: string,
+): string {
+  if (locale === 'mr' && row.destination_mr && row.destination_mr.trim() !== '') {
+    return row.destination_mr;
+  }
+  return row.destination;
+}
+
 function formatNowLabel(mins: number): string {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
@@ -146,7 +162,7 @@ export default function BusTimetable() {
   const upcoming = useMemo<UpcomingDeparture[]>(() => {
     const out: UpcomingDeparture[] = [];
     for (const r of rows) {
-      const dest = locale === 'mr' && r.destination_mr ? r.destination_mr : r.destination;
+      const dest = localizedDestination(r, locale);
       for (const tt of r.departure_times || []) {
         const m = toMinutes(tt);
         if (m == null) continue;
@@ -403,7 +419,7 @@ export default function BusTimetable() {
 
             <ul ref={listRef} className="flex-1 space-y-2">
               {filtered.map((r) => {
-                const dest = locale === 'mr' && r.destination_mr ? r.destination_mr : r.destination;
+                const dest = localizedDestination(r, locale);
                 const times = r.departure_times || [];
                 const nextIdx = (() => {
                   for (let i = 0; i < times.length; i++) {

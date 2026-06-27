@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Plus, Pencil, Trash2, Check, EyeOff, Loader2, AlertTriangle, Download, GitMerge, Upload } from 'lucide-react';
+import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { toast } from 'sonner';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -130,7 +131,11 @@ export function CategoriesTab({ onEdit }: CategoriesTabProps) {
             <tbody>
               {categories.map((cat) => (
                 <tr key={cat.id} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3 text-2xl">{cat.icon}</td>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-primary/10 text-primary">
+                      <CategoryIcon name={cat.name} className="w-5 h-5" />
+                    </span>
+                  </td>
                   <td className="px-4 py-3 font-semibold text-foreground">{cat.name}</td>
                   <td className="px-4 py-3 hidden sm:table-cell">
                     <span className={`inline-flex items-center justify-center min-w-[1.75rem] px-2 py-0.5 rounded-full text-xs font-bold ${
