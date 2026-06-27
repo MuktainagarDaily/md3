@@ -1,0 +1,349 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+import { ChevronLeft, Check, X, Loader2, Lock, AtSign, Mail, Phone, Cake, Users2, Save } from 'lucide-react';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+
+interface ProfileRow {
+  id: string;
+  full_name: string | null;
+  phone: string | null;
+  birth_date: string | null;
+  gender: 'male' | 'female' | 'other' | 'prefer_not_to_say' | null;
+  full_name_changed_at: string | null;
+}
+
+const USERNAME_RE = /^[a-z][a-z0-9_.]{2,23}$/;
+const PHONE_RE = /^\+?[0-9]{10,15}$/;
+
+function ageFromDob(dob: string | null): number | null {
+  if (!dob) return null;
+  const d = new Date(dob);
+  if (isNaN(d.getTime())) return null;
+  const now = new Date();
+  let a = now.getFullYear() - d.getFullYear();
+  const m = now.getMonth() - d.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) a--;
+  return a >= 0 && a < 150 ? a : null;
+}
+
+export function EditProfileDrawer({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+}) {
+  const { user } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState<ProfileRow | null>(null);
+
+  const [username, setUsername] = useState('');
+  const [phone, setPhone] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [gender, setGender] = useState<ProfileRow['gender']>(null);
+
+  // Username is locked once full_name_changed_at is set.
+  const usernameLocked = !!profile?.full_name_changed_at;
+
+  // Load profile when opened
+  useEffect(() => {
+    if (!open || !user) return;
+    let cancelled = false;
+    setLoading(true);
+    supabase
+      .from('profiles')
+      .select('id, full_name, phone, birth_date, gender, full_name_changed_at')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          toast.error('Could not load your profile');
+          setLoading(false);
+          return;
+        }
+        const p = (data as ProfileRow | null) ?? {
+          id: user.id, full_name: null, phone: null, birth_date: null,
+          gender: null, full_name_changed_at: null,
+        };
+        setProfile(p);
+        setUsername(p.full_name ?? '');
+        setPhone(p.phone ?? '');
+        setBirthDate(p.birth_date ?? '');
+        setGender(p.gender);
+        setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [open, user]);
+
+  // ─── Username availability check ────────────────────────────────────
+  const trimmedUser = username.trim().toLowerCase();
+  const debouncedUser = useDebouncedValue(trimmedUser, 400);
+  const originalUser = (profile?.full_name ?? '').toLowerCase();
+  const usernameFormatOk = USERNAME_RE.test(trimmedUser);
+  const isUnchanged = trimmedUser === originalUser;
+
+  const [availState, setAvailState] = useState<'idle' | 'checking' | 'ok' | 'taken' | 'error'>('idle');
+  useEffect(() => {
+    if (usernameLocked) { setAvailState('idle'); return; }
+    if (!debouncedUser || isUnchanged) { setAvailState('idle'); return; }
+    if (!usernameFormatOk) { setAvailState('idle'); return; }
+    let cancelled = false;
+    setAvailState('checking');
+    supabase
+      .rpc('username_available', { _username: debouncedUser })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) setAvailState('error');
+        else setAvailState(data ? 'ok' : 'taken');
+      });
+    return () => { cancelled = true; };
+  }, [debouncedUser, usernameFormatOk, isUnchanged, usernameLocked]);
+
+  const age = useMemo(() => ageFromDob(birthDate || null), [birthDate]);
+
+  // ─── Validation ─────────────────────────────────────────────────────
+  const phoneOk = !phone || PHONE_RE.test(phone.trim());
+  const usernameOk = usernameLocked || isUnchanged || (usernameFormatOk && availState === 'ok');
+  const canSave = !loading && !saving && phoneOk && usernameOk && trimmedUser.length > 0;
+
+  const handleSave = async () => {
+    if (!user || !canSave) return;
+    setSaving(true);
+    const patch: Partial<ProfileRow> = {
+      phone: phone.trim() || null,
+      birth_date: birthDate || null,
+      gender: gender ?? null,
+    };
+    // Only send full_name if it actually changed (the trigger blocks
+    // a second change but is also case-insensitive, so re-sending the
+    // same value is a no-op and safe).
+    if (!isUnchanged && !usernameLocked) {
+      patch.full_name = trimmedUser;
+    }
+    const { error } = await supabase
+      .from('profiles')
+      .update(patch as never)
+      .eq('id', user.id);
+    setSaving(false);
+    if (error) {
+      // 23505 = unique violation (race), check_violation = trigger / format
+      if ((error as { code?: string }).code === '23505') {
+        toast.error('That username was just taken. Pick another.');
+        setAvailState('taken');
+        return;
+      }
+      toast.error(error.message || 'Could not save your profile');
+      return;
+    }
+    toast.success('Profile updated');
+    onOpenChange(false);
+  };
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
+        <div
+          className="h-2 w-full"
+          style={{
+            background: 'linear-gradient(90deg, hsl(var(--primary)), hsl(var(--secondary)), hsl(var(--primary)))',
+            backgroundSize: '200% 100%',
+            animation: 'gradient-shift 3s ease infinite',
+          }}
+        />
+        <DrawerHeader className="sr-only">
+          <DrawerTitle>Edit profile</DrawerTitle>
+          <DrawerDescription>Update your username, mobile and personal details</DrawerDescription>
+        </DrawerHeader>
+
+        {/* Header */}
+        <div className="px-4 pt-4 pb-2 flex items-center gap-2">
+          <button
+            onClick={() => onOpenChange(false)}
+            className="flex items-center justify-center w-9 h-9 rounded-xl bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors active:scale-95"
+            aria-label="Back"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div className="flex-1 min-w-0">
+            <p className="font-bold text-base text-foreground leading-tight">Edit profile</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Account details — visible to you</p>
+          </div>
+          <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-primary/10 text-primary">
+            <AtSign className="w-4 h-4" />
+          </span>
+        </div>
+
+        <div className="px-4 pb-4 pt-2 overflow-y-auto max-h-[75vh] space-y-4">
+          {loading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-14 rounded-xl bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <>
+              {/* Username */}
+              <Field
+                icon={<AtSign className="w-4 h-4" />}
+                label="Username"
+                hint={
+                  usernameLocked
+                    ? 'You\'ve already used your one-time username change. This is now permanent.'
+                    : 'Lowercase letters, numbers, "_" and ".". 3–24 chars, must start with a letter. You can change this only once — ever.'
+                }
+              >
+                <div className="relative">
+                  <Input
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                    disabled={usernameLocked}
+                    placeholder="yourname"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    className="pr-9"
+                  />
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground">
+                    {usernameLocked ? (
+                      <Lock className="w-4 h-4" />
+                    ) : isUnchanged || !trimmedUser ? null : !usernameFormatOk ? (
+                      <X className="w-4 h-4 text-destructive" />
+                    ) : availState === 'checking' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : availState === 'ok' ? (
+                      <Check className="w-4 h-4 text-success" />
+                    ) : availState === 'taken' ? (
+                      <X className="w-4 h-4 text-destructive" />
+                    ) : null}
+                  </div>
+                </div>
+                {!usernameLocked && trimmedUser && !isUnchanged && (
+                  <p className={`text-[11px] mt-1 ${
+                    !usernameFormatOk
+                      ? 'text-destructive'
+                      : availState === 'taken'
+                        ? 'text-destructive'
+                        : availState === 'ok'
+                          ? 'text-success'
+                          : 'text-muted-foreground'
+                  }`}>
+                    {!usernameFormatOk
+                      ? 'Use 3–24 chars: a–z, 0–9, "_" or "."; must start with a letter.'
+                      : availState === 'checking'
+                        ? 'Checking availability…'
+                        : availState === 'ok'
+                          ? '@' + trimmedUser + ' is available'
+                          : availState === 'taken'
+                            ? 'That username is taken'
+                            : ''}
+                  </p>
+                )}
+              </Field>
+
+              {/* Email (read-only) */}
+              <Field icon={<Mail className="w-4 h-4" />} label="Email" hint="Email is linked to your sign-in and cannot be changed here.">
+                <Input value={user?.email ?? ''} readOnly disabled className="bg-muted/40" />
+              </Field>
+
+              {/* Mobile */}
+              <Field
+                icon={<Phone className="w-4 h-4" />}
+                label="Mobile number"
+                hint="OTP verification is coming soon. For now your number is saved as-is."
+              >
+                <Input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  inputMode="tel"
+                  type="tel"
+                />
+                {phone && !phoneOk && (
+                  <p className="text-[11px] mt-1 text-destructive">Enter 10–15 digits, optional leading "+".</p>
+                )}
+              </Field>
+
+              {/* Birth date + age */}
+              <Field icon={<Cake className="w-4 h-4" />} label="Date of birth">
+                <div className="flex gap-2">
+                  <Input
+                    type="date"
+                    value={birthDate}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className="flex-1"
+                  />
+                  <div className="w-20 shrink-0 flex items-center justify-center rounded-md border border-input bg-muted/40 text-sm text-muted-foreground">
+                    {age !== null ? `${age} yrs` : '—'}
+                  </div>
+                </div>
+              </Field>
+
+              {/* Gender */}
+              <Field icon={<Users2 className="w-4 h-4" />} label="Gender">
+                <div className="grid grid-cols-2 gap-2">
+                  {(['male', 'female', 'other', 'prefer_not_to_say'] as const).map((g) => {
+                    const labels: Record<typeof g, string> = {
+                      male: 'Male',
+                      female: 'Female',
+                      other: 'Other',
+                      prefer_not_to_say: 'Prefer not to say',
+                    };
+                    const active = gender === g;
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setGender(active ? null : g)}
+                        className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors text-left ${
+                          active
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-input bg-background text-foreground hover:bg-muted'
+                        }`}
+                      >
+                        {labels[g]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
+
+              {/* Save */}
+              <button
+                onClick={handleSave}
+                disabled={!canSave}
+                className="w-full mt-2 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                {saving ? 'Saving…' : 'Save changes'}
+              </button>
+            </>
+          )}
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+function Field({
+  icon, label, hint, children,
+}: { icon: React.ReactNode; label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <Label className="flex items-center gap-1.5 text-xs font-semibold text-foreground mb-1.5">
+        <span className="text-muted-foreground">{icon}</span>
+        {label}
+      </Label>
+      {children}
+      {hint && <p className="text-[11px] text-muted-foreground mt-1 leading-snug">{hint}</p>}
+    </div>
+  );
+}

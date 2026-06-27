@@ -5,8 +5,9 @@ import {
   ChevronRight, Sparkles, ShieldCheck, Store, PlusCircle, Languages, ChevronLeft,
   Moon, Info, Trash2, Heart, Briefcase, Wrench, Phone, Newspaper, School,
   Building2, Landmark, Stethoscope, Truck, Search, Users, Award, Coins,
-  ClipboardCheck, Zap, MapPinned, Megaphone
+  ClipboardCheck, Zap, MapPinned, Megaphone, Pencil, UserCog
 } from 'lucide-react';
+import { EditProfileDrawer } from '@/components/EditProfileDrawer';
 import { useAuth } from '@/hooks/useAuth';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { toast } from 'sonner';
@@ -105,6 +106,7 @@ export function UserMenuDrawer() {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [notifEnabled, setNotifEnabled] = useState(false);
   const { user, isAdmin, isShopkeeper, signOut } = useAuth();
   const navigate = useNavigate();
@@ -222,6 +224,17 @@ export function UserMenuDrawer() {
                   <p className="text-xs text-muted-foreground mt-0.5">{t('user.guestMode')}</p>
                 )}
               </div>
+
+              {user && (
+                <button
+                  onClick={() => { setOpen(false); setEditOpen(true); }}
+                  aria-label="Edit profile"
+                  className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold text-primary border-primary/30 bg-primary/5 hover:bg-primary/10 active:scale-95 transition-all"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit
+                </button>
+              )}
             </div>
 
             {!user && (
@@ -283,6 +296,14 @@ export function UserMenuDrawer() {
           <MenuDivider />
 
           <div className="py-1">
+            {user && (
+              <MenuRow
+                icon={<UserCog className="w-4 h-4" />}
+                label="Edit profile"
+                desc="Username, mobile, birthday & gender"
+                onClick={() => { setOpen(false); setEditOpen(true); }}
+              />
+            )}
             <MenuRow
               icon={<Settings className="w-4 h-4" />}
               label={t('user.menu.settings')}
@@ -612,6 +633,9 @@ export function UserMenuDrawer() {
           </div>
         </DrawerContent>
       </Drawer>
+
+      {/* ── Edit Profile Drawer ── */}
+      <EditProfileDrawer open={editOpen} onOpenChange={setEditOpen} />
     </>
   );
 }

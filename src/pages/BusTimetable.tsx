@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone, MapPin } from 'lucide-react';
+import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone, MapPin, RefreshCw, X, Inbox } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PageSeo } from '@/components/seo/PageSeo';
@@ -91,7 +91,13 @@ export default function BusTimetable() {
     return () => window.clearInterval(id);
   }, []);
 
-  const { data: rows = [], isLoading } = useQuery({
+  const {
+    data: rows = [],
+    isLoading,
+    isError: rowsError,
+    refetch: refetchRows,
+    isFetching: rowsFetching,
+  } = useQuery({
     queryKey: ['bus_timetable_public'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -104,6 +110,7 @@ export default function BusTimetable() {
       return (data || []) as Row[];
     },
     staleTime: 5 * 60_000,
+    retry: 1,
   });
 
   // Admin-editable bus stand info (table: bus_stand_info, single row id=1).
@@ -386,14 +393,70 @@ export default function BusTimetable() {
         )}
 
         {isLoading ? (
-          <div className="space-y-2">
+          <div
+            className="space-y-2"
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            aria-label={t('bus.loading')}
+          >
+            <span className="sr-only">{t('bus.loading')}</span>
             {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="rounded-xl border border-border h-16 skeleton-shimmer" />
+              <div key={i} className="rounded-xl border border-border h-16 skeleton-shimmer" aria-hidden="true" />
             ))}
           </div>
+        ) : rowsError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center"
+          >
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center mb-3">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <p className="font-semibold text-foreground">{t('bus.loadErrorTitle')}</p>
+            <p className="text-sm text-muted-foreground mt-1">{t('bus.loadErrorHint')}</p>
+            <button
+              onClick={() => refetchRows()}
+              disabled={rowsFetching}
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 disabled:opacity-60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RefreshCw className={cn('w-4 h-4', rowsFetching && 'animate-spin')} />
+              {t('bus.retry')}
+            </button>
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card p-6 text-center">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center mb-3">
+              <Bus className="w-6 h-6" />
+            </div>
+            <p className="font-semibold text-foreground">{t('bus.noDataTitle')}</p>
+            <p className="text-sm text-muted-foreground mt-1">{t('bus.noDataHint')}</p>
+            {standPhoneTel && (
+              <a
+                href={`tel:${standPhoneTel}`}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-colors"
+              >
+                <Phone className="w-4 h-4" />
+                {t('bus.callStand')}
+              </a>
+            )}
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-12 text-sm text-muted-foreground">
-            {t('bus.empty')}
+          <div className="rounded-xl border border-border bg-card p-6 text-center">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center mb-3">
+              <Inbox className="w-6 h-6" />
+            </div>
+            <p className="font-semibold text-foreground">{t('bus.searchEmptyTitle')}</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {t('bus.searchEmptyHint', { q: debounced.trim() })}
+            </p>
+            <button
+              onClick={() => setSearch('')}
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="w-4 h-4" />
+              {t('bus.clearSearch')}
+            </button>
           </div>
         ) : (
           <div className="flex gap-3">
