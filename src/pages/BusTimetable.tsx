@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone } from 'lucide-react';
+import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone, MapPin } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PageSeo } from '@/components/seo/PageSeo';
@@ -88,22 +88,31 @@ export default function BusTimetable() {
     staleTime: 5 * 60_000,
   });
 
-  // Admin-editable bus stand phone (table: bus_stand_info, single row id=1).
+  // Admin-editable bus stand info (table: bus_stand_info, single row id=1).
   const { data: standInfo } = useQuery({
     queryKey: ['bus_stand_info'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('bus_stand_info')
-        .select('phone')
+        .select('phone, address, maps_url')
         .eq('id', 1)
         .maybeSingle();
       if (error) throw error;
-      return (data || null) as { phone: string | null } | null;
+      return (data || null) as { phone: string | null; address: string | null; maps_url: string | null } | null;
     },
     staleTime: 10 * 60_000,
   });
   const standPhoneRaw = standInfo?.phone?.trim() || '';
   const standPhoneTel = standPhoneRaw.replace(/[^\d+]/g, '');
+  const standAddress = standInfo?.address?.trim() || '';
+  const standMapsUrl = (() => {
+    const direct = standInfo?.maps_url?.trim();
+    if (direct) return direct;
+    if (standAddress) {
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(standAddress)}`;
+    }
+    return '';
+  })();
 
   // Citywide "leaving soon" — flatten + sort by time, keep next 8.
   const upcoming = useMemo<UpcomingDeparture[]>(() => {
@@ -210,10 +219,39 @@ export default function BusTimetable() {
               <p className="text-[11px] sm:text-xs text-primary-foreground/80 leading-tight truncate">{t('bus.subheading')}</p>
             </div>
           </div>
-          <span className="text-[10px] uppercase tracking-wider text-primary-foreground/80 tabular-nums shrink-0">
+          <span className="hidden sm:inline text-[10px] uppercase tracking-wider text-primary-foreground/80 tabular-nums shrink-0">
             {t('bus.asOf')} {formatNowLabel(nowMin)}
           </span>
         </div>
+        {(standPhoneTel || standMapsUrl) && (
+          <div className="max-w-3xl mx-auto px-4 pb-2 flex items-center gap-2">
+            {standPhoneTel && (
+              <a
+                href={`tel:${standPhoneTel}`}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary-foreground text-primary px-3 py-2 font-semibold text-sm shadow-sm hover:bg-primary-foreground/90 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60"
+                aria-label={`${t('bus.callStand')} ${standPhoneRaw}`}
+              >
+                <Phone className="w-4 h-4" />
+                <span className="sm:hidden">{t('bus.callStandShort')}</span>
+                <span className="hidden sm:inline">{t('bus.callStand')}</span>
+                <span className="tabular-nums opacity-80 hidden sm:inline">· {standPhoneRaw}</span>
+              </a>
+            )}
+            {standMapsUrl && (
+              <a
+                href={standMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary-foreground/10 text-primary-foreground border border-primary-foreground/30 px-3 py-2 font-semibold text-sm hover:bg-primary-foreground/20 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60"
+                aria-label={t('bus.openMaps')}
+              >
+                <MapPin className="w-4 h-4" />
+                <span className="sm:hidden">{t('bus.openMapsShort')}</span>
+                <span className="hidden sm:inline">{t('bus.openMaps')}</span>
+              </a>
+            )}
+          </div>
+        )}
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-4">
@@ -390,19 +428,7 @@ export default function BusTimetable() {
           </div>
         )}
 
-        {standPhoneTel && (
-          <a
-            href={`tel:${standPhoneTel}`}
-            className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-3 font-semibold text-sm shadow-md hover:bg-primary/90 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={`${t('bus.callStand')} ${standPhoneRaw}`}
-          >
-            <Phone className="w-4 h-4" />
-            <span>{t('bus.callStand')}</span>
-            <span className="tabular-nums opacity-90">· {standPhoneRaw}</span>
-          </a>
-        )}
-
-        <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
           <AlertTriangle className="w-3 h-3" />
           <span>{t('bus.disclaimer')}</span>
         </div>

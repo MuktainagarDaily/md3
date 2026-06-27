@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Bus, Plus, Pencil, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Bus, Plus, Pencil, Trash2, Eye, EyeOff, MapPin, Phone } from 'lucide-react';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
 import { EmptyState } from './_shared/EmptyState';
 import { MarathiMirrorField } from '@/components/shared/MarathiMirrorField';
@@ -94,6 +94,9 @@ export function BusTimetableTab() {
           <Plus className="w-4 h-4" /> Add destination
         </button>
       </div>
+
+      <StandInfoEditor />
+
 
       {isLoading ? (
         <div className="space-y-2">
@@ -315,5 +318,118 @@ function BusRowModal({ row, onClose, onSaved }: { row: Row | null; onClose: () =
         </div>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bus stand info editor — phone, address, and Google Maps URL used by the
+// public BusTimetable header (sticky Call + Open on Google Maps buttons).
+// Single-row table (bus_stand_info, id=1) seeded via SQL patch.
+// ---------------------------------------------------------------------------
+function StandInfoEditor() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-bus-stand-info'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('bus_stand_info')
+        .select('phone, address, maps_url')
+        .eq('id', 1)
+        .maybeSingle();
+      if (error) throw error;
+      return (data || { phone: '', address: '', maps_url: '' }) as {
+        phone: string | null; address: string | null; maps_url: string | null;
+      };
+    },
+  });
+
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [mapsUrl, setMapsUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  if (data && !hydrated) {
+    setPhone(data.phone || '');
+    setAddress(data.address || '');
+    setMapsUrl(data.maps_url || '');
+    setHydrated(true);
+  }
+
+  const handleSave = async () => {
+    setSaving(true);
+    const payload = {
+      id: 1,
+      phone: phone.trim() || null,
+      address: address.trim() || null,
+      maps_url: mapsUrl.trim() || null,
+    };
+    const { error } = await supabase.from('bus_stand_info').upsert(payload, { onConflict: 'id' });
+    setSaving(false);
+    if (error) { toast({ title: 'Save failed', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Bus stand info updated' });
+    qc.invalidateQueries({ queryKey: ['admin-bus-stand-info'] });
+    qc.invalidateQueries({ queryKey: ['bus_stand_info'] });
+  };
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-3 space-y-3">
+      <div>
+        <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 text-primary" /> Bus stand contact &amp; location
+        </h3>
+        <p className="text-[11px] text-muted-foreground">
+          Powers the sticky Call &amp; “Open on Google Maps” buttons on the public Bus Timetable page.
+        </p>
+      </div>
+      {isLoading ? (
+        <div className="h-20 rounded-lg skeleton-shimmer" />
+      ) : (
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1 flex items-center gap-1">
+              <Phone className="w-3 h-3" /> Phone
+            </label>
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="02583234225"
+              className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Google Maps URL</label>
+            <input
+              value={mapsUrl}
+              onChange={(e) => setMapsUrl(e.target.value)}
+              placeholder="https://maps.google.com/?q=…"
+              className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold mb-1">Address</label>
+            <input
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Muktainagar Bus Stand, Jalgaon, Maharashtra 425306"
+              className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <p className="text-[10px] text-muted-foreground mt-1">
+              If no Maps URL is set, the public page builds one from this address.
+            </p>
+          </div>
+        </div>
+      )}
+      <div className="flex justify-end">
+        <button
+          onClick={handleSave}
+          disabled={saving || isLoading}
+          className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 disabled:opacity-60"
+        >
+          {saving ? 'Saving…' : 'Save stand info'}
+        </button>
+      </div>
+    </section>
   );
 }
