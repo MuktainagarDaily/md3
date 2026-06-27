@@ -87,6 +87,8 @@
   "bus.callStandShort": "Call",
   "bus.openMaps": "Open on Google Maps",
   "bus.openMapsShort": "Maps",
+  "bus.standInfoError": "Couldn't load stand info",
+  "bus.retry": "Retry",
   "bus.leavingSoon": "Leaving soon",
   "bus.noUpcoming": "No more buses today",
   "bus.asOf": "As of",

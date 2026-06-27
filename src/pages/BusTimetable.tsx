@@ -89,7 +89,14 @@ export default function BusTimetable() {
   });
 
   // Admin-editable bus stand info (table: bus_stand_info, single row id=1).
-  const { data: standInfo } = useQuery({
+  // We track loading/error explicitly so the sticky header never flashes
+  // empty action buttons or shows stale data after a failed refetch.
+  const {
+    data: standInfo,
+    isLoading: standLoading,
+    isError: standError,
+    refetch: refetchStand,
+  } = useQuery({
     queryKey: ['bus_stand_info'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -101,13 +108,34 @@ export default function BusTimetable() {
       return (data || null) as { phone: string | null; address: string | null; maps_url: string | null } | null;
     },
     staleTime: 10 * 60_000,
+    retry: 1,
   });
-  const standPhoneRaw = standInfo?.phone?.trim() || '';
+  const standReady = !standLoading && !standError;
+  const standPhoneRaw = standReady ? (standInfo?.phone?.trim() || '') : '';
   const standPhoneTel = standPhoneRaw.replace(/[^\d+]/g, '');
-  const standAddress = standInfo?.address?.trim() || '';
+  const standAddress = standReady ? (standInfo?.address?.trim() || '') : '';
   const standMapsUrl = (() => {
+    if (!standReady) return '';
     const direct = standInfo?.maps_url?.trim();
-    if (direct) return direct;
+    if (direct) {
+      // Whitelist Google hosts to keep tel:/javascript:/random URLs out of
+      // the public sticky button.
+      try {
+        const u = new URL(direct);
+        const host = u.hostname.toLowerCase();
+        const ok =
+          (u.protocol === 'https:' || u.protocol === 'http:') &&
+          (host === 'maps.google.com' ||
+            host === 'www.google.com' ||
+            host === 'google.com' ||
+            host === 'maps.app.goo.gl' ||
+            host === 'goo.gl' ||
+            host.endsWith('.google.com'));
+        if (ok) return direct;
+      } catch {
+        // fall through to address-based fallback
+      }
+    }
     if (standAddress) {
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(standAddress)}`;
     }
@@ -223,7 +251,25 @@ export default function BusTimetable() {
             {t('bus.asOf')} {formatNowLabel(nowMin)}
           </span>
         </div>
-        {(standPhoneTel || standMapsUrl) && (
+        {standLoading ? (
+          <div className="max-w-3xl mx-auto px-4 pb-2 flex items-center gap-2" aria-hidden="true">
+            <div className="flex-1 h-9 rounded-lg bg-primary-foreground/20 animate-pulse" />
+            <div className="flex-1 h-9 rounded-lg bg-primary-foreground/10 animate-pulse" />
+          </div>
+        ) : standError ? (
+          <div className="max-w-3xl mx-auto px-4 pb-2 flex items-center justify-between gap-2 text-[11px] text-primary-foreground/90">
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              {t('bus.standInfoError')}
+            </span>
+            <button
+              onClick={() => refetchStand()}
+              className="px-2 py-1 rounded-md bg-primary-foreground/15 hover:bg-primary-foreground/25 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60"
+            >
+              {t('bus.retry')}
+            </button>
+          </div>
+        ) : (standPhoneTel || standMapsUrl) ? (
           <div className="max-w-3xl mx-auto px-4 pb-2 flex items-center gap-2">
             {standPhoneTel && (
               <a
@@ -251,7 +297,7 @@ export default function BusTimetable() {
               </a>
             )}
           </div>
-        )}
+        ) : null}
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-4">

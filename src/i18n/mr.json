@@ -87,6 +87,8 @@
   "bus.callStandShort": "कॉल",
   "bus.openMaps": "Google नकाशावर उघडा",
   "bus.openMapsShort": "नकाशा",
+  "bus.standInfoError": "स्टँड माहिती लोड झाली नाही",
+  "bus.retry": "पुन्हा प्रयत्न करा",
   "bus.leavingSoon": "लवकरच सुटणाऱ्या",
   "bus.noUpcoming": "आज आणखी बस नाहीत",
   "bus.asOf": "वेळ",

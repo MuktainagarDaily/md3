@@ -1,11 +1,60 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Bus, Plus, Pencil, Trash2, Eye, EyeOff, MapPin, Phone } from 'lucide-react';
+import { Bus, Plus, Pencil, Trash2, Eye, EyeOff, MapPin, Phone, AlertCircle } from 'lucide-react';
+import { z } from 'zod';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
 import { EmptyState } from './_shared/EmptyState';
 import { MarathiMirrorField } from '@/components/shared/MarathiMirrorField';
 import { useToast } from '@/hooks/use-toast';
+
+// Bus stand info validation schema — phone is digits/+/spaces/dashes/parens,
+// 7–20 chars after stripping; address is non-trivial free text; maps_url
+// must be a Google Maps host when provided so we never tel:/javascript: it.
+const PHONE_RE = /^[\d+()\-\s]{7,20}$/;
+const standInfoSchema = z.object({
+  phone: z
+    .string()
+    .trim()
+    .max(20, 'Phone must be 20 characters or fewer')
+    .refine((v) => v === '' || PHONE_RE.test(v), {
+      message: 'Use digits, +, -, spaces, or parentheses only (7–20 chars)',
+    })
+    .refine((v) => v === '' || v.replace(/\D/g, '').length >= 7, {
+      message: 'Phone must have at least 7 digits',
+    }),
+  address: z
+    .string()
+    .trim()
+    .max(300, 'Address must be 300 characters or fewer')
+    .refine((v) => v === '' || v.length >= 6, {
+      message: 'Address must be at least 6 characters',
+    }),
+  maps_url: z
+    .string()
+    .trim()
+    .max(2000, 'Maps URL is too long')
+    .refine((v) => {
+      if (!v) return true;
+      try {
+        const u = new URL(v);
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+        const host = u.hostname.toLowerCase();
+        return (
+          host === 'maps.google.com' ||
+          host === 'www.google.com' ||
+          host === 'google.com' ||
+          host === 'maps.app.goo.gl' ||
+          host === 'goo.gl' ||
+          host.endsWith('.google.com')
+        );
+      } catch {
+        return false;
+      }
+    }, { message: 'Must be a valid Google Maps URL (google.com or maps.app.goo.gl)' }),
+});
+type StandInfoErrors = Partial<Record<'phone' | 'address' | 'maps_url', string>>;
+
 
 interface Row {
   id: string;
@@ -329,7 +378,7 @@ function BusRowModal({ row, onClose, onSaved }: { row: Row | null; onClose: () =
 function StandInfoEditor() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: loadError, refetch, isFetching } = useQuery({
     queryKey: ['admin-bus-stand-info'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -349,6 +398,7 @@ function StandInfoEditor() {
   const [mapsUrl, setMapsUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [errors, setErrors] = useState<StandInfoErrors>({});
 
   if (data && !hydrated) {
     setPhone(data.phone || '');
@@ -358,12 +408,32 @@ function StandInfoEditor() {
   }
 
   const handleSave = async () => {
+    const parsed = standInfoSchema.safeParse({
+      phone: phone.trim(),
+      address: address.trim(),
+      maps_url: mapsUrl.trim(),
+    });
+    if (!parsed.success) {
+      const next: StandInfoErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof StandInfoErrors | undefined;
+        if (key && !next[key]) next[key] = issue.message;
+      }
+      setErrors(next);
+      toast({
+        title: 'Please fix the highlighted fields',
+        description: Object.values(next).join(' · '),
+        variant: 'destructive',
+      });
+      return;
+    }
+    setErrors({});
     setSaving(true);
     const payload = {
       id: 1,
-      phone: phone.trim() || null,
-      address: address.trim() || null,
-      maps_url: mapsUrl.trim() || null,
+      phone: parsed.data.phone || null,
+      address: parsed.data.address || null,
+      maps_url: parsed.data.maps_url || null,
     };
     const { error } = await supabase.from('bus_stand_info').upsert(payload, { onConflict: 'id' });
     setSaving(false);
@@ -372,6 +442,11 @@ function StandInfoEditor() {
     qc.invalidateQueries({ queryKey: ['admin-bus-stand-info'] });
     qc.invalidateQueries({ queryKey: ['bus_stand_info'] });
   };
+
+  const fieldClass = (k: keyof StandInfoErrors) =>
+    `w-full px-3 py-2 rounded-lg border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring ${
+      errors[k] ? 'border-destructive' : 'border-input'
+    }`;
 
   return (
     <section className="rounded-xl border border-border bg-card p-3 space-y-3">
@@ -385,6 +460,19 @@ function StandInfoEditor() {
       </div>
       {isLoading ? (
         <div className="h-20 rounded-lg skeleton-shimmer" />
+      ) : loadError ? (
+        <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-xs text-destructive flex items-start justify-between gap-2">
+          <span className="flex items-start gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            Failed to load stand info. {(loadError as Error).message}
+          </span>
+          <button
+            onClick={() => refetch()}
+            className="text-xs font-semibold underline shrink-0"
+          >
+            Retry
+          </button>
+        </div>
       ) : (
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
@@ -393,38 +481,52 @@ function StandInfoEditor() {
             </label>
             <input
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => { setPhone(e.target.value); if (errors.phone) setErrors((p) => ({ ...p, phone: undefined })); }}
               placeholder="02583234225"
-              className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              maxLength={20}
+              inputMode="tel"
+              aria-invalid={!!errors.phone}
+              className={fieldClass('phone')}
             />
+            {errors.phone && <p className="text-[10px] text-destructive mt-1">{errors.phone}</p>}
           </div>
           <div>
             <label className="block text-xs font-semibold mb-1">Google Maps URL</label>
             <input
               value={mapsUrl}
-              onChange={(e) => setMapsUrl(e.target.value)}
+              onChange={(e) => { setMapsUrl(e.target.value); if (errors.maps_url) setErrors((p) => ({ ...p, maps_url: undefined })); }}
               placeholder="https://maps.google.com/?q=…"
-              className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              maxLength={2000}
+              inputMode="url"
+              aria-invalid={!!errors.maps_url}
+              className={fieldClass('maps_url')}
             />
+            {errors.maps_url && <p className="text-[10px] text-destructive mt-1">{errors.maps_url}</p>}
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold mb-1">Address</label>
             <input
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => { setAddress(e.target.value); if (errors.address) setErrors((p) => ({ ...p, address: undefined })); }}
               placeholder="Muktainagar Bus Stand, Jalgaon, Maharashtra 425306"
-              className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              maxLength={300}
+              aria-invalid={!!errors.address}
+              className={fieldClass('address')}
             />
-            <p className="text-[10px] text-muted-foreground mt-1">
-              If no Maps URL is set, the public page builds one from this address.
-            </p>
+            {errors.address ? (
+              <p className="text-[10px] text-destructive mt-1">{errors.address}</p>
+            ) : (
+              <p className="text-[10px] text-muted-foreground mt-1">
+                If no Maps URL is set, the public page builds one from this address.
+              </p>
+            )}
           </div>
         </div>
       )}
       <div className="flex justify-end">
         <button
           onClick={handleSave}
-          disabled={saving || isLoading}
+          disabled={saving || isLoading || isFetching || !!loadError}
           className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90 disabled:opacity-60"
         >
           {saving ? 'Saving…' : 'Save stand info'}
@@ -433,3 +535,4 @@ function StandInfoEditor() {
     </section>
   );
 }
+
