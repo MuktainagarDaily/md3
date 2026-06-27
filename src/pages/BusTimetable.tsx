@@ -4,8 +4,10 @@ import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone, MapP
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PageSeo } from '@/components/seo/PageSeo';
+import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { useT } from '@/i18n';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { cn } from '@/lib/utils';
 
 interface Row {
   id: string;
@@ -263,9 +265,12 @@ export default function BusTimetable() {
               <p className="text-[11px] sm:text-xs text-primary-foreground/80 leading-tight truncate">{t('bus.subheading')}</p>
             </div>
           </div>
-          <span className="hidden sm:inline text-[10px] uppercase tracking-wider text-primary-foreground/80 tabular-nums shrink-0">
-            {t('bus.asOf')} {formatNowLabel(nowMin)}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden sm:inline text-[10px] uppercase tracking-wider text-primary-foreground/80 tabular-nums">
+              {t('bus.asOf')} {formatNowLabel(nowMin)}
+            </span>
+            <UserMenuDrawer />
+          </div>
         </div>
         {standLoading ? (
           <div className="max-w-3xl mx-auto px-4 pb-2 flex items-center gap-2" aria-hidden="true">
@@ -346,7 +351,7 @@ export default function BusTimetable() {
                       <span className="text-[11px] font-semibold text-primary tabular-nums">{formatTime(u.time)}</span>
                       <ArrowRight className="w-3 h-3 text-muted-foreground" />
                     </div>
-                    <div className="text-sm font-semibold text-foreground truncate leading-tight">{u.destination}</div>
+                    <div className={cn("font-semibold text-foreground truncate leading-tight", locale === 'mr' ? "text-base" : "text-sm")}>{u.destination}</div>
                     <div className="text-[10px] text-muted-foreground tabular-nums">{formatUntil(u.minutesUntil)}</div>
                   </button>
                 ))}
@@ -447,7 +452,7 @@ export default function BusTimetable() {
                       </span>
                     )}
                     <div className="flex items-baseline justify-between gap-2 mb-2">
-                      <h3 className="font-bold text-sm sm:text-base text-foreground truncate">{dest}</h3>
+                      <h3 className={cn("font-bold text-foreground truncate", locale === 'mr' ? "text-base sm:text-lg" : "text-sm sm:text-base")}>{dest}</h3>
                       <span className="text-[10px] uppercase tracking-wider text-muted-foreground shrink-0 tabular-nums">
                         {times.length} {times.length === 1 ? t('bus.tripOne') : t('bus.tripMany')}
                       </span>

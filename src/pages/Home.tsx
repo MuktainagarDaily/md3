@@ -28,6 +28,7 @@ import { useLocalizeCategoryName, useLocalizedShop, useShopTranslations, useCate
 import { buildShopFuse, fuzzySearchShops } from '@/lib/fuzzySearch';
 import { HighlightedText } from '@/components/shared/HighlightedText';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { cn } from '@/lib/utils';
 
 function HomeSuggestionRow({ shop: rawShop, query, onPick, localizeCat }: { shop: any; query: string; onPick: (path: string) => void; localizeCat: (id: string | null | undefined, fallback: string) => string }) {
   const shop = useLocalizedShop(rawShop) || rawShop;
@@ -78,6 +79,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
   const open = isShopOpen(shop);
   const [imgError, setImgError] = useState(false);
   const shopPath = shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`;
+  const { locale } = useT();
 
   const logEngagement = async (type: 'call' | 'whatsapp') => {
     try {
@@ -159,7 +161,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
         </div>
       )}
       <div className="flex flex-col gap-1.5 p-3 pt-2 flex-1 min-h-0">
-        <p className="text-xs font-bold text-foreground leading-tight line-clamp-2 w-full">{shop.name}</p>
+        <p className={cn("font-bold text-foreground leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-sm" : "text-xs")}>{shop.name}</p>
         {shop.area && (
           <p className="text-[10px] text-muted-foreground leading-tight flex items-center gap-1">
             <MapPin className="w-2.5 h-2.5 shrink-0" />
@@ -256,7 +258,7 @@ export default function Home() {
   const [sheetVerifiedOnly, setSheetVerifiedOnly] = useState(false);
 
   const navigate = useNavigate();
-  const { t } = useT();
+  const { t, locale } = useT();
   const localizeCat = useLocalizeCategoryName();
   const searchRef = useRef<HTMLInputElement>(null);
   const categorySectionRef = useRef<HTMLElement>(null);
@@ -783,7 +785,7 @@ export default function Home() {
                   >
                     <SectionIcon name={s.k} className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
                   </div>
-                  <span className="text-[10px] sm:text-xs font-semibold text-foreground text-center leading-tight line-clamp-2 w-full">
+                  <span className={cn("font-semibold text-foreground text-center leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs")}>
                     {t(`home.sections.${s.k}`)}
                   </span>
                 </button>
@@ -869,7 +871,7 @@ export default function Home() {
                       >
                         <CategoryIcon name={cat.name} className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
                       </div>
-                      <span className="text-[10px] sm:text-xs font-semibold text-foreground text-center leading-tight line-clamp-2 w-full">
+                      <span className={cn("font-semibold text-foreground text-center leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs")}>
                         {localizeCat(cat.id, cat.name)}
                       </span>
                     </button>
