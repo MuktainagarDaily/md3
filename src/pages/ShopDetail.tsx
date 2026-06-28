@@ -203,15 +203,24 @@ export default function ShopDetail() {
     if (navigator.share) {
       try {
         await navigator.share(shareData);
-      } catch {
-        // User cancelled share — no-op
+      } catch (err: any) {
+        // User cancellation surfaces as AbortError — stay silent.
+        // Real failures (permission, no target picked on some browsers) fall
+        // through to a clipboard fallback so the user is never left guessing.
+        if (err?.name === 'AbortError') return;
+        try {
+          await navigator.clipboard.writeText(url);
+          toast.message(t('shop.shareFailed') || 'Couldn\'t share — link copied instead');
+        } catch {
+          toast.error(t('shop.shareError') || 'Couldn\'t share or copy link');
+        }
       }
     } else {
       try {
         await navigator.clipboard.writeText(url);
-        toast.success('Link copied to clipboard!');
+        toast.success(t('shop.shareCopied') || 'Link copied to clipboard!');
       } catch {
-        toast.error('Could not copy link');
+        toast.error(t('shop.shareError') || 'Could not copy link');
       }
     }
   };

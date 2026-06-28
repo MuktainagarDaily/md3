@@ -2,11 +2,13 @@ import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone, MapPin, RefreshCw, X, Inbox } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { PageSeo } from '@/components/seo/PageSeo';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { useT } from '@/i18n';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { canDialTel } from '@/lib/engagement';
 import { cn } from '@/lib/utils';
 
 interface Row {
@@ -78,6 +80,10 @@ export default function BusTimetable() {
   const [search, setSearch] = useState('');
   const debounced = useDebouncedValue(search, 200);
   const listRef = useRef<HTMLUListElement | null>(null);
+  // aria-live announcement string; replaced on every jump so AT users
+  // hear "Jumped to Akola — next bus at 7:30 AM" even though the
+  // scroll itself is silent.
+  const [liveMsg, setLiveMsg] = useState('');
 
   const [nowMin, setNowMin] = useState<number>(() => {
     const d = new Date();
@@ -223,8 +229,16 @@ export default function BusTimetable() {
       window.scrollTo({ top, behavior: 'smooth' });
       el.classList.add('ring-2', 'ring-primary');
       window.setTimeout(() => el.classList.remove('ring-2', 'ring-primary'), 1600);
+      // Announce to SR users — find the destination + matching upcoming chip.
+      const row = rows.find((r) => r.id === rowId);
+      const u = upcoming.find((x) => x.rowId === rowId);
+      if (row) {
+        const dest = locale === 'mr' && row.destination_mr ? row.destination_mr : row.destination;
+        const time = u ? formatTime(u.time) : '';
+        setLiveMsg(time ? t('bus.jumpedTo', { dest, time }) : dest);
+      }
     }
-  }, []);
+  }, [rows, upcoming, locale, t]);
 
   const jsonLd = useMemo(() => ({
     '@context': 'https://schema.org',
@@ -244,6 +258,17 @@ export default function BusTimetable() {
     return t('bus.hrLeft', { h: Math.floor(n / 60), m: n % 60 });
   };
 
+  // Surface feedback for the stand-call action so desktop users — where
+  // tel: opens nothing visible — at least see the number to dial manually.
+  const handleStandCall = useCallback(() => {
+    if (!standPhoneRaw) return;
+    if (canDialTel()) {
+      toast.success(t('bus.callingStand', { phone: standPhoneRaw }));
+    } else {
+      toast.info(t('bus.callDesktop', { phone: standPhoneRaw }), { duration: 6000 });
+    }
+  }, [standPhoneRaw, t]);
+
   // Track which letters we've already labelled while rendering.
   const seenLetters = new Set<string>();
 
@@ -255,6 +280,10 @@ export default function BusTimetable() {
         path="/bus-timetable"
         jsonLd={jsonLd}
       />
+
+      {/* Screen-reader announcement region for jump-to-row actions */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{liveMsg}</div>
+
 
       <header className="sticky top-0 z-30 bg-primary text-primary-foreground shadow-md">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
@@ -302,6 +331,7 @@ export default function BusTimetable() {
             {standPhoneTel && (
               <a
                 href={`tel:${standPhoneTel}`}
+                onClick={handleStandCall}
                 className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary-foreground text-primary px-3 py-2 font-semibold text-sm shadow-sm hover:bg-primary-foreground/90 active:scale-[0.99] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60"
                 aria-label={`${t('bus.callStand')} ${standPhoneRaw}`}
               >
@@ -434,6 +464,7 @@ export default function BusTimetable() {
             {standPhoneTel && (
               <a
                 href={`tel:${standPhoneTel}`}
+                onClick={handleStandCall}
                 className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-colors"
               >
                 <Phone className="w-4 h-4" />

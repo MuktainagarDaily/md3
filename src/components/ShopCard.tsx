@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Phone, MessageCircle, MapPin, Clock, ShieldCheck } from 'lucide-react';
+import { toast } from 'sonner';
 import { formatTime } from '@/lib/shopUtils';
+import { logShopEngagement, canDialTel } from '@/lib/engagement';
 import { ShopImage } from '@/components/shared/ShopImage';
 import { StatusChip } from '@/components/shared/StatusChip';
 import { haptic } from '@/lib/uxUtils';
@@ -163,7 +165,16 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
           {shop.phone && (
             <a
               href={`tel:${shop.phone}`}
-              onClick={() => haptic('press')}
+              onClick={() => {
+                haptic('press');
+                logShopEngagement(shop.id, 'call');
+                if (canDialTel()) {
+                  toast.success(t('shop.calling', { name: shop.name }));
+                } else {
+                  toast.info(t('shop.callDesktop', { phone: shop.phone! }), { duration: 6000 });
+                }
+              }}
+              aria-label={`${t('shop.call')} ${shop.name} ${shop.phone}`}
               className="flex-1 flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold active:scale-95 transition-all"
               style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}
             >
@@ -175,7 +186,12 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
               href={`https://wa.me/${waNumber}`}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => haptic('press')}
+              onClick={() => {
+                haptic('press');
+                logShopEngagement(shop.id, 'whatsapp');
+                toast.success(t('shop.openingWhatsApp'));
+              }}
+              aria-label={`${t('shop.whatsapp')} ${shop.name}`}
               className="flex-1 flex items-center justify-center gap-1.5 text-white min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold active:scale-95 transition-all"
               style={{ background: '#25D366' }}
             >
@@ -187,7 +203,12 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
               href={mapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => haptic('tap')}
+              onClick={() => {
+                haptic('tap');
+                logShopEngagement(shop.id, 'directions');
+                toast.success(t('shop.openingMaps'));
+              }}
+              aria-label={`${t('shop.directions')} ${shop.name}`}
               className="flex-1 flex items-center justify-center gap-1.5 text-white min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold active:scale-95 transition-all"
               style={{ background: 'hsl(211 100% 45%)' }}
             >

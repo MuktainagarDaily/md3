@@ -29,6 +29,7 @@ import { buildShopFuse, fuzzySearchShops } from '@/lib/fuzzySearch';
 import { HighlightedText } from '@/components/shared/HighlightedText';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 
 function HomeSuggestionRow({ shop: rawShop, query, onPick, localizeCat }: { shop: any; query: string; onPick: (path: string) => void; localizeCat: (id: string | null | undefined, fallback: string) => string }) {
   const shop = useLocalizedShop(rawShop) || rawShop;
@@ -498,8 +499,10 @@ export default function Home() {
       (c) => c.name.toLowerCase() === q.toLowerCase()
     );
     if (matchedCat) {
+      toast.message(t('home.openingCategory', { name: matchedCat.name }));
       navigate(`/shops?category=${encodeURIComponent(matchedCat.name)}`);
     } else {
+      toast.message(t('home.searching', { q }));
       navigate(`/shops?search=${encodeURIComponent(q)}`);
     }
   };
@@ -660,7 +663,10 @@ export default function Home() {
                     shop={shop}
                     query={search}
                     localizeCat={localizeCat}
-                    onPick={(p) => navigate(p)}
+                    onPick={(p) => {
+                      toast.message(t('home.openingCategory', { name: shop.name }));
+                      navigate(p);
+                    }}
                   />
                 ))}
               </div>
@@ -854,7 +860,10 @@ export default function Home() {
                   return (
                     <button
                       key={cat.id}
-                      onClick={() => navigate(`/shops?category=${encodeURIComponent(cat.name)}`)}
+                      onClick={() => {
+                        toast.message(t('home.openingCategory', { name: cat.name }));
+                        navigate(`/shops?category=${encodeURIComponent(cat.name)}`);
+                      }}
                       className="group relative flex flex-col items-center gap-1.5 bg-card rounded-xl p-2.5 sm:p-3 border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 active:scale-[0.96]"
                     >
                       {count > 0 && (
