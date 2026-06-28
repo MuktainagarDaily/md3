@@ -73,7 +73,13 @@ export default function ResetPassword() {
                 <CheckCircle2 className="w-6 h-6 text-primary" />
               </div>
               <p className="font-semibold text-foreground mb-1">{t('resetPassword.done.title')}</p>
-              <p className="text-sm text-muted-foreground">{t('resetPassword.done.desc')}</p>
+              <p className="text-sm text-muted-foreground mb-4">{t('resetPassword.done.desc')}</p>
+              <button
+                onClick={() => navigate('/auth')}
+                className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg font-semibold text-sm hover:bg-primary/90 transition-colors"
+              >
+                {t('resetPassword.goSignIn')}
+              </button>
             </div>
           ) : hasRecoverySession === false ? (
             <div className="text-center py-4">

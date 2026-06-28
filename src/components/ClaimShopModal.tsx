@@ -78,7 +78,11 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
     });
     setSubmitting(false);
     if (error) { toast.error(error.message); return; }
-    toast.success(t('claim.toast.success'));
+    toast.success(t('claim.toast.success'), {
+      description: t('claim.toast.successDesc'),
+      action: { label: t('claim.toast.track'), onClick: () => navigate('/my-shop') },
+      duration: 8000,
+    });
     qc.invalidateQueries({ queryKey: ['my-claim', shopId] });
     onClose();
   }

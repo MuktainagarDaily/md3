@@ -141,7 +141,11 @@ export function UserMenuDrawer() {
         if (!k.startsWith('sb-') && !keepKeys.includes(k)) localStorage.removeItem(k);
       });
       sessionStorage.clear();
-      toast.success(t('user.settings.cacheCleared'));
+      toast.success(t('user.settings.cacheCleared'), {
+        description: t('user.settings.cacheClearedDesc'),
+        action: { label: t('user.settings.reload'), onClick: () => window.location.reload() },
+        duration: 8000,
+      });
     } catch {
       toast.error(t('user.settings.cacheClearFailed'));
     }
@@ -425,7 +429,22 @@ export function UserMenuDrawer() {
               right={
                 <Switch
                   checked={notifEnabled}
-                  onCheckedChange={(v) => {
+                  onCheckedChange={async (v) => {
+                    if (v && typeof window !== 'undefined' && 'Notification' in window) {
+                      // If user enables but OS/browser denied, surface it
+                      // explicitly — otherwise the toggle silently lies.
+                      let perm = Notification.permission;
+                      if (perm === 'default') {
+                        try { perm = await Notification.requestPermission(); } catch { /* ignore */ }
+                      }
+                      if (perm === 'denied') {
+                        toast.error(t('user.settings.notifBlocked'), {
+                          description: t('user.settings.notifBlockedDesc'),
+                          duration: 7000,
+                        });
+                        return; // do not flip switch
+                      }
+                    }
                     setNotifEnabled(v);
                     toast.message(v ? t('user.settings.notifEnabled') : t('user.settings.notifDisabled'), {
                       description: t('user.settings.notifSoon'),

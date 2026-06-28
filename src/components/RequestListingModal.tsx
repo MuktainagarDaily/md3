@@ -311,30 +311,7 @@ export function RequestListingModal({ onClose }: Props) {
 
 
   /* ── Submit ─────────────────────────────────────────────────── */
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validate()) return;
-    // Throttle: block rapid re-submits (impatient double-tap on slow
-    // networks). `saving` already disables the button, but a user can hit
-    // Enter on the keyboard before React flips state.
-    if (!checkCooldown('shop-request-submit', 3000)) {
-      toast.error(t('rate.tooFast'));
-      return;
-    }
-    setSaving(true);
-    let finalImageUrl = '';
-    try {
-      finalImageUrl = await uploadCroppedBlob();
-    } catch {
-      finalImageUrl = '';
-    }
-    // If the user attached a photo but upload failed, bail out instead of
-    // silently submitting a listing with no image.
-    if (croppedBlob && !finalImageUrl) {
-      setSaving(false);
-      toast.error(t('request.imageUploadFailed'));
-      return;
-    }
+  const submitRequest = async (finalImageUrl: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: inserted, error } = await (supabase.from('shop_requests') as any).insert({
       name: form.name.trim(),
@@ -362,6 +339,42 @@ export function RequestListingModal({ onClose }: Props) {
     setSubmittedId(inserted?.id ?? null);
     setDone(true);
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+    if (!checkCooldown('shop-request-submit', 3000)) {
+      toast.error(t('rate.tooFast'));
+      return;
+    }
+    setSaving(true);
+    let finalImageUrl = '';
+    try {
+      finalImageUrl = await uploadCroppedBlob();
+    } catch {
+      finalImageUrl = '';
+    }
+    // If the user attached a photo but upload failed, ask explicitly:
+    // retry the upload, or submit without the photo. Never silently drop it.
+    if (croppedBlob && !finalImageUrl) {
+      setSaving(false);
+      toast.error(t('request.imageUploadFailed'), {
+        description: t('request.imageUploadFailedDesc'),
+        duration: 10000,
+        action: { label: t('request.imageRetry'), onClick: () => handleSubmit(e) },
+        cancel: {
+          label: t('request.imageSubmitAnyway'),
+          onClick: async () => {
+            setSaving(true);
+            await submitRequest('');
+          },
+        },
+      });
+      return;
+    }
+    await submitRequest(finalImageUrl);
+  };
+
 
   /* ── Success screen ─────────────────────────────────────────── */
   if (done) {

@@ -309,7 +309,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
   async function quickToggleOpen() {
     // Throttle: drop clicks while a previous toggle is still resolving.
     if (toggleInFlight.current) {
-      toast.info(t('myShop.toast.busyToggle'));
+      toast.info(t('myShop.toast.busyToggle'), { description: t('myShop.toast.busyToggleDesc') });
       return;
     }
     toggleInFlight.current = true;
@@ -335,7 +335,11 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
         patchCache((r as any).latest);
         setToggleStatus('error');
         setToggleErr(t('myShop.conflict.title'));
-        toast.error(t('myShop.conflict.desc'));
+        toast.error(t('myShop.conflict.title'), {
+          description: t('myShop.conflict.desc'),
+          action: { label: t('myShop.conflict.retry'), onClick: () => quickToggleOpen() },
+          duration: 8000,
+        });
         return;
       }
       patchCache({ is_open: prev });
@@ -410,7 +414,11 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
         lastFailedSavePatch.current = patch;
         setSaveStatus('error');
         setSaveErr(t('myShop.conflict.title'));
-        toast.error(t('myShop.conflict.desc'));
+        toast.error(t('myShop.conflict.title'), {
+          description: t('myShop.conflict.desc'),
+          action: { label: t('myShop.conflict.retry'), onClick: () => save(patch) },
+          duration: 10000,
+        });
         return;
       }
       lastFailedSavePatch.current = patch;
@@ -470,13 +478,37 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
 
   async function handleImageRemove() {
     if (!form.image_url) return;
-    if (!window.confirm(t('myShop.confirm.removePhoto'))) return;
     const prevUrl = oldImageUrlRef.current || form.image_url;
-    // Defer deletion until save() so the row never points at a deleted file.
-    if (prevUrl) pendingImageDeletionsRef.current.push(prevUrl);
-    oldImageUrlRef.current = '';
-    set('image_url', '');
-    toast.success(t('myShop.toast.photoRemoved'));
+    const removedUrl = form.image_url;
+    // Two-step confirm: ask via sonner toast (project rule: no window.confirm).
+    toast(t('myShop.removePhoto.confirmTitle'), {
+      description: t('myShop.confirm.removePhoto'),
+      duration: 6000,
+      action: {
+        label: t('myShop.removePhoto.confirmAction'),
+        onClick: () => {
+          if (prevUrl) pendingImageDeletionsRef.current.push(prevUrl);
+          oldImageUrlRef.current = '';
+          set('image_url', '');
+          toast.success(t('myShop.toast.photoRemoved'), {
+            action: {
+              label: t('myShop.removePhoto.undo'),
+              onClick: () => {
+                // Undo: restore the URL and pull it back out of the pending
+                // deletion queue so save() won't drop the file.
+                pendingImageDeletionsRef.current = pendingImageDeletionsRef.current.filter(
+                  (u) => u !== prevUrl,
+                );
+                oldImageUrlRef.current = prevUrl;
+                set('image_url', removedUrl);
+                toast.success(t('myShop.toast.photoRestored'));
+              },
+            },
+            duration: 6000,
+          });
+        },
+      },
+    });
   }
 
   function copyShopLink() {

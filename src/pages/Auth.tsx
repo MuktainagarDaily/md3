@@ -73,6 +73,8 @@ export default function Auth() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
+  const [signupSent, setSignupSent] = useState(false);
+  const [signupEmail, setSignupEmail] = useState('');
 
   const { user, loading: authLoading, signIn, signUp, resetPassword } = useAuth();
   const navigate = useNavigate();
@@ -157,11 +159,8 @@ export default function Auth() {
       } else if (mode === 'signup') {
         const { error } = await signUp(cleanEmail, password, cleanName || undefined);
         if (error) { setError(friendlyError(error.message)); return; }
-        toast({
-          title: t('auth.accountCreated.toast'),
-          description: t('auth.checkEmailToConfirm'),
-        });
-        setMode('signin');
+        setSignupEmail(cleanEmail);
+        setSignupSent(true);
         setPassword(''); setConfirmPassword('');
       } else if (mode === 'forgot') {
         const { error } = await resetPassword(cleanEmail);
@@ -178,6 +177,17 @@ export default function Auth() {
     setError('');
     setFieldErrors({});
     setForgotSent(false);
+    setSignupSent(false);
+  };
+
+  const resendForgot = async () => {
+    if (!checkCooldown('auth-forgot-resend', 5000)) {
+      setError(t('rate.tooFast'));
+      return;
+    }
+    const { error } = await resetPassword(email);
+    if (error) { setError(friendlyError(error.message)); return; }
+    toast({ title: t('auth.forgot.resentToast') });
   };
 
   return (
@@ -237,7 +247,23 @@ export default function Auth() {
             {mode === 'forgot' && t('auth.forgot.subtitle')}
           </p>
 
-          {forgotSent ? (
+          {signupSent ? (
+            <div className="text-center py-4">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-3">
+                <CheckCircle2 className="w-6 h-6 text-primary" />
+              </div>
+              <p className="font-semibold text-foreground mb-1">{t('auth.signup.checkInbox')}</p>
+              <p className="text-sm text-muted-foreground mb-5">
+                {t('auth.signup.confirmSent', { email: signupEmail })}
+              </p>
+              <button
+                onClick={() => switchMode('signin')}
+                className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg font-semibold text-sm hover:bg-primary/90 transition-colors"
+              >
+                {t('auth.backToSignIn')}
+              </button>
+            </div>
+          ) : forgotSent ? (
             <div className="text-center py-4">
               <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-3">
                 <CheckCircle2 className="w-6 h-6 text-primary" />
@@ -246,6 +272,12 @@ export default function Auth() {
               <p className="text-sm text-muted-foreground mb-5">
                 {t('auth.forgot.resetSent', { email })}
               </p>
+              <button
+                onClick={resendForgot}
+                className="w-full mb-2 border border-border text-foreground py-2.5 rounded-lg font-semibold text-sm hover:bg-muted transition-colors"
+              >
+                {t('auth.forgot.resend')}
+              </button>
               <button
                 onClick={() => switchMode('signin')}
                 className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg font-semibold text-sm hover:bg-primary/90 transition-colors"
@@ -354,7 +386,7 @@ export default function Auth() {
           )}
 
           {/* Guest mode (hidden in forgot or after reset-sent) */}
-          {mode !== 'forgot' && !forgotSent && (
+          {mode !== 'forgot' && !forgotSent && !signupSent && (
             <>
               <div className="flex items-center gap-2 my-4">
                 <div className="h-px flex-1 bg-border" />

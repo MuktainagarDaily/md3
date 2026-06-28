@@ -5,6 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { haptic } from '@/lib/uxUtils';
 import { toast } from 'sonner';
+import { useT } from '@/i18n';
 
 interface Props {
   shopId: string;
@@ -16,6 +17,7 @@ export function BookmarkButton({ shopId, className }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
+  const { t } = useT();
 
   const { data: isSaved } = useQuery({
     queryKey: ['bookmark', shopId, user?.id],
@@ -52,18 +54,20 @@ export function BookmarkButton({ shopId, className }: Props) {
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['bookmark', shopId, user?.id] });
       qc.invalidateQueries({ queryKey: ['saved-shops', user?.id] });
-      toast.success(saved ? 'Saved to your shops' : 'Removed from saved');
+      toast.success(saved ? t('bookmark.saved') : t('bookmark.removed'));
     },
     onError: (e: any) => {
-      if (e?.message !== 'not-signed-in') toast.error('Could not update bookmark');
+      if (e?.message !== 'not-signed-in') toast.error(t('bookmark.error'));
     },
   });
 
   const onClick = () => {
     haptic('press');
     if (!user) {
-      toast.message('Sign in to save shops');
-      navigate(`/auth?next=${encodeURIComponent(location.pathname + location.search)}`);
+      const next = `/auth?next=${encodeURIComponent(location.pathname + location.search)}`;
+      toast(t('bookmark.signInPrompt'), {
+        action: { label: t('bookmark.signInAction'), onClick: () => navigate(next) },
+      });
       return;
     }
     toggle.mutate();

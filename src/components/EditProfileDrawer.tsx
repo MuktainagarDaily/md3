@@ -5,8 +5,9 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { ChevronLeft, Check, X, Loader2, Lock, AtSign, Mail, Phone, Cake, Users2, Save } from 'lucide-react';
+import { ChevronLeft, Check, X, Loader2, Lock, AtSign, Mail, Phone, Cake, Users2, Save, AlertCircle } from 'lucide-react';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useT } from '@/i18n';
 
 interface ProfileRow {
   id: string;
@@ -39,7 +40,9 @@ export function EditProfileDrawer({
   onOpenChange: (v: boolean) => void;
 }) {
   const { user } = useAuth();
+  const { t } = useT();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<ProfileRow | null>(null);
 
@@ -52,10 +55,11 @@ export function EditProfileDrawer({
   const usernameLocked = !!profile?.full_name_changed_at;
 
   // Load profile when opened
-  useEffect(() => {
-    if (!open || !user) return;
+  const loadProfile = () => {
+    if (!user) return () => {};
     let cancelled = false;
     setLoading(true);
+    setLoadError(false);
     supabase
       .from('profiles')
       .select('id, full_name, phone, birth_date, gender, full_name_changed_at')
@@ -64,7 +68,8 @@ export function EditProfileDrawer({
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {
-          toast.error('Could not load your profile');
+          toast.error(t('profile.loadFailed'));
+          setLoadError(true);
           setLoading(false);
           return;
         }
@@ -80,6 +85,11 @@ export function EditProfileDrawer({
         setLoading(false);
       });
     return () => { cancelled = true; };
+  };
+  useEffect(() => {
+    if (!open || !user) return;
+    return loadProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, user]);
 
   // ─── Username availability check ────────────────────────────────────
@@ -135,7 +145,7 @@ export function EditProfileDrawer({
     if (error) {
       // 23505 = unique violation (race), check_violation = trigger / format
       if ((error as { code?: string }).code === '23505') {
-        toast.error('That username was just taken. Pick another.');
+        toast.error(t('profile.usernameTaken'));
         setAvailState('taken');
         return;
       }
@@ -186,6 +196,26 @@ export function EditProfileDrawer({
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="h-14 rounded-xl bg-muted animate-pulse" />
               ))}
+            </div>
+          ) : loadError ? (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center">
+              <AlertCircle className="w-6 h-6 mx-auto mb-2 text-destructive" />
+              <p className="font-semibold text-sm text-foreground mb-1">{t('profile.loadFailed')}</p>
+              <p className="text-xs text-muted-foreground mb-3">{t('profile.loadFailedDesc')}</p>
+              <div className="flex gap-2 justify-center">
+                <button
+                  onClick={() => loadProfile()}
+                  className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold"
+                >
+                  {t('profile.retry')}
+                </button>
+                <button
+                  onClick={() => onOpenChange(false)}
+                  className="px-4 py-2 rounded-lg border border-border text-sm font-semibold"
+                >
+                  {t('common.close')}
+                </button>
+              </div>
             </div>
           ) : (
             <>

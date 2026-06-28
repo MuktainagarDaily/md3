@@ -29,7 +29,9 @@ export function LanguageSwitcher({ variant = 'pill', tone = 'onPrimary', classNa
       return;
     }
     setLocale(next);
-    toast.success(t('lang.saved'));
+    toast.success(t('lang.saved'), {
+      description: next === 'mr' ? t('lang.saved.fallbackHint') : undefined,
+    });
   };
 
   const isMr = locale === 'mr';
