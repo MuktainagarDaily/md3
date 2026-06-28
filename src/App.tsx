@@ -13,6 +13,7 @@ import ShopDetail from "./pages/ShopDetail";
 import NotFound from "./pages/NotFound";
 import { useToast } from "@/hooks/use-toast";
 import { OfflineOverlay } from "@/components/shared/OfflineOverlay";
+import { ListShopModalHost } from "@/components/ListShopModalHost";
 
 // Code-split routes that are not on the public hot path. The admin subtree,
 // auth flows, account pages, and rarely-hit error pages all become their
@@ -133,6 +134,7 @@ const App = () => (
         <AuthProvider>
           <HistoryTracker />
           <OfflineOverlay />
+          <ListShopModalHost />
           <Suspense fallback={<RouteFallback />}>
             <Routes>
             <Route path="/" element={<Home />} />

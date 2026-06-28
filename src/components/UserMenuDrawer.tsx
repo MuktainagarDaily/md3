@@ -267,20 +267,12 @@ export function UserMenuDrawer() {
               desc={t('user.menu.listShopDesc')}
               onClick={() => {
                 setOpen(false);
-                const openModal = () => {
-                  if (user) {
-                    if (window.location.pathname !== '/') {
-                      sessionStorage.setItem('pendingOpenListShop', '1');
-                      navigate('/');
-                    } else {
-                      window.dispatchEvent(new CustomEvent('open-list-shop-modal'));
-                    }
-                  } else {
-                    sessionStorage.setItem('pendingOpenListShop', '1');
-                    navigate('/auth?next=/');
-                  }
-                };
-                window.setTimeout(openModal, 320);
+                // Anon submissions are supported by the form itself, and the
+                // modal is hosted at the app root, so it opens in-place on
+                // any route without an auth wall or navigation.
+                window.setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent('open-list-shop-modal'));
+                }, 320);
               }}
             />
             <MenuRow

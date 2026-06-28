@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Loader2, CheckCircle2, Store, MapPin, Navigation, Send, FlaskConical, ShieldCheck, LogIn } from 'lucide-react';
+import {
+  X, Loader2, CheckCircle2, Store, MapPin, Navigation, Send, FlaskConical,
+  ShieldCheck, LogIn, ArrowLeft, ArrowRight, Sparkles, Pencil, Phone,
+  Clock, Image as ImageIcon, Tag, Check, RotateCcw,
+} from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -20,6 +24,7 @@ import { normalizeWhatsApp } from '@/components/admin/adminHelpers';
 import { useT } from '@/i18n';
 import { z } from 'zod';
 import { checkCooldown } from '@/lib/rateLimit';
+import { cn } from '@/lib/utils';
 
 /* ── Zod schema (single source of truth for runtime + client validation) ── */
 const optTrim = (max: number) =>
@@ -100,6 +105,12 @@ export function RequestListingModal({ onClose }: Props) {
   const { user } = useAuth();
   const { t } = useT();
   const navigate = useNavigate();
+  const DRAFT_KEY = 'mn-shop-request-draft-v2';
+  const TOTAL_STEPS = 4;
+  const [step, setStep] = useState(1);
+  const [draftStatus, setDraftStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [resumePrompt, setResumePrompt] = useState(false);
+  const initialMount = useRef(true);
   const [form, setForm] = useState({
     name: '',
     phone: '',
@@ -141,6 +152,63 @@ export function RequestListingModal({ onClose }: Props) {
   const [gpsMessage, setGpsMessage] = useState<string>('');
   const [geocoding, setGeocoding] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
+
+  /* ── Draft persistence (localStorage) ──────────────────────── */
+  // Load draft once at mount; if non-empty, show a "Resume" prompt before
+  // filling the form so the user is in control.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      const hasContent = draft && (
+        (draft.form && Object.values(draft.form).some((v) => typeof v === 'string' && v.trim())) ||
+        (Array.isArray(draft.amenities) && draft.amenities.length > 0)
+      );
+      if (hasContent) setResumePrompt(true);
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const restoreDraft = () => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) { setResumePrompt(false); return; }
+      const draft = JSON.parse(raw);
+      if (draft.form) setForm((f) => ({ ...f, ...draft.form }));
+      if (Array.isArray(draft.amenities)) setAmenities(draft.amenities);
+      if (draft.mr) setMr((m) => ({ ...m, ...draft.mr }));
+      if (typeof draft.step === 'number' && draft.step >= 1 && draft.step <= TOTAL_STEPS) setStep(draft.step);
+      setResumePrompt(false);
+      toast.success(t('request.wizard.draftRestored'));
+    } catch { setResumePrompt(false); }
+  };
+
+  const discardDraft = () => {
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+    setResumePrompt(false);
+    setDraftStatus('idle');
+  };
+
+  // Auto-save with debounce. Skip the very first render so we don't
+  // overwrite a fresh draft with empty defaults.
+  useEffect(() => {
+    if (initialMount.current) { initialMount.current = false; return; }
+    if (resumePrompt) return; // pause autosave while prompt is open
+    setDraftStatus('saving');
+    const id = window.setTimeout(() => {
+      try {
+        const hasContent = Object.values(form).some((v) => typeof v === 'string' && v.trim()) || amenities.length > 0;
+        if (hasContent) {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ form, amenities, mr, step, savedAt: Date.now() }));
+          setDraftStatus('saved');
+        } else {
+          setDraftStatus('idle');
+        }
+      } catch { setDraftStatus('idle'); }
+    }, 600);
+    return () => window.clearTimeout(id);
+  }, [form, amenities, mr, step, resumePrompt]);
 
   const { data: categories = [] } = useQuery({
     queryKey: ['categories'],
@@ -338,6 +406,8 @@ export function RequestListingModal({ onClose }: Props) {
     if (error) { toast.error(t('request.toast.submitFailed')); return; }
     setSubmittedId(inserted?.id ?? null);
     setDone(true);
+    // Clear the saved draft now that the request is in the database.
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -433,291 +503,443 @@ export function RequestListingModal({ onClose }: Props) {
 
   const hasCoords = !!(form.latitude && form.longitude);
 
-  /* ── Form ─────────────────────────────────────────────────────── */
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto py-4 px-4">
-      <div className="bg-card rounded-2xl border border-border w-full max-w-xl shadow-2xl my-4">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-          <div className="flex items-center gap-2">
-            <Store className="w-5 h-5 text-primary shrink-0" />
-            <h2 className="font-bold text-lg text-foreground">{t('request.modalTitle')}</h2>
+  /* ── Per-step validation (runs the global zod schema and surfaces only
+     the issues whose field belongs to the current step). The truth checkbox
+     only matters on the final review step. */
+  const stepFieldMap: Record<number, string[]> = {
+    1: ['name', 'phone', 'whatsapp'],
+    2: ['address', 'area', 'sub_area', 'latitude', 'longitude'],
+    3: ['opening_time', 'closing_time', 'category_text', 'description', 'keywords', 'submitter_name'],
+    4: [],
+  };
+  const validateStep = (n: number): boolean => {
+    const result = requestListingSchema.safeParse(buildPayload());
+    if (result.success) { setErrors({}); return true; }
+    const fields = stepFieldMap[n] ?? [];
+    const fieldErrors: Record<string, string> = {};
+    let invalid = false;
+    for (const issue of result.error.issues) {
+      const key = issue.path[0] as string;
+      if (fields.includes(key)) {
+        if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+        invalid = true;
+      }
+    }
+    setErrors((e) => ({ ...e, ...fieldErrors }));
+    return !invalid;
+  };
+
+  const goNext = () => {
+    if (!validateStep(step)) {
+      toast.error(t('claim.phoneInvalid') /* generic fallback */, { id: 'wizard-step' });
+      return;
+    }
+    if (step < TOTAL_STEPS) setStep(step + 1);
+  };
+  const goBack = () => { if (step > 1) setStep(step - 1); };
+
+  /* Completion progress: required fields weigh more than bonus ones. */
+  const completion = useMemo(() => {
+    const required = ['name', 'phone', 'address', 'area'] as const;
+    const bonus = ['latitude', 'description', 'category_text', 'opening_time'] as const;
+    const reqFilled = required.filter((k) => form[k as keyof typeof form]?.toString().trim()).length;
+    const bonusFilled = bonus.filter((k) => form[k as keyof typeof form]?.toString().trim()).length
+      + (croppedBlob || imageUrl ? 1 : 0)
+      + (amenities.length > 0 ? 1 : 0);
+    const pct = Math.round((reqFilled / required.length) * 70 + (bonusFilled / (bonus.length + 2)) * 30);
+    return Math.min(100, pct);
+  }, [form, croppedBlob, imageUrl, amenities]);
+
+  /* ── Resume-draft prompt ─────────────────────────────────────── */
+  if (resumePrompt) {
+    return (
+      <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center px-4">
+        <div className="bg-card rounded-2xl border border-border w-full max-w-sm shadow-2xl p-6 text-center">
+          <div className="w-14 h-14 mx-auto mb-3 rounded-2xl flex items-center justify-center"
+               style={{ background: 'hsl(var(--primary) / 0.1)' }}>
+            <RotateCcw className="w-6 h-6" style={{ color: 'hsl(var(--primary))' }} />
           </div>
-          <button onClick={onClose} aria-label={t('claim.closeAria')} className="p-1 hover:bg-muted rounded-lg transition-colors"><X className="w-5 h-5" /></button>
+          <h2 className="text-lg font-bold text-foreground mb-1.5">{t('request.wizard.resumeTitle')}</h2>
+          <p className="text-sm text-muted-foreground mb-5">{t('request.wizard.resumeDesc')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={discardDraft}
+              className="py-2.5 rounded-xl border border-border font-semibold text-sm text-muted-foreground hover:bg-muted transition-colors">
+              {t('request.wizard.resumeNo')}
+            </button>
+            <button onClick={restoreDraft}
+              className="py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 transition-colors">
+              {t('request.wizard.resumeYes')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const encouragement =
+    step === TOTAL_STEPS ? t('request.wizard.encourage.final') :
+    step >= 2 ? t('request.wizard.encourage.great') :
+    t('request.wizard.encourage.almost');
+
+  /* ── Wizard ─────────────────────────────────────────────────── */
+  return (
+    <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center sm:px-4 sm:py-6">
+      <div className="bg-card border border-border w-full max-w-xl sm:rounded-2xl rounded-t-3xl shadow-2xl flex flex-col max-h-[96vh] sm:max-h-[92vh]">
+        {/* Sticky header with progress */}
+        <div className="px-5 sm:px-6 pt-5 pb-3 border-b border-border bg-card sm:rounded-t-2xl rounded-t-3xl">
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                   style={{ background: 'hsl(var(--primary) / 0.12)' }}>
+                <Store className="w-4.5 h-4.5" style={{ color: 'hsl(var(--primary))' }} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-bold text-base sm:text-lg text-foreground leading-tight truncate">
+                  {t('request.modalTitle')}
+                </h2>
+                <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                  <span>{t('request.wizard.stepOf', { current: String(step), total: String(TOTAL_STEPS) })}</span>
+                  <span className="opacity-50">·</span>
+                  <span className="font-medium" style={{ color: 'hsl(var(--primary))' }}>
+                    {t('request.wizard.completion', { percent: String(completion) })}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <button onClick={onClose} aria-label={t('claim.closeAria')}
+              className="p-1.5 hover:bg-muted rounded-lg transition-colors shrink-0">
+              <X className="w-5 h-5 text-muted-foreground" />
+            </button>
+          </div>
+
+          {/* Progress bar — segmented per step + animated fill */}
+          <div className="flex items-center gap-1.5">
+            {Array.from({ length: TOTAL_STEPS }).map((_, i) => {
+              const idx = i + 1;
+              const reached = idx <= step;
+              return (
+                <div key={i} className="flex-1 h-1.5 rounded-full overflow-hidden bg-muted">
+                  <div className="h-full transition-all duration-500 ease-out"
+                       style={{
+                         width: reached ? '100%' : '0%',
+                         background: idx === step
+                           ? 'linear-gradient(90deg, hsl(var(--primary)), hsl(var(--primary) / 0.7))'
+                           : 'hsl(var(--primary))',
+                       }} />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Draft status pill */}
+          <div className="mt-2 flex items-center justify-between text-[10.5px]">
+            <span className="inline-flex items-center gap-1 text-muted-foreground">
+              {draftStatus === 'saving' && (<><Loader2 className="w-3 h-3 animate-spin" /> {t('request.wizard.draftSaving')}</>)}
+              {draftStatus === 'saved'  && (<><Check className="w-3 h-3" style={{ color: 'hsl(var(--success))' }} /> {t('request.wizard.draftSaved')}</>)}
+              {draftStatus === 'idle'   && <span className="opacity-0">·</span>}
+            </span>
+            {draftStatus === 'saved' && (
+              <button type="button" onClick={() => { discardDraft(); toast.message(t('request.wizard.draftDiscarded')); }}
+                className="font-medium text-muted-foreground hover:text-destructive transition-colors">
+                {t('request.wizard.draftDiscard')}
+              </button>
+            )}
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {/* Dev autofill */}
-          {DEV_AUTOFILL && (
+        {/* Scrollable step body */}
+        <div className="overflow-y-auto px-5 sm:px-6 py-5 flex-1">
+          {/* Step heading + encouragement */}
+          <div className="mb-5">
+            <h3 className="text-base sm:text-lg font-bold text-foreground leading-snug">
+              {t(`request.wizard.step${step}.title`)}
+            </h3>
+            <p className="text-xs sm:text-[13px] text-muted-foreground mt-1 leading-relaxed">
+              {t(`request.wizard.step${step}.subtitle`)}
+            </p>
+            <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                 style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}>
+              <Sparkles className="w-3 h-3" /> {encouragement}
+            </div>
+          </div>
+
+          {DEV_AUTOFILL && step === 1 && (
             <button type="button" onClick={handleDevFill}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border border-dashed border-secondary text-secondary bg-secondary/10 hover:bg-secondary/20 transition-colors"
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              {t('request.devAutofill')}
+              className="w-full mb-4 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border border-dashed border-secondary text-secondary bg-secondary/10 hover:bg-secondary/20 transition-colors">
+              <FlaskConical className="w-3.5 h-3.5" /> {t('request.devAutofill')}
             </button>
           )}
 
-          {/* Info banner */}
-          {user ? (
-            <div className="px-4 py-3 rounded-xl text-sm flex items-start gap-2.5"
-              style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
-              <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'hsl(var(--primary))' }} />
-              <div className="min-w-0">
-                <p className="font-semibold text-foreground mb-0.5 leading-tight">
-                  {t('request.signedInAs', { name: user.user_metadata?.full_name || user.email || '' })}
-                </p>
-                <p
-                  className="text-muted-foreground text-xs leading-snug"
-                  dangerouslySetInnerHTML={{ __html: t('request.linkedToAccount').replace('My Shop', '<strong>' + t('myShop.title') + '</strong>').replace('माझे दुकान', '<strong>माझे दुकान</strong>') }}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="px-4 py-3 rounded-xl text-sm flex items-start gap-2.5"
-              style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-foreground mb-0.5">{t('request.freeListing')}</p>
-                <p className="text-muted-foreground text-xs">
-                  {t('request.reviewTime')}
-                  <button type="button" onClick={() => { onClose(); navigate('/auth?next=' + encodeURIComponent('/?list-shop=1')); }}
-                    className="ml-1 font-semibold text-primary hover:underline">{t('request.signInLink')}</button>
-                  {' '}{t('request.signInToTrackInline')}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* ── Section: Shop Info ─────────────────────────────── */}
-          <SectionDivider label={t('request.section.shopInfo')} />
-
-          <Field label={t('request.field.shopNameRequired')}>
-            <input value={form.name} onChange={(e) => { set('name', e.target.value); clearErr('name'); }}
-              onBlur={() => validateField('name')}
-              className={inputCls + (errors.name ? ' border-destructive' : '')} placeholder={t('request.placeholder.shopName')} maxLength={120} />
-            {errors.name && <Err msg={errors.name} />}
-          </Field>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label={t('request.field.phoneRequired')}>
-              <input value={form.phone} onChange={(e) => { set('phone', e.target.value); clearErr('phone'); }}
-                onBlur={() => validateField('phone')}
-                className={inputCls + (errors.phone ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
-              {errors.phone && <Err msg={errors.phone} />}
-            </Field>
-            <Field label={t('request.field.whatsappOptional')}>
-              <input value={form.whatsapp} onChange={(e) => { set('whatsapp', e.target.value); clearErr('whatsapp'); }}
-                onBlur={() => validateField('whatsapp')}
-                className={inputCls + (errors.whatsapp ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
-              {errors.whatsapp && <Err msg={errors.whatsapp} />}
-            </Field>
-          </div>
-
-          <Field label={t('request.field.addressRequired')}>
-            <input value={form.address} onChange={(e) => { set('address', e.target.value); clearErr('address'); }}
-              onBlur={() => validateField('address')}
-              className={inputCls + (errors.address ? ' border-destructive' : '')} placeholder={t('request.placeholder.address')} maxLength={250} />
-            {errors.address && <Err msg={errors.address} />}
-          </Field>
-
-          <Field label={t('request.field.areaRequired')}>
-            <input value={form.area} onChange={(e) => { set('area', e.target.value); clearErr('area'); }}
-              onBlur={() => validateField('area')}
-              className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder={t('request.placeholder.area')}
-              list="req-common-areas" maxLength={100} />
-            <datalist id="req-common-areas">
-              {['Main Road','Station Road','Bus Stand Area','Market Area','Ward 1','Ward 2','Ward 3','Ward 4','Ward 5'].map((v) => <option key={v} value={v} />)}
-            </datalist>
-            {errors.area && <Err msg={errors.area} />}
-          </Field>
-
-
-          <Field label={t('request.field.subAreaOptional')}>
-            <input value={form.sub_area} onChange={(e) => set('sub_area', e.target.value)}
-              className={inputCls} placeholder={t('request.placeholder.subArea')} maxLength={100} />
-          </Field>
-
-          <Field label={t('request.field.descriptionOptional')}>
-            <textarea value={form.description} onChange={(e) => set('description', e.target.value)}
-              className={inputCls + ' min-h-[72px] resize-y'} placeholder={t('request.placeholder.description')}
-              maxLength={500} />
-          </Field>
-
-          <Field label={t('request.field.keywordsOptional')}>
-            <input value={form.keywords} onChange={(e) => set('keywords', e.target.value)}
-              className={inputCls} placeholder={t('request.placeholder.keywords')} maxLength={200} />
-            <p className="text-[11px] text-muted-foreground mt-1">{t('request.field.keywordsHint')}</p>
-          </Field>
-
-          <Field label={t('request.field.amenitiesOptional')}>
-            <AmenitiesPicker value={amenities} onChange={setAmenities} />
-          </Field>
-
-          {/* Marathi mirror — auto-translates from each English field via MyMemory.
-              Phase 1: collected in UI for the user to review. Persistence to
-              shop_requests / shop_translations lands once the backend wireup
-              ships. */}
-          <div className="border border-border rounded-xl">
-            <button
-              type="button"
-              onClick={() => setShowMr((v) => !v)}
-              className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-foreground hover:bg-muted/40 transition-colors rounded-xl"
-            >
-              <span className="flex items-center gap-2">{t('request.mrCollapsible')}</span>
-              <span className="text-xs text-muted-foreground font-normal">{showMr ? '▲' : '▼'}</span>
-            </button>
-            {showMr && (
-              <div className="px-4 pb-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-[11px] text-muted-foreground leading-snug flex-1">
-                    {t('request.mrHint')}
-                  </p>
-                  <TranslateAllButton
-                    pairs={[
-                      { source: form.name, value: mr.name, onChange: (v) => setMr((m) => ({ ...m, name: v })) },
-                      { source: form.area, value: mr.area, onChange: (v) => setMr((m) => ({ ...m, area: v })) },
-                      { source: form.sub_area, value: mr.sub_area, onChange: (v) => setMr((m) => ({ ...m, sub_area: v })) },
-                      { source: form.address, value: mr.address, onChange: (v) => setMr((m) => ({ ...m, address: v })) },
-                      { source: form.description, value: mr.description, onChange: (v) => setMr((m) => ({ ...m, description: v })) },
-                      { source: form.keywords, value: mr.keywords, onChange: (v) => setMr((m) => ({ ...m, keywords: v })) },
-                    ]}
-                  />
-                </div>
-                <MarathiMirrorField label="Shop name (मराठी)" value={mr.name}
-                  onChange={(v) => setMr((m) => ({ ...m, name: v }))} maxLength={120} />
-                <div className="grid grid-cols-2 gap-3">
-                  <MarathiMirrorField label="Area (परिसर)" value={mr.area}
-                    onChange={(v) => setMr((m) => ({ ...m, area: v }))} maxLength={80} />
-                  <MarathiMirrorField label="Sub-area (उप-परिसर)" value={mr.sub_area}
-                    onChange={(v) => setMr((m) => ({ ...m, sub_area: v }))} maxLength={80} />
-                </div>
-                <MarathiMirrorField label="Address (पत्ता)" value={mr.address}
-                  onChange={(v) => setMr((m) => ({ ...m, address: v }))} maxLength={200} />
-                <MarathiMirrorField label="Description (वर्णन)" value={mr.description}
-                  onChange={(v) => setMr((m) => ({ ...m, description: v }))} textarea rows={3} maxLength={500} />
-                <MarathiMirrorField label="Keywords (कीवर्ड)" value={mr.keywords}
-                  onChange={(v) => setMr((m) => ({ ...m, keywords: v }))} maxLength={200} />
-              </div>
-            )}
-          </div>
-
-          {/* ── Section: Location ─────────────────────────────── */}
-          <SectionDivider label={t('request.section.location')} />
-
-          <div className={`rounded-xl border ${errors.location ? 'border-destructive' : 'border-border'}`}
-            style={{ background: 'hsl(var(--muted) / 0.5)' }}>
-            <div className="flex items-center gap-1.5 px-4 pt-3 pb-2">
-              <MapPin className={`w-3.5 h-3.5 shrink-0 ${errors.location ? 'text-destructive' : 'text-primary'}`} />
-              <p className={`text-xs font-semibold ${errors.location ? 'text-destructive' : 'text-foreground'}`}>{t('request.locationTitle')}</p>
-            </div>
-            <div className="px-4 pb-4 space-y-2.5">
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                {t('request.locationHint')}
-              </p>
-              <LocationMapPicker
-                value={hasCoords ? { lat: parseFloat(form.latitude), lng: parseFloat(form.longitude) } : null}
-                onChange={(c) => { setGeocoding(true); handleMapPick(c); }}
-                onGeocode={handleGeocode}
-                initialCenter={mapInitialCenter ?? MUKTAINAGAR_CENTER}
-                height={220}
-              />
-              {hasCoords ? (
-                <div className="px-3 py-2 rounded-lg flex items-center justify-between gap-2"
-                  style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
-                  <span className="text-[11px] font-mono text-foreground truncate">
-                    <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3" />{form.latitude}, {form.longitude}</span>
-                    {geocoding && <span className="ml-1 text-muted-foreground not-italic">· {t('request.location.fetchingAddress')}</span>}
-                  </span>
-                  <button type="button" onClick={clearLocation} className="shrink-0 text-xs text-destructive font-semibold hover:opacity-70">{t('request.location.clear')}</button>
-                </div>
-              ) : (
-                <p className="text-[11px] text-muted-foreground italic">{t('request.noLocationYet')}</p>
-              )}
-              {gpsMessage && (
-                <div className="px-3 py-2 rounded-lg text-[11px] leading-relaxed"
-                  style={{ background: 'hsl(var(--destructive) / 0.08)', border: '1px solid hsl(var(--destructive) / 0.25)', color: 'hsl(var(--destructive))' }}>
-                  {gpsMessage}
-                </div>
-              )}
-              <button type="button" onClick={handleGetLocation} disabled={locating}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 border border-border"
-                style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--foreground))' }}>
-                {locating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5 text-primary" />}
-                {locating ? t('request.gettingGps') : t('request.useGps')}
-              </button>
-            </div>
-          </div>
-          {errors.location && <p className="text-xs text-destructive mt-1 flex items-center gap-1"><MapPin className="w-3 h-3 shrink-0" />{errors.location}</p>}
-
-
-          {/* ── Section: Schedule ─────────────────────────────── */}
-          <SectionDivider label="Schedule" />
-
-          <Field label="Category (optional)">
-            {categories.length > 0 ? (
-              <select value={form.category_text} onChange={(e) => set('category_text', e.target.value)} className={inputCls + ' cursor-pointer'}>
-                <option value="">Select a category…</option>
-                {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
-              </select>
-            ) : (
-              <input value={form.category_text} onChange={(e) => set('category_text', e.target.value)}
-                className={inputCls} placeholder="e.g. Grocery, Medical, Electronics" maxLength={80} />
-            )}
-          </Field>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <TimePickerField label="Opening Time" optional value={form.opening_time} onChange={(v) => { set('opening_time', v); clearErr('closing_time'); }} />
-            <TimePickerField label="Closing Time" optional value={form.closing_time} onChange={(v) => { set('closing_time', v); clearErr('closing_time'); }} error={errors.closing_time} />
-          </div>
-
-          {/* ── Section: Photo & Contact ─────────────────────── */}
-          <SectionDivider label="Photo & Contact" />
-
-          <Field label="Shop Photo (optional, max 5 MB)">
-            <ImageCropPicker
-              previewUrl={imageUrl || (cropPreview ? undefined : undefined)}
-              onCropComplete={handleCropComplete}
-              onClear={handleCropClear}
-              uploading={uploading}
-              maxMB={5}
-            />
-            {cropPreview && !imageUrl && (
-              <img src={cropPreview} alt="Cropped preview" className="mt-2 w-full object-cover rounded-xl border border-border" style={{ aspectRatio: '16 / 9' }} />
-            )}
-          </Field>
-
-          <Field label={t('request.submitterNameLabel')}>
-            <input value={form.submitter_name} onChange={(e) => set('submitter_name', e.target.value)}
-              className={inputCls} placeholder={t('request.followUpPlaceholder')} maxLength={80} />
-          </Field>
-
-          {/* ── Truth confirmation ───────────────────────────── */}
-          <div className={`rounded-xl border p-4 space-y-2 ${errors.truth ? 'border-destructive bg-destructive/5' : 'border-border bg-muted/30'}`}>
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input type="checkbox" checked={truthConfirmed} onChange={(e) => { setTruthConfirmed(e.target.checked); clearErr('truth'); }}
-                className="mt-0.5 w-4 h-4 accent-primary shrink-0" />
-              <span className="text-sm font-medium text-foreground leading-snug">
-                {t('request.truthConfirm')}
+          {step === 1 && !user && (
+            <div className="px-3.5 py-2.5 rounded-xl text-[11.5px] mb-4 flex items-start gap-2 leading-snug"
+                 style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.18)' }}>
+              <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: 'hsl(var(--primary))' }} />
+              <span className="text-muted-foreground">
+                {t('request.freeListing')} ·{' '}
+                <button type="button" onClick={() => { onClose(); navigate('/auth?next=' + encodeURIComponent('/?list-shop=1')); }}
+                  className="font-semibold text-primary hover:underline">{t('request.signInLink')}</button>{' '}
+                {t('request.signInToTrackInline')}
               </span>
-            </label>
-            <div className="flex items-start gap-2 ml-7 text-[11px] leading-relaxed text-destructive font-medium">
-              <span className="shrink-0 mt-0.5">⚠️</span>
-              <span>{t('request.truthWarning')}</span>
             </div>
-            {errors.truth && <p className="ml-7 text-xs text-destructive font-semibold">{errors.truth}</p>}
-          </div>
+          )}
 
-          {/* ── Submit ──────────────────────────────────────── */}
-          <div className="flex flex-col gap-3 pt-2 pb-safe">
-            <button type="submit" disabled={saving || uploading}
-              className="w-full py-3.5 bg-primary text-primary-foreground rounded-xl font-bold text-base shadow-lg hover:bg-primary/90 transition-all disabled:opacity-60 flex items-center justify-center gap-2">
-              {saving || uploading ? <><Loader2 className="w-4 h-4 animate-spin" />{uploading ? t('request.uploading') : t('request.submitting')}</> : <><Send className="w-4 h-4" /> {t('request.submitButton')}</>}
+          {/* ── Step 1: Basics ──────────────────────────────── */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <Field label={t('request.field.shopNameRequired')}>
+                <input value={form.name} onChange={(e) => { set('name', e.target.value); clearErr('name'); }}
+                  onBlur={() => validateField('name')}
+                  className={inputCls + (errors.name ? ' border-destructive' : '')} placeholder={t('request.placeholder.shopName')} maxLength={120} />
+                {errors.name && <Err msg={errors.name} />}
+              </Field>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label={t('request.field.phoneRequired')}>
+                  <input value={form.phone} onChange={(e) => { set('phone', e.target.value); clearErr('phone'); }}
+                    onBlur={() => validateField('phone')}
+                    className={inputCls + (errors.phone ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
+                  {errors.phone && <Err msg={errors.phone} />}
+                </Field>
+                <Field label={t('request.field.whatsappOptional')}>
+                  <input value={form.whatsapp} onChange={(e) => { set('whatsapp', e.target.value); clearErr('whatsapp'); }}
+                    onBlur={() => validateField('whatsapp')}
+                    className={inputCls + (errors.whatsapp ? ' border-destructive' : '')} placeholder={t('request.placeholder.phone')} inputMode="numeric" maxLength={13} />
+                  {errors.whatsapp && <Err msg={errors.whatsapp} />}
+                </Field>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 2: Location ────────────────────────────── */}
+          {step === 2 && (
+            <div className="space-y-4">
+              <Field label={t('request.field.addressRequired')}>
+                <input value={form.address} onChange={(e) => { set('address', e.target.value); clearErr('address'); }}
+                  onBlur={() => validateField('address')}
+                  className={inputCls + (errors.address ? ' border-destructive' : '')} placeholder={t('request.placeholder.address')} maxLength={250} />
+                {errors.address && <Err msg={errors.address} />}
+              </Field>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label={t('request.field.areaRequired')}>
+                  <input value={form.area} onChange={(e) => { set('area', e.target.value); clearErr('area'); }}
+                    onBlur={() => validateField('area')}
+                    className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder={t('request.placeholder.area')}
+                    list="req-common-areas" maxLength={100} />
+                  <datalist id="req-common-areas">
+                    {['Main Road','Station Road','Bus Stand Area','Market Area','Ward 1','Ward 2','Ward 3','Ward 4','Ward 5'].map((v) => <option key={v} value={v} />)}
+                  </datalist>
+                  {errors.area && <Err msg={errors.area} />}
+                </Field>
+                <Field label={t('request.field.subAreaOptional')}>
+                  <input value={form.sub_area} onChange={(e) => set('sub_area', e.target.value)}
+                    className={inputCls} placeholder={t('request.placeholder.subArea')} maxLength={100} />
+                </Field>
+              </div>
+
+              <div className="rounded-xl border border-border overflow-hidden"
+                   style={{ background: 'hsl(var(--muted) / 0.4)' }}>
+                <div className="flex items-center gap-1.5 px-4 pt-3 pb-2">
+                  <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <p className="text-xs font-semibold text-foreground">{t('request.locationTitle')}</p>
+                  <span className="ml-auto text-[10px] uppercase tracking-wider font-bold text-muted-foreground">{t('request.wizard.skip').replace(' for now','')}</span>
+                </div>
+                <div className="px-4 pb-4 space-y-2.5">
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">{t('request.locationHint')}</p>
+                  <LocationMapPicker
+                    value={hasCoords ? { lat: parseFloat(form.latitude), lng: parseFloat(form.longitude) } : null}
+                    onChange={(c) => { setGeocoding(true); handleMapPick(c); }}
+                    onGeocode={handleGeocode}
+                    initialCenter={mapInitialCenter ?? MUKTAINAGAR_CENTER}
+                    height={200}
+                  />
+                  {hasCoords ? (
+                    <div className="px-3 py-2 rounded-lg flex items-center justify-between gap-2"
+                         style={{ background: 'hsl(var(--primary) / 0.08)', border: '1px solid hsl(var(--primary) / 0.2)' }}>
+                      <span className="text-[11px] font-mono text-foreground truncate inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3" />{form.latitude}, {form.longitude}
+                        {geocoding && <span className="ml-1 text-muted-foreground">· {t('request.location.fetchingAddress')}</span>}
+                      </span>
+                      <button type="button" onClick={clearLocation} className="shrink-0 text-xs text-destructive font-semibold hover:opacity-70">{t('request.location.clear')}</button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground italic">{t('request.noLocationYet')}</p>
+                  )}
+                  {gpsMessage && (
+                    <div className="px-3 py-2 rounded-lg text-[11px] leading-relaxed"
+                         style={{ background: 'hsl(var(--destructive) / 0.08)', border: '1px solid hsl(var(--destructive) / 0.25)', color: 'hsl(var(--destructive))' }}>
+                      {gpsMessage}
+                    </div>
+                  )}
+                  <button type="button" onClick={handleGetLocation} disabled={locating}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 border border-border bg-background hover:bg-muted">
+                    {locating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5 text-primary" />}
+                    {locating ? t('request.gettingGps') : t('request.useGps')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 3: Details (all optional) ──────────────── */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <Field label={t('request.field.categoryOptional')}>
+                {categories.length > 0 ? (
+                  <select value={form.category_text} onChange={(e) => set('category_text', e.target.value)} className={inputCls + ' cursor-pointer'}>
+                    <option value="">{t('request.categoryPlaceholder')}</option>
+                    {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+                  </select>
+                ) : (
+                  <input value={form.category_text} onChange={(e) => set('category_text', e.target.value)}
+                    className={inputCls} placeholder={t('request.placeholder.category')} maxLength={80} />
+                )}
+              </Field>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TimePickerField label={t('request.field.openingTime')} optional value={form.opening_time} onChange={(v) => { set('opening_time', v); clearErr('closing_time'); }} />
+                <TimePickerField label={t('request.field.closingTime')} optional value={form.closing_time} onChange={(v) => { set('closing_time', v); clearErr('closing_time'); }} error={errors.closing_time} />
+              </div>
+              <Field label={t('request.field.descriptionOptional')}>
+                <textarea value={form.description} onChange={(e) => set('description', e.target.value)}
+                  className={inputCls + ' min-h-[72px] resize-y'} placeholder={t('request.placeholder.description')} maxLength={500} />
+              </Field>
+              <Field label={t('request.field.keywordsOptional')}>
+                <input value={form.keywords} onChange={(e) => set('keywords', e.target.value)}
+                  className={inputCls} placeholder={t('request.placeholder.keywords')} maxLength={200} />
+                <p className="text-[11px] text-muted-foreground mt-1">{t('request.field.keywordsHint')}</p>
+              </Field>
+              <Field label={t('request.field.amenitiesOptional')}>
+                <AmenitiesPicker value={amenities} onChange={setAmenities} />
+              </Field>
+              <Field label={t('request.field.photoOptional')}>
+                <ImageCropPicker
+                  previewUrl={imageUrl || undefined}
+                  onCropComplete={handleCropComplete}
+                  onClear={handleCropClear}
+                  uploading={uploading}
+                  maxMB={5}
+                />
+                {cropPreview && !imageUrl && (
+                  <img src={cropPreview} alt="Cropped preview" className="mt-2 w-full object-cover rounded-xl border border-border" style={{ aspectRatio: '16 / 9' }} />
+                )}
+              </Field>
+              {!user && (
+                <Field label={t('request.submitterNameLabel')}>
+                  <input value={form.submitter_name} onChange={(e) => set('submitter_name', e.target.value)}
+                    className={inputCls} placeholder={t('request.followUpPlaceholder')} maxLength={80} />
+                </Field>
+              )}
+              {/* Marathi collapsible — only meaningful for MR users, but kept available */}
+              <div className="border border-border rounded-xl">
+                <button type="button" onClick={() => setShowMr((v) => !v)}
+                  className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-foreground hover:bg-muted/40 transition-colors rounded-xl">
+                  <span className="flex items-center gap-2">{t('request.mrCollapsible')}</span>
+                  <span className={cn('text-xs text-muted-foreground font-normal transition-transform', showMr && 'rotate-180')}>▼</span>
+                </button>
+                {showMr && (
+                  <div className="px-4 pb-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-[11px] text-muted-foreground leading-snug flex-1">{t('request.mrHint')}</p>
+                      <TranslateAllButton
+                        pairs={[
+                          { source: form.name, value: mr.name, onChange: (v) => setMr((m) => ({ ...m, name: v })) },
+                          { source: form.area, value: mr.area, onChange: (v) => setMr((m) => ({ ...m, area: v })) },
+                          { source: form.sub_area, value: mr.sub_area, onChange: (v) => setMr((m) => ({ ...m, sub_area: v })) },
+                          { source: form.address, value: mr.address, onChange: (v) => setMr((m) => ({ ...m, address: v })) },
+                          { source: form.description, value: mr.description, onChange: (v) => setMr((m) => ({ ...m, description: v })) },
+                          { source: form.keywords, value: mr.keywords, onChange: (v) => setMr((m) => ({ ...m, keywords: v })) },
+                        ]}
+                      />
+                    </div>
+                    <MarathiMirrorField label="Shop name (मराठी)" value={mr.name}
+                      onChange={(v) => setMr((m) => ({ ...m, name: v }))} maxLength={120} />
+                    <div className="grid grid-cols-2 gap-3">
+                      <MarathiMirrorField label="Area (परिसर)" value={mr.area}
+                        onChange={(v) => setMr((m) => ({ ...m, area: v }))} maxLength={80} />
+                      <MarathiMirrorField label="Sub-area (उप-परिसर)" value={mr.sub_area}
+                        onChange={(v) => setMr((m) => ({ ...m, sub_area: v }))} maxLength={80} />
+                    </div>
+                    <MarathiMirrorField label="Address (पत्ता)" value={mr.address}
+                      onChange={(v) => setMr((m) => ({ ...m, address: v }))} maxLength={200} />
+                    <MarathiMirrorField label="Description (वर्णन)" value={mr.description}
+                      onChange={(v) => setMr((m) => ({ ...m, description: v }))} textarea rows={3} maxLength={500} />
+                    <MarathiMirrorField label="Keywords (कीवर्ड)" value={mr.keywords}
+                      onChange={(v) => setMr((m) => ({ ...m, keywords: v }))} maxLength={200} />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── Step 4: Review ──────────────────────────────── */}
+          {step === 4 && (
+            <div className="space-y-3">
+              <ReviewCard title={t('request.wizard.reviewSection.basics')} icon={<Phone className="w-3.5 h-3.5" />} onEdit={() => setStep(1)} editLabel={t('request.wizard.reviewEdit')}>
+                <ReviewRow label={t('request.field.name')} value={form.name} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.phone')} value={form.phone} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.whatsapp')} value={form.whatsapp} empty={t('request.wizard.reviewEmpty')} />
+              </ReviewCard>
+              <ReviewCard title={t('request.wizard.reviewSection.location')} icon={<MapPin className="w-3.5 h-3.5" />} onEdit={() => setStep(2)} editLabel={t('request.wizard.reviewEdit')}>
+                <ReviewRow label={t('request.field.address')} value={form.address} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.area')} value={form.area} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.subArea')} value={form.sub_area} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label="GPS" value={hasCoords ? `${form.latitude}, ${form.longitude}` : ''} empty={t('request.wizard.reviewEmpty')} mono />
+              </ReviewCard>
+              <ReviewCard title={t('request.wizard.reviewSection.details')} icon={<Tag className="w-3.5 h-3.5" />} onEdit={() => setStep(3)} editLabel={t('request.wizard.reviewEdit')}>
+                <ReviewRow label={t('request.field.category')} value={form.category_text} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.openingTime')} value={form.opening_time ? formatTime(form.opening_time) : ''} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.closingTime')} value={form.closing_time ? formatTime(form.closing_time) : ''} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.description')} value={form.description} empty={t('request.wizard.reviewEmpty')} multiline />
+                <ReviewRow label={t('request.field.amenities')} value={amenities.join(', ')} empty={t('request.wizard.reviewEmpty')} />
+                <ReviewRow label={t('request.field.image')} value={(croppedBlob || imageUrl) ? '✓' : ''} empty={t('request.wizard.reviewEmpty')} />
+              </ReviewCard>
+
+              <div className={cn('rounded-xl border p-4 space-y-2 transition-colors',
+                errors.truth ? 'border-destructive bg-destructive/5' : 'border-border bg-muted/30')}>
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input type="checkbox" checked={truthConfirmed}
+                    onChange={(e) => { setTruthConfirmed(e.target.checked); clearErr('truth'); }}
+                    className="mt-0.5 w-4 h-4 accent-primary shrink-0" />
+                  <span className="text-sm font-medium text-foreground leading-snug">
+                    {t('request.truthConfirm')}
+                  </span>
+                </label>
+                <div className="flex items-start gap-2 ml-7 text-[11px] leading-relaxed text-muted-foreground">
+                  <ShieldCheck className="w-3 h-3 shrink-0 mt-0.5" />
+                  <span>{t('request.truthWarning')}</span>
+                </div>
+                {errors.truth && <p className="ml-7 text-xs text-destructive font-semibold">{errors.truth}</p>}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky footer — Back / Next or Submit */}
+        <div className="px-5 sm:px-6 py-3.5 border-t border-border bg-card sm:rounded-b-2xl flex items-center gap-2.5">
+          {step > 1 ? (
+            <button type="button" onClick={goBack}
+              className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border border-border text-sm font-semibold text-foreground hover:bg-muted transition-colors">
+              <ArrowLeft className="w-4 h-4" /> {t('request.wizard.back')}
             </button>
+          ) : (
             <button type="button" onClick={onClose}
-              className="w-full py-2.5 rounded-xl font-semibold text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+              className="px-4 py-3 rounded-xl text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
               {t('request.cancel')}
             </button>
-          </div>
-        </form>
+          )}
+          {step < TOTAL_STEPS ? (
+            <button type="button" onClick={goNext}
+              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all">
+              {step === TOTAL_STEPS - 1 ? t('request.wizard.review') : t('request.wizard.next')}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button type="button" onClick={(e) => handleSubmit(e as unknown as React.FormEvent)} disabled={saving || uploading}
+              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all disabled:opacity-60">
+              {saving || uploading
+                ? <><Loader2 className="w-4 h-4 animate-spin" />{uploading ? t('request.uploading') : t('request.submitting')}</>
+                : <><Send className="w-4 h-4" /> {t('request.submitButton')}</>}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -736,4 +958,38 @@ function SectionDivider({ label }: { label: string }) {
 
 function Err({ msg }: { msg: string }) {
   return <p className="text-xs text-destructive mt-1">{msg}</p>;
+}
+
+function ReviewCard({
+  title, icon, onEdit, editLabel, children,
+}: { title: string; icon: React.ReactNode; onEdit: () => void; editLabel: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-border bg-muted/30 overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/60 bg-background/40">
+        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-foreground">
+          <span className="text-primary">{icon}</span>
+          {title}
+        </div>
+        <button type="button" onClick={onEdit}
+          className="text-[11px] font-semibold text-primary hover:underline">
+          {editLabel}
+        </button>
+      </div>
+      <div className="px-4 py-2.5 space-y-1.5">{children}</div>
+    </div>
+  );
+}
+
+function ReviewRow({
+  label, value, empty, mono, multiline,
+}: { label: string; value?: string; empty: string; mono?: boolean; multiline?: boolean }) {
+  const hasValue = !!value?.trim();
+  return (
+    <div className={`flex ${multiline ? 'flex-col gap-0.5' : 'items-baseline justify-between gap-3'} text-[12.5px]`}>
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <span className={`${hasValue ? 'text-foreground font-medium' : 'text-muted-foreground italic opacity-60'} ${mono ? 'font-mono text-[11.5px]' : ''} ${multiline ? '' : 'text-right truncate max-w-[60%]'}`}>
+        {hasValue ? value : empty}
+      </span>
+    </div>
+  );
 }

@@ -8,7 +8,6 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { isShopOpen } from '@/lib/shopUtils';
-import { RequestListingModal } from '@/components/RequestListingModal';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { SectionIcon, type SectionKey } from '@/components/shared/SectionIcon';
@@ -216,31 +215,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
 export default function Home() {
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [showRequestModal, setShowRequestModal] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-
-  // Open the "List a new shop" modal when arriving with a pending flag
-  // (set by the profile drawer / post-signin redirect) or legacy ?list-shop=1.
-  useEffect(() => {
-    const fromFlag = sessionStorage.getItem('pendingOpenListShop') === '1';
-    const fromQuery = searchParams.get('list-shop') === '1';
-    if (fromFlag || fromQuery) {
-      sessionStorage.removeItem('pendingOpenListShop');
-      setShowRequestModal(true);
-      if (fromQuery) {
-        const next = new URLSearchParams(searchParams);
-        next.delete('list-shop');
-        setSearchParams(next, { replace: true });
-      }
-    }
-  }, [searchParams, setSearchParams]);
-
-  // Allow the profile drawer to (re)open the modal even when URL doesn't change.
-  useEffect(() => {
-    const handler = () => setShowRequestModal(true);
-    window.addEventListener('open-list-shop-modal', handler);
-    return () => window.removeEventListener('open-list-shop-modal', handler);
-  }, []);
   const [filterOpen, setFilterOpen] = useState(false);
   const [showAllCats, setShowAllCats] = useState(false);
   const CATS_PER_PAGE = 6;
@@ -910,17 +885,6 @@ export default function Home() {
       <footer className="text-center text-[11px] text-muted-foreground py-5 border-t border-border px-4">
         {t('home.footer')}
       </footer>
-
-      {showRequestModal && (
-        <RequestListingModal onClose={() => {
-          setShowRequestModal(false);
-          if (searchParams.get('list-shop')) {
-            const next = new URLSearchParams(searchParams);
-            next.delete('list-shop');
-            setSearchParams(next, { replace: true });
-          }
-        }} />
-      )}
 
       {/* Filter Bottom Sheet */}
       <Drawer open={filterOpen} onOpenChange={setFilterOpen}>
