@@ -1,140 +1,89 @@
-## Scope
+# Plan: Offline Support + Business Verification
 
-Three connected changes, sized as safe incremental improvements (per project rules):
-
-1. Admin: crop/edit the **existing** shop photo (not only on replace).
-2. New **Bus Timetable** page for Muktainagar bus stand — admin-editable.
-3. Replace homepage **Browse by Category** (shop categories) with a new **Browse by Section** hub for content types: Shops, Schools, Banks, Government Buildings, Hospitals, Bus Timetable, Lost & Found, Local News (+ future sections).
-
-The existing shop-category grid is preserved further down the page so admin/data work is not lost — it just stops being the top "Browse by" entry point.
+Two independent workstreams. I'll ship them in one pass.
 
 ---
 
-## 1. Admin — edit existing photo
+## Part 1 — Offline support (Bus timetable + full app shell PWA)
 
-Where: `src/components/admin/ShopModal.tsx`, `src/components/admin/SpeedShopModal.tsx`, `src/pages/MyShop.tsx` (any form using `ImageCropPicker` with a saved `image_url`).
+**Goal:** Bus timetable opens with last-seen times when offline; whole app installable and loads its shell without network.
 
-Change in `ImageCropPicker`:
+### Implementation
 
-- Add an **"Edit current photo"** action shown when `previewUrl` exists and no new file is staged.
-- Clicking it fetches the existing image URL as a Blob (via `fetch` + `URL.createObjectURL`), loads it into the same react-easy-crop surface already used for new uploads, and on confirm re-runs the existing crop→WebP pipeline.
-- Reuses `onCropComplete(blob, previewUrl)` — no new public API.
-- Old storage file is cleaned up via the existing replace path in `ShopModal` (`oldImageUrl` ref + post-save cleanup) — unchanged.
+1. **Add `vite-plugin-pwa**` with `registerType: "autoUpdate"`, `injectRegister: null`, `devOptions.enabled: false`. SW served at `/sw.js`.
+2. **Guarded registration wrapper** (`src/lib/pwa/register.ts`):
+  - Refuse to register in dev, iframe, `id-preview--*`, `preview--*`, `*.lovableproject.com`, `*.beta.lovable.dev`, or when `?sw=off`.
+  - In refused contexts, unregister any existing `/sw.js`.
+  - Called once from `src/main.tsx`.
+3. **Workbox runtime caching** (in `vite.config.ts` PWA options):
+  - HTML navigations → `NetworkFirst` (exclude `/~oauth`, `/admin`, `/auth`, `/reset-password`).
+  - Same-origin hashed JS/CSS → `CacheFirst`.
+  - Images (`shop-images` bucket + `/placeholder.svg`) → `CacheFirst` with 30-day expiry, max 100 entries.
+  - Supabase REST GET for `bus_timetable` and `bus_stand_info` → `NetworkFirst` with 7-day fallback cache.
+4. **React Query persistence for bus data** — small `localStorage` cache layer in `BusTimetable.tsx` so the page paints instantly with last-seen data while revalidating in background. Add "Showing cached data — last updated X" pill when offline.
+5. **Manifest** (`public/manifest.webmanifest`): name "Muktainagar Daily", short_name "MuktaDaily", `display: standalone`, theme color from current brand, icons 192/512 (reuse existing favicon assets; generate if missing).
+6. **Head tags** in `index.html`: manifest link, theme-color, apple-touch-icon.
+7. Tell user offline only works on the **published** site, not in Lovable preview.
 
-CORS note: shop images are served from the public Supabase bucket which already allows cross-origin reads (cropper is already used on freshly-uploaded URLs). If a stale CDN URL blocks canvas export, fall back to routing through the Supabase storage `download()` API.
+### Files touched
 
-No DB or schema change.
+- `vite.config.ts`, `src/main.tsx`, `index.html`, `public/manifest.webmanifest`
+- new: `src/lib/pwa/register.ts`, `src/lib/pwa/busCache.ts`
+- edit: `src/pages/BusTimetable.tsx` (cached-pill UI + cache integration)
+- new icon assets in `public/` if missing
 
 ---
 
-## 2. Bus Timetable
+## Part 2 — Business verification flow  (aadhar card connected with shop call no. or whastapp one.)
 
-### Data (Just give sql patch script dont change db as i will do it in my diff supabase account, rember sql patch script should flexible, eg if not exit thing like)
+**Goal:** Owners upload proof when claiming; admins get a clean review UI with one-click approve/reject + notes.
 
-New table `public.bus_timetable` (admin-editable rows):
+### Schema (new patch `docs/patches/2026-06-28_claim_verification.sql`)
 
-```text
-id uuid pk
-destination       text not null
-destination_mr    text null            -- Marathi mirror (uses existing i18n mirror pattern)
-departure_times   text[] not null      -- ["06:00","07:00","09:45", ...]
-notes             text null
-sort_order        int not null default 0
-is_active         bool not null default true
-created_at / updated_at timestamptz
+Augment existing `shop_claims` table:
+
+```sql
+ALTER TABLE public.shop_claims
+  ADD COLUMN IF NOT EXISTS proof_image_path text,
+  ADD COLUMN IF NOT EXISTS proof_type text CHECK (proof_type IN ('gst','Aadhar_Card','utility_bill','other')),
+  ADD COLUMN IF NOT EXISTS admin_notes text,
+  ADD COLUMN IF NOT EXISTS reviewed_by uuid REFERENCES auth.users(id),
+  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 ```
 
-Migration delivered as a SQL patch under `docs/patches/2026-06-27_bus_timetable.sql` (project rule: always ship a patch script for DB changes). Includes:
+Storage: reuse `shop-images` bucket under `claims/<user_id>/<uuid>.jpg`. Add RLS so only the claimant and admins can read claim proofs (path prefix check).
 
-- `GRANT SELECT` to `anon, authenticated`; full grants to `service_role`.
-- RLS: public SELECT where `is_active = true`; INSERT/UPDATE/DELETE only for `has_role(auth.uid(),'admin')`.
-- `set_updated_at` trigger reusing existing function.
-- Seed rows from the uploaded screenshot (Akola, Amalner, Amravati, Bhusawal, Burhanpur, Chalisgaon, Chhatrapati Sambhaji Nagar, Chikhli, Dhule, Gangakhed, Indore, Jalgaon, Kalamnuri, Karanja, Khamgaon, Mahurgad, Malegaon, Mangrulpir, Manmad, Mehkar, Nagpur, Nandurbar, Nandurgad, Nashik, Pandharpur, Paratwada, Pune, Pusad, Risod (Ralegaon), Sakri, Shegaon, Shirkhed, Shirdi, Thane, Yavatmal, Yawal). Values transcribed exactly from the screenshot.
+### Client changes
 
-### Public page
+1. `**ClaimShopModal.tsx**` — add required proof-type select + image upload (reuse `ImageCropPicker`), client-side WebP compression via existing `imageUtils.ts`. Submit creates `shop_claims` row with `proof_image_path` + `proof_type`.
+2. **New `src/components/admin/ClaimReviewModal.tsx**` — side-by-side panel:
+  - Left: shop snapshot (name, owner, phone, address, current verified status).
+  - Right: claim data — claimant profile, proof image (lightbox), proof type, submitted_at, contact.
+  - Actions: Approve (grants `shop_owners` row + sets `is_verified=true` + writes `admin_notes` + `reviewed_by/at`), Reject (status='rejected' + required notes), Request more info (status stays pending, notes saved, optional toast/email later).
+3. `**InboxTab.tsx` / `RequestsTab.tsx**` — replace inline approve buttons with "Review" button opening the modal. Add filter chips: Pending / Needs info / Approved / Rejected. Show proof thumbnail in row.
+4. **Public trust signal** — already exists (`ClaimedBadge`); ensure it shows "Verified on &nbsp;" tooltip pulling from `reviewed_at` when present.
 
-`src/pages/BusTimetable.tsx` at route `/bus-timetable`:
+### Files touched
 
-- Mobile-first list grouped by destination, each row showing destination + chip list of departure times.
-- Search box (debounced via existing `useDebouncedValue`) filtering by destination (EN + MR).
-- "Next bus from now" highlight per row (client-side, no backend).
-- `PageSeo` with title/description + JSON-LD `Schedule`/`ItemList`.
-
-### Admin
-
-`src/components/admin/BusTimetableTab.tsx` added to `AdminDashboard.tsx` as a new tab:
-
-- Table list with inline add/edit/delete using the existing admin UI primitives (`ConfirmTapButton`, `EmptyState`, toasts).
-- Edit modal with: destination, destination_mr (via `MarathiMirrorField`), departure_times (chip input with HH:MM validation, accepts comma/space separated paste), notes, sort_order, is_active.
-- CSV import deferred (not in this plan).
-
-i18n keys added to `en.json` / `mr.json` under `bus.*`.
+- new: `docs/patches/2026-06-28_claim_verification.sql`
+- edit: `src/components/ClaimShopModal.tsx`
+- new: `src/components/admin/ClaimReviewModal.tsx`
+- edit: `src/components/admin/InboxTab.tsx`, `src/components/admin/RequestsTab.tsx`
+- edit: `src/components/shared/ClaimedBadge.tsx` (tooltip date)
+- i18n keys added to `src/i18n/en.json` + `mr.json`
 
 ---
 
-## 3. Homepage — Browse by Section hub
+## Out of scope (call out, don't build)
 
-In `src/pages/Home.tsx`:
+- Email/SMS notifications on claim status changes
+- Auto-OCR of GST documents
+- Per-user OAuth offline sync of bookmarks
+- Edit-approval queue for verified owners (you didn't pick it)
 
-- Replace the current top "Browse by Category" grid block with a new **Browse by Section** grid (same visual rhythm: 3-col mobile grid of rounded cards with SVG icon + label + optional count).
-- Existing shop-category grid is **moved down** the page under a smaller heading `home.browseShopCategory` ("Browse Shop Categories") so admins/data stay useful — not deleted.
+## Risks
 
-Sections shipped now:
+- PWA in preview: registration is fully gated; only the published `*.lovable.app`/custom-domain site will install. I'll state this clearly in the closing message.
+- The verification SQL must be run by you against the external Supabase project (Lovable Cloud isn't connected) — same workflow as your earlier patches in `docs/patches/`.
 
-
-| Key       | Label                | Route                  | Status           |
-| --------- | -------------------- | ---------------------- | ---------------- |
-| shops     | Shops                | `/shops`               | live             |
-| bus       | Bus Timetable        | `/bus-timetable`       | live (this PR)   |
-| schools   | Schools              | `/sections/schools`    | coming-soon stub |
-| banks     | Banks                | `/sections/banks`      | coming-soon stub |
-| gov       | Government Buildings | `/sections/government` | coming-soon stub |
-| hospitals | Hospitals            | `/sections/hospitals`  | coming-soon stub |
-| lostfound | Lost & Found         | `/sections/lost-found` | coming-soon stub |
-| news      | Local News           | `/sections/news`       | coming-soon stub |
-
-
-Coming-soon stubs render a single shared `ComingSoonSection.tsx` page (reuses `ErrorPage` layout style) so the homepage hub is never a dead-end. This keeps with the rule "do not overbuild" while still giving the visible roadmap the user asked for.
-
-### SVG icons
-
-A single `src/components/shared/SectionIcon.tsx` returns an inline SVG per section key (storefront, bus, school cap, bank pillars, government dome, hospital cross, magnifier+question, newspaper). Inline SVG (no PNGs) so they inherit `currentColor` and stay crisp in both themes. Future sections add one case + one homepage entry.
-
-i18n keys added under `home.sections.*` (EN + MR).
-
----
-
-## Files touched / added
-
-Added:
-
-- `docs/patches/2026-06-27_bus_timetable.sql`
-- `src/pages/BusTimetable.tsx`
-- `src/pages/SectionComingSoon.tsx`
-- `src/components/admin/BusTimetableTab.tsx`
-- `src/components/shared/SectionIcon.tsx`
-
-Edited:
-
-- `src/components/shared/ImageCropPicker.tsx` (Edit-current-photo affordance)
-- `src/pages/Home.tsx` (new Browse-by-Section hub, demoted shop-category grid)
-- `src/App.tsx` (routes for `/bus-timetable` and `/sections/:key`)
-- `src/pages/AdminDashboard.tsx` (Bus Timetable tab)
-- `src/i18n/en.json`, `src/i18n/mr.json`
-- `src/integrations/supabase/external-types.ts` (regenerated for new table)
-- `docs/CHANGELOG_AI.md`, `docs/FEATURES.md`, `docs/DATABASE_REFERENCE.md`, `docs/COMPONENT_CATALOG.md`, `supabase/master_schema.sql`
-
-No edits to: shop CRUD logic, RLS for shops, storage cleanup, request/moderation flow.
-
----
-
-## Out of scope (called out explicitly per project style)
-
-- Building real Schools/Banks/Gov/Hospitals/Lost-Found/News data models — only the section entry points and a unified coming-soon page ship now.
-- Public submission of bus times.
-- CSV import for bus timetable.
-- Image edit-in-place on the public `RequestListingModal` (admin-only as requested).
-
-## Skills / agents
-
-No specialized skill is required — this stays inside existing project patterns (admin tab + i18n + RLS + storage). A background research agent is not needed; the screenshot is the source of truth for seed data and will be transcribed in the migration.
+Approve and I'll build both in one pass, then update `docs/` via the muktainagar-archivist skill.

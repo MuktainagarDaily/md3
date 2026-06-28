@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Loader2, Check, X, UserCog, Search, Plus, Trash2, Inbox as InboxIcon,
-  Mail, Users, ArrowRightLeft, ChevronDown, ChevronRight, Phone,
+  Mail, Users, ArrowRightLeft, ChevronDown, ChevronRight, Phone, ShieldCheck,
+  FileText, Eye,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { RequestsTab } from './RequestsTab';
 import { EmptyState } from './_shared/EmptyState';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
+import { ClaimReviewModal } from './ClaimReviewModal';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
@@ -91,7 +93,7 @@ function PendingClaims() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('shop_claims')
-        .select('id, shop_id, user_id, contact_phone, note, status, created_at')
+        .select('id, shop_id, user_id, contact_phone, note, status, created_at, proof_image_path, proof_type, admin_notes')
         .eq('status', 'pending')
         .order('created_at', { ascending: false });
       if (error) throw error;
@@ -100,8 +102,8 @@ function PendingClaims() {
       const userIds = Array.from(new Set(rows.map((r: any) => r.user_id)));
       const shopIds = Array.from(new Set(rows.map((r: any) => r.shop_id)));
       const [{ data: profs }, { data: shops }] = await Promise.all([
-        supabase.from('profiles').select('id, full_name').in('id', userIds),
-        supabase.from('shops').select('id, name, phone').in('id', shopIds),
+        supabase.from('profiles').select('id, full_name, phone').in('id', userIds),
+        supabase.from('shops').select('id, name, phone, area, is_verified').in('id', shopIds),
       ]);
       const profilesById: Record<string, any> = {};
       (profs || []).forEach((p: any) => { profilesById[p.id] = p; });
@@ -114,36 +116,7 @@ function PendingClaims() {
       }));
     },
   });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [rejectFor, setRejectFor] = useState<string | null>(null);
-  const [rejectNotes, setRejectNotes] = useState('');
-
-  async function approve(id: string) {
-    setBusy(id);
-    const { error } = await supabase.rpc('approve_shop_claim' as any, { _claim_id: id });
-    setBusy(null);
-    if (error) { toast.error(error.message); return; }
-    toast.success('Claim approved — shopkeeper assigned.');
-    qc.invalidateQueries({ queryKey: ['admin-claims-pending'] });
-    qc.invalidateQueries({ queryKey: ['admin-owners-grouped'] });
-    qc.invalidateQueries({ queryKey: ['admin-stats'] });
-  }
-
-  async function confirmReject() {
-    if (!rejectFor) return;
-    const id = rejectFor;
-    setBusy(id);
-    const { error } = await supabase.rpc('reject_shop_claim' as any, {
-      _claim_id: id, _notes: rejectNotes.trim() || null,
-    });
-    setBusy(null);
-    if (error) { toast.error(error.message); return; }
-    toast.success('Claim rejected.');
-    setRejectFor(null);
-    setRejectNotes('');
-    qc.invalidateQueries({ queryKey: ['admin-claims-pending'] });
-    qc.invalidateQueries({ queryKey: ['admin-stats'] });
-  }
+  const [reviewing, setReviewing] = useState<any | null>(null);
 
   if (isLoading) return <Loading />;
   if (!data?.length) return (
@@ -161,31 +134,33 @@ function PendingClaims() {
           <div key={c.id} className="bg-card rounded-xl border border-border p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-sm text-foreground truncate">{c.shops?.name ?? '—'}</p>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <p className="font-bold text-sm text-foreground truncate">{c.shops?.name ?? '—'}</p>
+                  {c.proof_image_path ? (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-success/15 text-success text-[10px] font-bold">
+                      <ShieldCheck className="w-2.5 h-2.5" /> Proof attached
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                      <FileText className="w-2.5 h-2.5" /> No proof
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Claimant: <span className="text-foreground">{c.profiles?.full_name || c.user_id.slice(0,8)}</span>
                   {' · '}Phone: <span className="text-foreground">{c.contact_phone || '—'}</span>
+                  {c.shops?.phone && c.contact_phone === c.shops.phone && (
+                    <span className="ml-1 text-success font-semibold">· matches shop</span>
+                  )}
                 </p>
-                {c.shops?.phone && (
-                  <p className="text-[11px] mt-0.5">
-                    Shop phone on record: <span className="text-muted-foreground">{c.shops.phone}</span>
-                  </p>
-                )}
-                {c.note && <p className="text-xs text-foreground mt-1.5 italic">"{c.note}"</p>}
+                {c.note && <p className="text-xs text-foreground mt-1.5 italic line-clamp-2">"{c.note}"</p>}
               </div>
               <div className="flex flex-col gap-1.5 shrink-0">
-                <ConfirmTapButton
-                  onConfirm={() => approve(c.id)}
-                  className="flex items-center gap-1 px-3 py-2 min-h-[36px] rounded-lg bg-success/15 text-success text-xs font-bold disabled:opacity-50"
-                  confirmClassName="flex items-center gap-1 px-3 py-2 min-h-[36px] rounded-lg bg-success text-success-foreground text-xs font-bold"
-                  confirmLabel={<><Check className="w-3.5 h-3.5" /> Confirm</>}
-                  title="Approve claim"
+                <button
+                  onClick={() => setReviewing(c)}
+                  className="flex items-center gap-1 px-3 py-2 min-h-[36px] rounded-lg bg-primary text-primary-foreground text-xs font-bold"
                 >
-                  <Check className="w-3.5 h-3.5" /> Approve
-                </ConfirmTapButton>
-                <button onClick={() => { setRejectFor(c.id); setRejectNotes(''); }} disabled={busy===c.id}
-                  className="flex items-center gap-1 px-3 py-2 min-h-[36px] rounded-lg bg-destructive/10 text-destructive text-xs font-bold disabled:opacity-50">
-                  <X className="w-3.5 h-3.5" /> Reject
+                  <Eye className="w-3.5 h-3.5" /> Review
                 </button>
               </div>
             </div>
@@ -193,25 +168,13 @@ function PendingClaims() {
         ))}
       </div>
 
-      <Dialog open={!!rejectFor} onOpenChange={(o) => !o && setRejectFor(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reject claim</DialogTitle>
-            <DialogDescription>Add an optional note for your records.</DialogDescription>
-          </DialogHeader>
-          <Textarea value={rejectNotes} onChange={(e) => setRejectNotes(e.target.value)}
-            placeholder="Reason for rejection (optional)…" rows={3} />
-          <DialogFooter>
-            <button onClick={() => setRejectFor(null)}
-              className="px-3 py-2 rounded-lg text-sm font-semibold bg-muted text-foreground">Cancel</button>
-            <button onClick={confirmReject} disabled={busy === rejectFor}
-              className="px-3 py-2 rounded-lg text-sm font-bold bg-destructive text-destructive-foreground disabled:opacity-50 inline-flex items-center gap-1.5">
-              {busy === rejectFor && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Reject claim
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {reviewing && (
+        <ClaimReviewModal
+          claim={reviewing}
+          onClose={() => setReviewing(null)}
+          onChanged={() => qc.invalidateQueries({ queryKey: ['admin-claims-pending'] })}
+        />
+      )}
     </>
   );
 }

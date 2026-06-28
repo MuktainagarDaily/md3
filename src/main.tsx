@@ -4,6 +4,7 @@ import App from "./App.tsx";
 import "./index.css";
 import { I18nProvider } from "@/i18n";
 import { ThemeProvider } from "@/components/theme-provider";
+import { registerPwa } from "@/lib/pwa/register";
 
 const rootEl = document.getElementById("root")!;
 rootEl.classList.add("app-fade-in");
@@ -25,3 +26,7 @@ requestAnimationFrame(() => {
   splash.style.opacity = "0";
   window.setTimeout(() => splash.remove(), 260);
 });
+
+// Register the service worker. The wrapper refuses to register in dev,
+// iframes, and Lovable preview hosts — so this is a no-op in the editor.
+registerPwa();

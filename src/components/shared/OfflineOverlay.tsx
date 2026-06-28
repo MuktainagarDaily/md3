@@ -1,9 +1,15 @@
 import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import ErrorPage from '@/components/shared/ErrorPage';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useT } from '@/i18n';
+
+/** Routes that intentionally stay usable while offline (read-only,
+ *  cached data is enough). On these, the overlay is suppressed so the
+ *  page can render its own "cached data" banner instead. */
+const OFFLINE_FRIENDLY_PATHS = ['/bus-timetable'];
 
 /**
  * Full-screen offline notice. Mounts above the app and only renders when
@@ -14,7 +20,9 @@ export function OfflineOverlay() {
   const online = useOnlineStatus();
   const qc = useQueryClient();
   const { t } = useT();
+  const { pathname } = useLocation();
   const wasOfflineRef = useRef(false);
+  const isOfflineFriendly = OFFLINE_FRIENDLY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   // Track offline → online transitions so we can auto-refresh cached
   // queries the moment connectivity returns, instead of forcing the
@@ -31,7 +39,7 @@ export function OfflineOverlay() {
     }
   }, [online, qc, t]);
 
-  if (online) return null;
+  if (online || isOfflineFriendly) return null;
   return (
     <div className="fixed inset-0 z-[100] bg-background">
       <ErrorPage code="offline" />

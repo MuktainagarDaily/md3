@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone, MapPin, RefreshCw, X, Inbox } from 'lucide-react';
+import { ChevronLeft, Search, Bus, Clock, AlertTriangle, ArrowRight, Phone, MapPin, RefreshCw, X, Inbox, WifiOff } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -8,8 +8,10 @@ import { PageSeo } from '@/components/seo/PageSeo';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { useT } from '@/i18n';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { canDialTel } from '@/lib/engagement';
 import { cn } from '@/lib/utils';
+import { readBusCache, writeBusCache, formatCacheAge } from '@/lib/pwa/busCache';
 
 interface Row {
   id: string;
@@ -77,6 +79,7 @@ const ALPHABET = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P
 export default function BusTimetable() {
   const navigate = useNavigate();
   const { t, locale } = useT();
+  const online = useOnlineStatus();
   const [search, setSearch] = useState('');
   const debounced = useDebouncedValue(search, 200);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -97,12 +100,23 @@ export default function BusTimetable() {
     return () => window.clearInterval(id);
   }, []);
 
+  // Seed both queries from localStorage so the page paints instantly with
+  // last-seen data when offline / on a flaky connection. React Query
+  // revalidates in the background and writeBusCache refreshes the cache
+  // on every successful fetch.
+  const cachedRowsPayload = useMemo(() => readBusCache<Row[]>('rows'), []);
+  const cachedStandPayload = useMemo(() =>
+    readBusCache<{ phone: string | null; address: string | null; maps_url: string | null } | null>('stand'),
+  []);
+  const [cachedAt, setCachedAt] = useState<number | null>(cachedRowsPayload?.at ?? null);
+
   const {
     data: rows = [],
     isLoading,
     isError: rowsError,
     refetch: refetchRows,
     isFetching: rowsFetching,
+    dataUpdatedAt: rowsUpdatedAt,
   } = useQuery({
     queryKey: ['bus_timetable_public'],
     queryFn: async () => {
@@ -115,9 +129,21 @@ export default function BusTimetable() {
       if (error) throw error;
       return (data || []) as Row[];
     },
+    initialData: cachedRowsPayload?.data,
+    initialDataUpdatedAt: cachedRowsPayload?.at,
     staleTime: 5 * 60_000,
     retry: 1,
   });
+
+  // Persist whenever a fresh network result lands (dataUpdatedAt increments).
+  useEffect(() => {
+    if (!rowsFetching && rows.length > 0 && rowsUpdatedAt > (cachedRowsPayload?.at ?? 0)) {
+      writeBusCache('rows', rows);
+      setCachedAt(rowsUpdatedAt);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowsUpdatedAt, rowsFetching]);
+
 
   // Admin-editable bus stand info (table: bus_stand_info, single row id=1).
   // We track loading/error explicitly so the sticky header never flashes
@@ -127,6 +153,8 @@ export default function BusTimetable() {
     isLoading: standLoading,
     isError: standError,
     refetch: refetchStand,
+    isFetching: standFetching,
+    dataUpdatedAt: standUpdatedAt,
   } = useQuery({
     queryKey: ['bus_stand_info'],
     queryFn: async () => {
@@ -138,9 +166,19 @@ export default function BusTimetable() {
       if (error) throw error;
       return (data || null) as { phone: string | null; address: string | null; maps_url: string | null } | null;
     },
+    initialData: cachedStandPayload?.data,
+    initialDataUpdatedAt: cachedStandPayload?.at,
     staleTime: 10 * 60_000,
     retry: 1,
   });
+
+  useEffect(() => {
+    if (!standFetching && standUpdatedAt > (cachedStandPayload?.at ?? 0)) {
+      writeBusCache('stand', standInfo ?? null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [standUpdatedAt, standFetching]);
+
   const standReady = !standLoading && !standError;
   const standPhoneRaw = standReady ? (standInfo?.phone?.trim() || '') : '';
   const standPhoneTel = standPhoneRaw.replace(/[^\d+]/g, '');
@@ -359,6 +397,30 @@ export default function BusTimetable() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-4">
+        {/* Offline / cached-data notice — shown when the user is offline
+            (and we're serving cached rows) or when the most recent network
+            fetch failed but we still have a previous cached snapshot. */}
+        {cachedAt != null && rows.length > 0 && (!online || rowsError) && (
+          <div
+            role="status"
+            className="mb-3 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300"
+          >
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span className="flex-1">
+              {online ? t('bus.cachedNoNetwork') : t('bus.cachedOffline')} · {formatCacheAge(cachedAt, locale)}
+            </span>
+            {online && (
+              <button
+                onClick={() => refetchRows()}
+                disabled={rowsFetching}
+                className="px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 font-semibold disabled:opacity-60"
+              >
+                {t('bus.retry')}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Leaving soon strip */}
         {!isLoading && rows.length > 0 && (
           <section

@@ -7,7 +7,8 @@
 | File | Purpose | Key props | Used by |
 |---|---|---|---|
 | `BookmarkButton.tsx` | Bookmark/unbookmark a shop; redirects unauthenticated users to `/auth` | `shopId`, `className?` | `ShopDetail.tsx` |
-| `ClaimShopModal.tsx` | Ownership-claim submission modal with pending/approved state handling | `shopId`, `shopName`, `onClose` | `ShopDetail.tsx` |
+| `ClaimShopModal.tsx` | Ownership-claim submission modal — requires proof-type select + proof photo (camera capture, WebP-compressed, uploaded to `shop-images/claims/<user>/<uuid>.webp`) | `shopId`, `shopName`, `onClose` | `ShopDetail.tsx` |
+| `admin/ClaimReviewModal.tsx` | Side-by-side admin review: shop on record (with current owners) vs. claim submission (claimant, contact phone with "matches shop" hint, proof image via signed URL). Actions: Approve & assign / Reject (note required) / Request more info | `claim`, `onClose`, `onChanged` | `admin/InboxTab.tsx` (PendingClaims) |
 | `LanguageSwitcher.tsx` | EN/MR pill switcher with two tone variants (onPrimary/onSurface). On `Home`, the `compact` variant is pinned top-right of the hero (`z-20`) so it never collides with the user-menu avatar pinned mid-right. | `variant?`, `tone?`, `className?` | `Home`, `Shops`, `UserMenuDrawer` |
 | `NavLink.tsx` | Nav link with active-state styling | minimal | App shell |
 | `RequestListingModal.tsx` | Full listing form: Zod-validated, image crop, map, Marathi mirrors | `onClose` | `Home.tsx` |

@@ -186,8 +186,9 @@ translation_cache_lookup_idx (direction, source_text)
 | 2026-06-27 | Bus stand info | `bus_stand_info` single-row table (phone, address, maps_url) |
 | 2026-06-27 | Profile edit | `profiles.birth_date` / `gender` / `full_name_changed_at`; format CHECKs (NOT VALID); username case-insensitive unique index; `trg_profiles_lock_username` trigger; `username_available` RPC |
 | 2026-06-28 | Realtime shop_owners | Adds `shop_owners` to `supabase_realtime` publication; sets `REPLICA IDENTITY FULL` so DELETE payloads include `user_id` for client filters |
+| 2026-06-28 | Claim verification | `shop_claims.proof_image_path` + `shop_claims.proof_type` (NOT VALID CHECK); admin UPDATE policy on `shop_claims`; 3 storage policies on `storage.objects` scoped to `claims/<user_id>/...` prefix in the `shop-images` bucket (owner+admin SELECT, owner INSERT, admin DELETE) |
 
-Total: **38 migration files** + **14 patch files**.
+Total: **38 migration files** + **15 patch files**.
 
 
 ---

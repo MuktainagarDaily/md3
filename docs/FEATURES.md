@@ -36,10 +36,17 @@
 - **Status:** Active.
 
 ### Shop claim (`src/components/ClaimShopModal.tsx`)
-- **Purpose:** Authenticated user requests ownership of a listed shop.
-- **Workflow:** Modal pre-fills phone from `profiles.phone` → INSERT `shop_claims` (`pending`) → DB rate-limit trigger → admin approval grants `shopkeeper` role + `shop_owners` row.
-- **Dependencies:** `useAuth`, deep-link `?claim=1`.
+- **Purpose:** Authenticated user requests ownership of a listed shop with verifiable proof.
+- **Workflow (2026-06-28):** User fills shop's registered phone → picks proof type (`aadhar_card` / `gst` / `utility_bill` / `shop_board` / `other`) → captures or picks a proof photo (`capture="environment"`) → photo compressed to WebP via `compressImage()` (1600 px, q=0.82) and uploaded to `shop-images/claims/<user_id>/<uuid>.webp` (path enforced by storage RLS) → INSERT `shop_claims` with `proof_image_path` + `proof_type` (orphaned upload cleaned up on insert failure) → DB rate-limit trigger → admin review modal (see below) → on approve, `approve_shop_claim` RPC grants `shopkeeper` role + `shop_owners` row.
+- **Dependencies:** `useAuth`, `compressImage`, `supabase.storage`, deep-link `?claim=1`.
 - **Status:** Active.
+
+### Admin claim review (`src/components/admin/ClaimReviewModal.tsx`)
+- **Purpose:** Side-by-side review surface for admins before granting shop ownership.
+- **Workflow:** Opened from Inbox › Claims **Review** button. Left panel shows shop on record (name, area, phone, verified flag, current owners pulled live from `shop_owners` + `profiles`). Right panel shows claimant identity, contact phone with "matches shop" badge when `contact_phone === shops.phone`, submission timestamp, proof type label, and proof image via `createSignedUrl(15m)` (falls back to public URL for pre-patch uploads). Three actions: **Approve & assign** (saves `admin_notes` then `approve_shop_claim` RPC), **Reject** (note required, `reject_shop_claim` RPC), **Request more info** (saves `admin_notes`, status stays `pending`).
+- **Dependencies:** `approve_shop_claim` / `reject_shop_claim` RPCs; admin UPDATE policy on `shop_claims` (2026-06-28 patch).
+- **Status:** Active.
+
 
 ### Auth (`src/pages/Auth.tsx`, `ResetPassword.tsx`)
 - **Purpose:** Sign-in / sign-up / forgot-password.
@@ -59,9 +66,21 @@
 - **Status:** Active.
 
 ### Offline overlay (`src/components/shared/OfflineOverlay.tsx`)
-- **Purpose:** Full-screen message when `navigator.onLine === false`.
-- **Dependencies:** `useOnlineStatus`.
+- **Purpose:** Full-screen message when `navigator.onLine === false`, *except* on offline-friendly routes.
+- **Offline-friendly allowlist (2026-06-28):** `OFFLINE_FRIENDLY_PATHS = ['/bus-timetable']` — on those routes the overlay is suppressed so the page can serve its own cached UI.
+- **Dependencies:** `useOnlineStatus`, `useLocation`.
 - **Status:** Active.
+
+### Offline bus timetable (`src/pages/BusTimetable.tsx`, `src/lib/pwa/busCache.ts`) — 2026-06-28
+- **Purpose:** Bus stand timetable opens with last-seen data when offline / on low-signal.
+- **Workflow:** Both `bus_timetable_public` and `bus_stand_info` queries seed `initialData` from a versioned `localStorage` snapshot (`md.bus.v1.rows`, `md.bus.v1.stand`) and rewrite the cache on every successful network fetch (gated by `dataUpdatedAt` increment). When offline OR the last fetch errored, an amber `WifiOff` pill shows above the list: *"Showing last saved timetable · X min ago"* with a Retry button while online. Service worker also caches Supabase REST GETs for these tables (`NetworkFirst`, 7-day expiry) so a hard reload while offline still hydrates.
+- **Dependencies:** `useOnlineStatus`, React Query `initialData`/`dataUpdatedAt`, vite-plugin-pwa runtime caching.
+- **Status:** Active.
+
+### Installable PWA (`vite.config.ts`, `src/lib/pwa/register.ts`) — 2026-06-28
+- **Purpose:** Add to Home Screen + offline app shell.
+- **Workflow:** `vite-plugin-pwa` (`generateSW`, `registerType: autoUpdate`, `injectRegister: null`) emits `/sw.js`. The only registrar is `src/lib/pwa/register.ts` which refuses dev, iframes, `id-preview--*`, `preview--*`, `*.lovableproject.com`, `*.beta.lovable.dev`, and `?sw=off` — and unregisters any stale `/sw.js` in those contexts so Lovable previews never get poisoned by the published worker. Runtime caching: `NetworkFirst` for HTML navigations (4s, denylist `/auth` / `/admin` / `/reset-password` / `/~oauth`), `NetworkFirst` for bus REST GETs, `CacheFirst` for `shop-images` (30 d / 200 entries), `StaleWhileRevalidate` for Google Fonts.
+- **Limitation:** SW never registers in the Lovable preview. Offline behavior is only observable on the published `*.lovable.app` (or custom-domain) site.
 
 ## Shop Owner Features
 

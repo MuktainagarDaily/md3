@@ -4,6 +4,41 @@
 
 ---
 
+## 2026-06-28 — Offline support (PWA) + claim verification flow
+
+### New Features
+- **Installable PWA with offline support (`vite.config.ts`, `src/lib/pwa/register.ts`, `src/main.tsx`):** App shell is now precached via `vite-plugin-pwa` (`generateSW`, `registerType: autoUpdate`). Runtime caching: `NetworkFirst` for HTML navigations (4s timeout, denylist `/auth`, `/admin`, `/reset-password`, `/~oauth`), `NetworkFirst` for Supabase REST GETs against `bus_timetable` + `bus_stand_info` (7-day fallback), `CacheFirst` for `shop-images` storage URLs (30-day, 200 entries), `StaleWhileRevalidate` for Google Fonts. Service worker registration is fully gated by `src/lib/pwa/register.ts` — refuses dev, iframes, `id-preview--*`, `preview--*`, `*.lovableproject.com`, `*.beta.lovable.dev`, and `?sw=off`; unregisters any matching `/sw.js` in those contexts so a returning preview visitor isn't stuck on the published worker.
+- **Bus timetable opens offline (`src/pages/BusTimetable.tsx`, `src/lib/pwa/busCache.ts`):** Both `bus_timetable_public` and `bus_stand_info` queries now seed `initialData` from a versioned `localStorage` snapshot (`md.bus.v1.rows`, `md.bus.v1.stand`) and rewrite the cache on every successful network fetch. When the user is offline OR the last network fetch errored, an amber `WifiOff` pill shows above the list: "Showing last saved timetable · Xm ago" with a Retry button when online.
+- **Offline-friendly route allowlist (`src/components/shared/OfflineOverlay.tsx`):** Added `OFFLINE_FRIENDLY_PATHS = ['/bus-timetable']`. On those routes the full-screen offline overlay is suppressed so the page can render its own cached UI; everywhere else the existing offline overlay still takes over.
+- **Claim verification — proof upload (`src/components/ClaimShopModal.tsx`):** Claim form now requires a **proof type** (`aadhar_card` / `gst` / `utility_bill` / `shop_board` / `other`) and a **proof photo**. Photo is compressed to WebP (1600px, q=0.82) via `compressImage()` and uploaded to `shop-images/claims/<user_id>/<uuid>.webp` before the `shop_claims` insert; orphaned uploads are best-effort cleaned up on insert failure. Uses native `<input capture="environment">` so phones open the camera directly.
+- **Admin claim review modal (`src/components/admin/ClaimReviewModal.tsx`):** New side-by-side dialog opened from `InboxTab > Claims`. Left panel: shop on record (name, area, phone, verified state, current owners list). Right panel: claimant identity, contact phone (with "matches shop" badge when `contact_phone === shops.phone`), submission timestamp, proof type label, signed proof image (`createSignedUrl`, 15-min TTL, falls back to public URL for pre-patch uploads). Three actions: **Approve & assign** (saves `admin_notes` if dirty, then `approve_shop_claim` RPC), **Reject** (requires note, calls `reject_shop_claim` RPC with note), **Request more info** (saves `admin_notes`, leaves status pending).
+- **Inbox › Claims (`src/components/admin/InboxTab.tsx`):** Replaced inline Approve/Reject row buttons with a single **Review** button that opens `ClaimReviewModal`. Row now shows proof-attached / no-proof chip and a "matches shop" inline badge when the submitted phone equals the shop's recorded phone.
+
+### Database
+- `docs/patches/2026-06-28_claim_verification.sql` (idempotent):
+  - Adds `shop_claims.proof_image_path text`, `shop_claims.proof_type text` (with `NOT VALID` CHECK constraint allowing the documented enum + NULL legacy rows). Re-declares `admin_notes`, `reviewed_by`, `reviewed_at` as `IF NOT EXISTS` safeguards.
+  - New RLS policy `Admins update claims` on `shop_claims` so the review modal can persist `admin_notes` directly (the existing approve/reject RPCs already cover status transitions).
+  - Three new policies on `storage.objects` for the `claims/<user_id>/...` path prefix inside the existing `shop-images` bucket: authenticated SELECT (claimant or admin only), authenticated INSERT (claimant only — `(storage.foldername(name))[2] = auth.uid()::text`), admin DELETE. Proof URLs are also UUID-named, so the public bucket URL stays effectively unguessable; the modal still uses signed URLs for defence in depth.
+
+### UI / i18n
+- New `claim.proof.*` keys (EN + MR): `typeLabel`, `uploadLabel`, `pick`, `hint`, `ready`, `missing`, `notImage`, `tooLarge`, `aadhar`, `gst`, `utility`, `shopBoard`, `other`.
+- New `bus.cachedOffline` / `bus.cachedNoNetwork` keys (EN + MR) for the offline pill.
+
+### Dev / build
+- `vite-plugin-pwa@1.3.0` + `workbox-window@7.4.1` added as dev dependencies.
+- `public/manifest.json` and `public/icons/icon-{192,512}.png` already existed from the prior install path — kept as the canonical manifest. `vite-plugin-pwa` is configured with `manifest: false` to avoid emitting a competing one.
+
+### Documentation Changes
+- `DATABASE_REFERENCE.md`: appended schema row for `shop_claims` proof columns + storage policies; patch-file count 14 → 15.
+- `FEATURES.md`: rewrote the Claim Shop entry; added an Offline Bus Timetable entry.
+- `ARCHITECTURE.md`: added PWA service worker line to the deployment model.
+- `SENTINEL_CONTEXT.md`: added critical items — service-worker registration guard, storage policies on `claims/` prefix, narrowed proof access.
+- `COMPONENT_CATALOG.md`: added `ClaimReviewModal`; updated `ClaimShopModal`.
+
+---
+
+
+
 ## 2026-06-28 — Ownership-change toasts on `/my-shop`
 
 ### New Features

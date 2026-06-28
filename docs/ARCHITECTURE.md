@@ -109,6 +109,7 @@ User taps Call button (ShopDetail.tsx)
 - **Pre/post-build:**
   - `predev` / `prebuild` → `scripts/generate-sitemap.ts` → fetches active shops + categories from Supabase REST → `public/sitemap.xml` with per-shop `<lastmod>`.
   - `postbuild` → `scripts/prerender.ts` → fetches active shops, writes `dist/shop/<slug>/index.html` with injected `<title>`, OG/Twitter meta, canonical, JSON-LD `LocalBusiness`. **SEO head only**, not full SSR. Falls back gracefully on Supabase outage.
+- **PWA (2026-06-28):** `vite-plugin-pwa` (`generateSW`, `registerType: autoUpdate`, `manifest: false` — we keep `public/manifest.json` by hand) emits `/sw.js` with workbox runtime caching: `NetworkFirst` for HTML navigations and Supabase `bus_timetable`/`bus_stand_info` REST GETs (7d), `CacheFirst` for `shop-images` storage URLs (30d), `StaleWhileRevalidate` for Google Fonts. Registration is gated by `src/lib/pwa/register.ts` — never registers in dev, iframes, or Lovable preview hosts, and unregisters any stale `/sw.js` in those contexts.
 
 ## Key `src/lib/` Modules
 
