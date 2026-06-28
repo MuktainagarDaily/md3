@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -24,11 +24,9 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!user) return;
-    supabase.from('profiles').select('phone').eq('id', user.id).maybeSingle()
-      .then(({ data }) => { if (data?.phone) setPhone(data.phone); });
-  }, [user]);
+  // Intentionally NOT prefilling from profiles.phone — this field asks for
+  // the shop's registered phone (so the admin can verify ownership), not
+  // the claimant's personal phone.
 
   const { data: existing } = useQuery({
     queryKey: ['my-claim', shopId, user?.id],

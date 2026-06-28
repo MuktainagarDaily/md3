@@ -103,7 +103,7 @@ interface Props { onClose: () => void; }
 
 export function RequestListingModal({ onClose }: Props) {
   const { user } = useAuth();
-  const { t } = useT();
+  const { t, locale } = useT();
   const navigate = useNavigate();
   const DRAFT_KEY = 'mn-shop-request-draft-v2';
   const TOTAL_STEPS = 4;
@@ -217,6 +217,26 @@ export function RequestListingModal({ onClose }: Props) {
       if (error) throw error;
       return data;
     },
+  });
+
+  // Live area suggestions derived from existing shops, replacing the
+  // previous hardcoded ward/street list. Submitters in any area get
+  // matching autocomplete, which keeps area names consistent across
+  // listings (fewer typo-variants for admins to clean up later).
+  const { data: areaOptions = [] } = useQuery<string[]>({
+    queryKey: ['shop-areas-distinct'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('shops')
+        .select('area')
+        .not('area', 'is', null)
+        .limit(1000);
+      if (error) throw error;
+      const seen = new Set<string>();
+      (data as any[]).forEach((r) => { const a = (r.area as string)?.trim(); if (a) seen.add(a); });
+      return Array.from(seen).sort((a, b) => a.localeCompare(b));
+    },
+    staleTime: 5 * 60 * 1000,
   });
 
   // Prefill submitter name + phone from the signed-in user's profile (only when the
@@ -725,7 +745,7 @@ export function RequestListingModal({ onClose }: Props) {
                     className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder={t('request.placeholder.area')}
                     list="req-common-areas" maxLength={100} />
                   <datalist id="req-common-areas">
-                    {['Main Road','Station Road','Bus Stand Area','Market Area','Ward 1','Ward 2','Ward 3','Ward 4','Ward 5'].map((v) => <option key={v} value={v} />)}
+                    {areaOptions.map((v) => <option key={v} value={v} />)}
                   </datalist>
                   {errors.area && <Err msg={errors.area} />}
                 </Field>
@@ -827,45 +847,47 @@ export function RequestListingModal({ onClose }: Props) {
                     className={inputCls} placeholder={t('request.followUpPlaceholder')} maxLength={80} />
                 </Field>
               )}
-              {/* Marathi collapsible — only meaningful for MR users, but kept available */}
-              <div className="border border-border rounded-xl">
-                <button type="button" onClick={() => setShowMr((v) => !v)}
-                  className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-foreground hover:bg-muted/40 transition-colors rounded-xl">
-                  <span className="flex items-center gap-2">{t('request.mrCollapsible')}</span>
-                  <span className={cn('text-xs text-muted-foreground font-normal transition-transform', showMr && 'rotate-180')}>▼</span>
-                </button>
-                {showMr && (
-                  <div className="px-4 pb-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-[11px] text-muted-foreground leading-snug flex-1">{t('request.mrHint')}</p>
-                      <TranslateAllButton
-                        pairs={[
-                          { source: form.name, value: mr.name, onChange: (v) => setMr((m) => ({ ...m, name: v })) },
-                          { source: form.area, value: mr.area, onChange: (v) => setMr((m) => ({ ...m, area: v })) },
-                          { source: form.sub_area, value: mr.sub_area, onChange: (v) => setMr((m) => ({ ...m, sub_area: v })) },
-                          { source: form.address, value: mr.address, onChange: (v) => setMr((m) => ({ ...m, address: v })) },
-                          { source: form.description, value: mr.description, onChange: (v) => setMr((m) => ({ ...m, description: v })) },
-                          { source: form.keywords, value: mr.keywords, onChange: (v) => setMr((m) => ({ ...m, keywords: v })) },
-                        ]}
-                      />
+              {/* Marathi collapsible — only shown to Marathi-locale users. */}
+              {locale === 'mr' && (
+                <div className="border border-border rounded-xl">
+                  <button type="button" onClick={() => setShowMr((v) => !v)}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm font-bold text-foreground hover:bg-muted/40 transition-colors rounded-xl">
+                    <span className="flex items-center gap-2">{t('request.mrCollapsible')}</span>
+                    <span className={cn('text-xs text-muted-foreground font-normal transition-transform', showMr && 'rotate-180')}>▼</span>
+                  </button>
+                  {showMr && (
+                    <div className="px-4 pb-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[11px] text-muted-foreground leading-snug flex-1">{t('request.mrHint')}</p>
+                        <TranslateAllButton
+                          pairs={[
+                            { source: form.name, value: mr.name, onChange: (v) => setMr((m) => ({ ...m, name: v })) },
+                            { source: form.area, value: mr.area, onChange: (v) => setMr((m) => ({ ...m, area: v })) },
+                            { source: form.sub_area, value: mr.sub_area, onChange: (v) => setMr((m) => ({ ...m, sub_area: v })) },
+                            { source: form.address, value: mr.address, onChange: (v) => setMr((m) => ({ ...m, address: v })) },
+                            { source: form.description, value: mr.description, onChange: (v) => setMr((m) => ({ ...m, description: v })) },
+                            { source: form.keywords, value: mr.keywords, onChange: (v) => setMr((m) => ({ ...m, keywords: v })) },
+                          ]}
+                        />
+                      </div>
+                      <MarathiMirrorField label="Shop name (मराठी)" value={mr.name}
+                        onChange={(v) => setMr((m) => ({ ...m, name: v }))} maxLength={120} />
+                      <div className="grid grid-cols-2 gap-3">
+                        <MarathiMirrorField label="Area (परिसर)" value={mr.area}
+                          onChange={(v) => setMr((m) => ({ ...m, area: v }))} maxLength={80} />
+                        <MarathiMirrorField label="Sub-area (उप-परिसर)" value={mr.sub_area}
+                          onChange={(v) => setMr((m) => ({ ...m, sub_area: v }))} maxLength={80} />
+                      </div>
+                      <MarathiMirrorField label="Address (पत्ता)" value={mr.address}
+                        onChange={(v) => setMr((m) => ({ ...m, address: v }))} maxLength={200} />
+                      <MarathiMirrorField label="Description (वर्णन)" value={mr.description}
+                        onChange={(v) => setMr((m) => ({ ...m, description: v }))} textarea rows={3} maxLength={500} />
+                      <MarathiMirrorField label="Keywords (कीवर्ड)" value={mr.keywords}
+                        onChange={(v) => setMr((m) => ({ ...m, keywords: v }))} maxLength={200} />
                     </div>
-                    <MarathiMirrorField label="Shop name (मराठी)" value={mr.name}
-                      onChange={(v) => setMr((m) => ({ ...m, name: v }))} maxLength={120} />
-                    <div className="grid grid-cols-2 gap-3">
-                      <MarathiMirrorField label="Area (परिसर)" value={mr.area}
-                        onChange={(v) => setMr((m) => ({ ...m, area: v }))} maxLength={80} />
-                      <MarathiMirrorField label="Sub-area (उप-परिसर)" value={mr.sub_area}
-                        onChange={(v) => setMr((m) => ({ ...m, sub_area: v }))} maxLength={80} />
-                    </div>
-                    <MarathiMirrorField label="Address (पत्ता)" value={mr.address}
-                      onChange={(v) => setMr((m) => ({ ...m, address: v }))} maxLength={200} />
-                    <MarathiMirrorField label="Description (वर्णन)" value={mr.description}
-                      onChange={(v) => setMr((m) => ({ ...m, description: v }))} textarea rows={3} maxLength={500} />
-                    <MarathiMirrorField label="Keywords (कीवर्ड)" value={mr.keywords}
-                      onChange={(v) => setMr((m) => ({ ...m, keywords: v }))} maxLength={200} />
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

@@ -603,13 +603,7 @@ export default function ShopDetail() {
         
         {!isOwner && !isAdmin && !isClaimed && (
           <button
-            onClick={() => {
-              if (!user) {
-                navigate(`/auth?next=/shop/${(shop as any).slug || shop.id}&claim=1`);
-              } else {
-                setShowClaim(true);
-              }
-            }}
+            onClick={() => setShowClaim(true)}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 text-primary font-semibold text-sm hover:bg-primary/10 active:scale-[0.99] transition-all"
           >
             <BadgePlus className="w-4 h-4" />

@@ -42,17 +42,11 @@ const signInSchema = z.object({
   password: passwordSchema,
 });
 
-const signUpSchema = z
-  .object({
-    fullName: fullNameSchema,
-    email: emailSchema,
-    password: strongPasswordSchema,
-    confirmPassword: z.string(),
-  })
-  .refine((d) => d.password === d.confirmPassword, {
-    message: 'Passwords do not match',
-    path: ['confirmPassword'],
-  });
+const signUpSchema = z.object({
+  fullName: fullNameSchema,
+  email: emailSchema,
+  password: strongPasswordSchema,
+});
 
 const forgotSchema = z.object({ email: emailSchema });
 
@@ -60,14 +54,14 @@ const forgotSchema = z.object({ email: emailSchema });
 const sanitize = (v: string) =>
   v.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
 
-type FieldErrors = Partial<Record<'email' | 'password' | 'confirmPassword' | 'fullName', string>>;
+type FieldErrors = Partial<Record<'email' | 'password' | 'fullName', string>>;
 
 export default function Auth() {
   const { t } = useT();
-  const [mode, setMode] = useState<Mode>('signin');
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<Mode>(params.get('mode') === 'signup' ? 'signup' : 'signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -79,7 +73,6 @@ export default function Auth() {
   const { user, loading: authLoading, signIn, signUp, resetPassword } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [params] = useSearchParams();
   // Accept both `next` (canonical) and legacy `redirect`. Validate it's a
   // same-origin relative path to prevent open-redirect attacks via
   // `/auth?next=https://evil.com`.
@@ -141,7 +134,6 @@ export default function Auth() {
         fullName: cleanName,
         email: cleanEmail,
         password,
-        confirmPassword,
       });
       if (!parsed.success) { setFieldErrors(applyZodErrors(parsed.error)); return; }
     } else {
@@ -161,7 +153,7 @@ export default function Auth() {
         if (error) { setError(friendlyError(error.message)); return; }
         setSignupEmail(cleanEmail);
         setSignupSent(true);
-        setPassword(''); setConfirmPassword('');
+        setPassword('');
       } else if (mode === 'forgot') {
         const { error } = await resetPassword(cleanEmail);
         if (error) { setError(friendlyError(error.message)); return; }
@@ -333,21 +325,6 @@ export default function Auth() {
                 </Field>
               )}
 
-              {mode === 'signup' && (
-                <Field label={t('auth.confirmPassword')} icon={<Lock className="w-4 h-4" />} error={fieldErrors.confirmPassword}>
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                    required
-                    minLength={6}
-                    maxLength={72}
-                    className="w-full bg-transparent outline-none focus-visible:outline-none focus-visible:shadow-none text-foreground placeholder:text-muted-foreground text-sm"
-                  />
-                </Field>
-              )}
 
               {mode === 'signup' && (
                 <p className="text-[11px] text-muted-foreground -mt-1">

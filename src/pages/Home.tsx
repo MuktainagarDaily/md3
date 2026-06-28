@@ -202,7 +202,7 @@ function CompactShopCard({ shop: rawShop }: { shop: any }) {
               className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
               style={{ background: 'hsl(var(--whatsapp-soft))', color: 'hsl(var(--whatsapp))' }}
             >
-              <MessageCircle className="w-3 h-3" /> WA
+              <MessageCircle className="w-3 h-3" /> WhatsApp
             </a>
           )}
         </div>

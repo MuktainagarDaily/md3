@@ -345,7 +345,7 @@ export function UserMenuDrawer() {
                     {t('common.signIn')}
                   </button>
                   <button
-                    onClick={() => { setOpen(false); navigate('/auth'); }}
+                    onClick={() => { setOpen(false); navigate('/auth?mode=signup'); }}
                     className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-sm font-semibold transition-all active:scale-95"
                     style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))', background: 'hsl(var(--muted))' }}
                   >

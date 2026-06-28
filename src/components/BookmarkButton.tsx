@@ -51,13 +51,28 @@ export function BookmarkButton({ shopId, className }: Props) {
         return true;
       }
     },
+    // Optimistic UI: flip the local cache immediately so the icon updates
+    // on tap (mobile networks can take 300–800 ms to round-trip). Roll back
+    // on error.
+    onMutate: async () => {
+      const key = ['bookmark', shopId, user?.id];
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<boolean>(key);
+      qc.setQueryData(key, !prev);
+      return { prev };
+    },
+    onError: (e: any, _vars, ctx) => {
+      if (ctx?.prev !== undefined) {
+        qc.setQueryData(['bookmark', shopId, user?.id], ctx.prev);
+      }
+      if (e?.message !== 'not-signed-in') toast.error(t('bookmark.error'));
+    },
     onSuccess: (saved) => {
-      qc.invalidateQueries({ queryKey: ['bookmark', shopId, user?.id] });
       qc.invalidateQueries({ queryKey: ['saved-shops', user?.id] });
       toast.success(saved ? t('bookmark.saved') : t('bookmark.removed'));
     },
-    onError: (e: any) => {
-      if (e?.message !== 'not-signed-in') toast.error(t('bookmark.error'));
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['bookmark', shopId, user?.id] });
     },
   });
 
@@ -65,9 +80,7 @@ export function BookmarkButton({ shopId, className }: Props) {
     haptic('press');
     if (!user) {
       const next = `/auth?next=${encodeURIComponent(location.pathname + location.search)}`;
-      toast(t('bookmark.signInPrompt'), {
-        action: { label: t('bookmark.signInAction'), onClick: () => navigate(next) },
-      });
+      navigate(next);
       return;
     }
     toggle.mutate();
