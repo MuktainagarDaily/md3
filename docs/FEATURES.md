@@ -69,7 +69,8 @@
 - **Purpose:** Shopkeepers edit their own listing(s).
 - **Workflow:** Shop switcher (if multiple owned) → editor with dirty tracking + sticky save bar → optimistic Open/Closed quick-toggle → image replace queued for cleanup → `updateShopWithConcurrency` against `WHERE updated_at=$old`.
 - **Restricted fields (admin-only):** `is_active`, `is_verified`, `slug`, `category_id` (also enforced server-side by `shops_owner_column_guard`).
-- **Dependencies:** Supabase Realtime channel; `ImageCropPicker`, `TimePickerField`, `ShopPreviewSheet`, `EngagementCard`.
+- **Ownership-change toasts (2026-06-28):** A second Realtime channel subscribes to `shop_owners` INSERT/DELETE filtered by `user_id=eq.<me>` so an admin revoke (warning toast) or new assignment (success toast) is surfaced immediately instead of silently changing the shop list. Relies on `REPLICA IDENTITY FULL` on `shop_owners` for the DELETE filter to match.
+- **Dependencies:** Supabase Realtime channels (`shops`, `shop_requests`, `shop_owners`); `ImageCropPicker`, `TimePickerField`, `ShopPreviewSheet`, `EngagementCard`.
 - **Status:** Active.
 
 ### MyRequests tracker (`MyShop.tsx` > `MyRequestsCard`)

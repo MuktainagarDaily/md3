@@ -43,6 +43,7 @@
 - `src/lib/utils.ts > safeRelativePath()` — open-redirect guard on `?next=` parameter.
 - DB trigger `trg_profiles_lock_username` + RPC `username_available` (added 2026-06-27) — enforce the one-time-edit rule on `profiles.full_name` (the public `@username`). Dropping the trigger lets users rotate handles freely; widening EXECUTE on `username_available` beyond `authenticated` leaks username existence to anon.
 - `bus_stand_info` single-row CHECK (`id = 1`) — removing it allows arbitrary rows and breaks the "single source of truth" assumption the `/bus-timetable` page relies on.
+- `shop_owners` realtime publication + `REPLICA IDENTITY FULL` (added 2026-06-28) — `MyShop` listens to `postgres_changes` on `shop_owners` filtered by `user_id` to toast revoke/assign events. Dropping the table from `supabase_realtime` silences both toasts; reverting `REPLICA IDENTITY` to default makes DELETE payloads PK-only and breaks the `user_id` filter on revocations.
 
 
 ### Historical Compatibility Layer
@@ -85,7 +86,7 @@
 | `@types/google.maps` + Google Maps key | `LocationMapPicker`, `mapsUtils` | Map picker + directions dies |
 | MyMemory API (no key) | `translateApi.ts` | Bilingual content suffers; cache absorbs steady state |
 | `react-helmet-async` | `PageSeo` everywhere | SEO meta dies |
-| Supabase Realtime | `MyShop` | Owner sees stale data |
+| Supabase Realtime | `MyShop` (`shops`, `shop_requests`, `shop_owners` channels) | Owner sees stale data; ownership revoke/assign no longer toasts |
 | `pg_trgm` extension | `search_shops` RPC (currently latent) | Future search would need to be reimplemented |
 
 ## Dangerous Areas

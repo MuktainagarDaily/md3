@@ -4,6 +4,23 @@
 
 ---
 
+## 2026-06-28 — Ownership-change toasts on `/my-shop`
+
+### New Features
+- **Realtime ownership notifications (`src/pages/MyShop.tsx`):** A second Supabase Realtime channel (`my-ownership-${user.id}`) subscribes to `postgres_changes` on `public.shop_owners` filtered by `user_id=eq.<me>`. On `DELETE` it raises a warning toast ("Your ownership for a shop was revoked by an admin.") and invalidates the `my-shops` query; on `INSERT` it raises a success toast ("A shop was assigned to you.") and re-fetches. Prevents the silent disappearance of a shop tile from `/my-shop` after an admin revoke / re-assign cycle.
+
+### Database
+- `docs/patches/2026-06-28_realtime_shop_owners.sql` (idempotent):
+  - Adds `public.shop_owners` to the `supabase_realtime` publication via a guarded `pg_publication_tables` check.
+  - Sets `REPLICA IDENTITY FULL` on `shop_owners` so DELETE payloads include the `user_id` column the client filter relies on (default replica identity only emits PK columns, which would make the `user_id=eq.<me>` filter miss every delete).
+
+### Documentation Changes
+- `DATABASE_REFERENCE.md`: appended patch entry; bumped patch-file count.
+- `FEATURES.md`: extended the MyShop editor entry with the ownership-change toast behavior.
+- `SENTINEL_CONTEXT.md`: noted the `shop_owners` realtime publication + `REPLICA IDENTITY FULL` as critical workflow infrastructure; updated the Realtime dependency row.
+
+---
+
 ## 2026-06-27 — Profile editor, bus stand contact/location
 
 ### New Features
