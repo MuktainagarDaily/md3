@@ -87,6 +87,7 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
   const [parsing, setParsing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [failedRowKeys, setFailedRowKeys] = useState<Set<number>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { data: categories = [] } = useQuery({
@@ -168,6 +169,9 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
     // For 200-row CSVs this drops from ~200 sequential calls to 2.
     setImporting(true);
     let imported = 0; let importedWithWarnings = 0; let failedInserts = 0;
+    const failedIdx = new Set<number>();
+    const idxOf = new Map<ImportRow, number>();
+    rows.forEach((r, i) => idxOf.set(r, i));
     const CHUNK = 100;
 
     type Pending = { row: ImportRow; payload: any };
@@ -206,7 +210,11 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
         // Whole-batch failure → fall back to per-row inserts so partial success still works.
         for (const { row, payload } of slice) {
           const { data: ins, error: e } = await supabase.from('shops').insert(payload).select('id').single();
-          if (e || !ins) { failedInserts++; continue; }
+          if (e || !ins) {
+            failedInserts++;
+            const i = idxOf.get(row); if (i !== undefined) failedIdx.add(i);
+            continue;
+          }
           if (row.resolvedCategoryId) {
             await supabase.from('shop_categories').insert({ shop_id: ins.id, category_id: row.resolvedCategoryId });
           }
@@ -226,7 +234,11 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
       slice.forEach(({ row, payload }) => {
         const nameKey = String((payload as any).name ?? '').trim().toLowerCase();
         const insId = byName.get(nameKey);
-        if (!insId) { failedInserts++; return; }
+        if (!insId) {
+          failedInserts++;
+          const i = idxOf.get(row); if (i !== undefined) failedIdx.add(i);
+          return;
+        }
         if (row.resolvedCategoryId) catLinks.push({ shop_id: insId, category_id: row.resolvedCategoryId });
         if (row.status === 'warning') importedWithWarnings++; else imported++;
       });
@@ -237,8 +249,37 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
     }
 
     setResult({ imported, importedWithWarnings, skippedDupes: dupeRows.length, skippedErrors: errorRows.length, failedInserts });
+    setFailedRowKeys(failedIdx);
     setImporting(false); setStep('result');
   };
+
+  /** CSV of every row that did not import successfully, with the reason. */
+  const downloadFailureReport = () => {
+    const headers = ['row_number', 'status', 'name', 'phone', 'area', 'category', 'reasons'];
+    const csvEscape = (s: string) => `"${(s ?? '').replace(/"/g, '""')}"`;
+    const lines: string[] = [headers.join(',')];
+    rows.forEach((r, idx) => {
+      const isFailedInsert = failedRowKeys.has(idx);
+      if (r.status !== 'error' && r.status !== 'duplicate' && !isFailedInsert) return;
+      const statusLabel = isFailedInsert ? 'failed_insert' : r.status;
+      const reasonText = (isFailedInsert ? ['Database insert failed', ...r.messages] : r.messages)
+        .filter((m) => m && m !== 'Ready to import')
+        .join(' | ');
+      lines.push([
+        String(idx + 1), statusLabel, r.name, r.phone, r.area || r.address, r.category, reasonText,
+      ].map(csvEscape).join(','));
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `csv_import_failures_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const failureCount =
+    (result?.skippedErrors ?? 0) + (result?.skippedDupes ?? 0) + (result?.failedInserts ?? 0);
 
   const statusConfig: Record<ImportRowStatus, { icon: React.ReactNode; label: string; rowCls: string; badgeCls: string }> = {
     ready: { icon: <CheckCircle2 className="w-3.5 h-3.5" />, label: 'Ready', rowCls: '', badgeCls: 'bg-success/10 text-success border border-success/30' },
@@ -352,6 +393,14 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
               ))}
             </div>
             <button onClick={onDone} className="w-full py-3 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90 transition-colors">Close & Refresh Shops</button>
+            {failureCount > 0 && (
+              <button
+                onClick={downloadFailureReport}
+                className="w-full py-2.5 border border-border rounded-xl font-semibold text-sm hover:bg-muted transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <Download className="w-4 h-4" /> Download failure report ({failureCount} rows)
+              </button>
+            )}
           </div>
         )}
       </div>

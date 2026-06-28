@@ -94,6 +94,34 @@ export default function MyShop() {
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, qc]);
 
+  // Realtime: notify the user when an admin revokes their ownership
+  // or assigns a new shop to them. Without this, an ex-owner would just
+  // see the shop silently disappear from /my-shop with no explanation.
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel(`my-ownership-${user.id}-${Date.now()}`)
+      .on('postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'shop_owners', filter: `user_id=eq.${user.id}` },
+        () => {
+          toast.warning('Your ownership for a shop was revoked by an admin.', {
+            description: 'Contact support if you believe this was a mistake.',
+            duration: 8000,
+          });
+          qc.invalidateQueries({ queryKey: ['my-shops', user.id] });
+        }
+      )
+      .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'shop_owners', filter: `user_id=eq.${user.id}` },
+        () => {
+          toast.success('A shop was assigned to you.', { duration: 6000 });
+          qc.invalidateQueries({ queryKey: ['my-shops', user.id] });
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [user?.id, qc]);
+
   if (loading) return <Centered>{t('common.loading')}</Centered>;
   if (!user) return <RedirectToAuth />;
   const hasOwnership = isShopkeeper || isAdmin;

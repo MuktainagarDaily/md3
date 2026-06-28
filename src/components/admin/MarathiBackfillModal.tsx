@@ -35,7 +35,7 @@ export function MarathiBackfillModal({ open, onClose }: Props) {
   const [existingShopTx, setExistingShopTx] = useState<Map<string, Partial<Record<keyof ShopRow, string>>>>(new Map());
   const [existingCatTx, setExistingCatTx] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [summary, setSummary] = useState<{ shops: number; cats: number } | null>(null);
+  const [summary, setSummary] = useState<{ shops: number; cats: number; cancelled?: boolean } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -146,8 +146,13 @@ export function MarathiBackfillModal({ open, onClose }: Props) {
 
     invalidate();
     setRunning(false);
-    setSummary({ shops: shopsFilled, cats: catsFilled });
-    toast.success(`Backfill done: ${shopsFilled} shops, ${catsFilled} categories`);
+    const cancelled = cancelRef.v;
+    setSummary({ shops: shopsFilled, cats: catsFilled, cancelled });
+    if (cancelled) {
+      toast.warning(`Stopped — saved ${shopsFilled} shops, ${catsFilled} categories before cancel`);
+    } else {
+      toast.success(`Backfill done: ${shopsFilled} shops, ${catsFilled} categories`);
+    }
   };
 
   const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
@@ -171,11 +176,16 @@ export function MarathiBackfillModal({ open, onClose }: Props) {
           </div>
         ) : summary ? (
           <div className="py-6 text-center space-y-2">
-            <CheckCircle2 className="w-10 h-10 text-primary mx-auto" />
+            <CheckCircle2 className={`w-10 h-10 mx-auto ${summary.cancelled ? 'text-secondary' : 'text-primary'}`} />
             <p className="text-sm font-semibold text-foreground">
+              {summary.cancelled ? 'Stopped early — partial progress saved.' : 'Backfill complete.'}
+            </p>
+            <p className="text-sm text-foreground">
               Filled Marathi for {summary.shops} shop{summary.shops === 1 ? '' : 's'} and {summary.cats} categor{summary.cats === 1 ? 'y' : 'ies'}.
             </p>
-            <p className="text-xs text-muted-foreground">Switch the language toggle to Marathi to verify.</p>
+            <p className="text-xs text-muted-foreground">
+              {summary.cancelled ? 'You can resume by re-running — only the remaining rows will be processed.' : 'Switch the language toggle to Marathi to verify.'}
+            </p>
           </div>
         ) : (
           <div className="space-y-3">

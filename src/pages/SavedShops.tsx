@@ -90,6 +90,14 @@ export default function SavedShops() {
     if (!user || selected.size === 0) return;
     setRemoving(true);
     const ids = Array.from(selected);
+    // Snapshot the rows we are about to delete so the Undo action can
+    // re-insert them with their original created_at preserved (so the
+    // "recently saved" order doesn't get reshuffled by an undo).
+    const { data: snapshot } = await supabase
+      .from('shop_bookmarks' as any)
+      .select('shop_id, created_at')
+      .eq('user_id', user.id)
+      .in('shop_id', ids);
     const { error } = await supabase
       .from('shop_bookmarks' as any)
       .delete()
@@ -97,7 +105,23 @@ export default function SavedShops() {
       .in('shop_id', ids);
     setRemoving(false);
     if (error) { toast.error(error.message); return; }
-    toast.success(t('saved.removed', { count: ids.length }));
+    toast.success(t('saved.removed', { count: ids.length }), {
+      action: {
+        label: t('common.undo'),
+        onClick: async () => {
+          const rows = (snapshot ?? []).length > 0
+            ? snapshot!.map((r: any) => ({ user_id: user.id, shop_id: r.shop_id, created_at: r.created_at }))
+            : ids.map((shop_id) => ({ user_id: user.id, shop_id }));
+          const { error: undoErr } = await supabase
+            .from('shop_bookmarks' as any)
+            .insert(rows as any);
+          if (undoErr) { toast.error(undoErr.message); return; }
+          toast.success(t('saved.undoRestored', { count: ids.length }));
+          qc.invalidateQueries({ queryKey: ['saved-shops', user.id] });
+        },
+      },
+      duration: 7000,
+    });
     qc.invalidateQueries({ queryKey: ['saved-shops', user.id] });
     exitSelect();
   }

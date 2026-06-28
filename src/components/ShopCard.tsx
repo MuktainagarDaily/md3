@@ -71,7 +71,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
   return (
     <div
       className="bg-card rounded-xl border border-border hover:shadow-md transition-all cursor-pointer active:scale-[0.99] overflow-hidden"
-      onClick={() => navigate(shopPath)}
+      onClick={() => { haptic('tap'); navigate(shopPath); }}
     >
       {/* Shop image — progressive blur-up via shared component */}
       {shop.image_url && !imgError && (

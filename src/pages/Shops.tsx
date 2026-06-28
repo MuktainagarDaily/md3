@@ -4,6 +4,7 @@ import { PageSeo } from '@/components/seo/PageSeo';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 import { ArrowLeft, Search, X, AlertCircle, SlidersHorizontal, ShieldCheck, MapPin, Store, Check } from 'lucide-react';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
@@ -170,7 +171,8 @@ export default function Shops() {
     qc.invalidateQueries({ queryKey: ['shops', 'all'] });
   }, [qc]), 60_000);
 
-  const { data: shops = [], isLoading, isError, refetch } = useQuery({
+  const { data: shops = [], isLoading, isError, isFetching, refetch } = useQuery({
+    // also expose isFetching so the Retry button can show a "Retrying…" label.
     queryKey: ['shops', 'all'],
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
@@ -333,6 +335,19 @@ export default function Shops() {
     setSheetAreas([]);
     setSheetCategories([]);
     setSheetVerifiedOnly(false);
+  };
+
+  // Top-level "Clear all filters" (used outside the sheet, e.g. empty state).
+  // Announces the action so users don't tap twice unsure if it worked.
+  const handleClearAllFiltersAndAnnounce = () => {
+    const cleared = activeFilterCount;
+    setAvailability('all');
+    setSelectedAreas([]);
+    setSelectedCategories([]);
+    setVerifiedOnly(false);
+    if (cleared > 0) {
+      toast.success(t('shops.clearedFilters', { count: cleared }));
+    }
   };
 
   const toggleSheetArea = (area: string) =>
@@ -566,9 +581,17 @@ export default function Shops() {
             <p className="text-sm text-muted-foreground">{t('shops.error.desc')}</p>
             <button
               onClick={() => refetch()}
-              className="mt-2 bg-primary text-primary-foreground px-6 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
+              disabled={isFetching}
+              aria-busy={isFetching}
+              className="mt-2 bg-primary text-primary-foreground px-6 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all disabled:opacity-70 inline-flex items-center gap-2"
             >
-              {t('common.retry')}
+              {isFetching && (
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-3.5 h-3.5 border-2 border-primary-foreground/40 border-t-primary-foreground rounded-full animate-spin"
+                />
+              )}
+              {isFetching ? t('shops.retrying') : t('common.retry')}
             </button>
           </div>
         ) : isLoading ? (
@@ -694,7 +717,7 @@ export default function Shops() {
                 </div>
                 <div className="flex justify-center gap-2 mt-5">
                   <button
-                    onClick={() => { setAvailability('all'); setSelectedAreas([]); setSelectedCategories([]); setVerifiedOnly(false); }}
+                    onClick={handleClearAllFiltersAndAnnounce}
                     className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
                     {t('shops.empty.filters.clearAll')}
@@ -784,6 +807,13 @@ export default function Shops() {
                 {t('shops.pagination.info', { from: (safePage - 1) * PAGE_SIZE + 1, to: Math.min(safePage * PAGE_SIZE, filteredShops.length), total: filteredShops.length })}
               </p>
             )}
+            {/* Polite live region — announces page/filter state to screen readers
+                without changing visual layout. */}
+            <p role="status" aria-live="polite" className="sr-only">
+              {totalPages > 1
+                ? t('shops.pagination.aria', { page: safePage, total: totalPages, count: filteredShops.length })
+                : t('shops.pagination.ariaSingle', { count: filteredShops.length })}
+            </p>
           </>
         )}
       </main>

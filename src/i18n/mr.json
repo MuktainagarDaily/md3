@@ -26,6 +26,7 @@
   "common.close": "बंद करा",
   "common.back": "मागे",
   "common.retry": "पुन्हा प्रयत्न करा",
+  "common.undo": "पूर्ववत करा",
   "common.optional": "ऐच्छिक",
   "common.required": "आवश्यक",
   "common.yes": "होय",
@@ -201,6 +202,10 @@
   "shops.pagination.back": "‹ मागे",
   "shops.pagination.next": "पुढे ›",
   "shops.pagination.info": "{total} पैकी {from}–{to} दुकाने दाखवत आहे",
+  "shops.pagination.aria": "पृष्ठ {page} पैकी {total} — {count} दुकाने दाखवत आहे",
+  "shops.pagination.ariaSingle": "{count} दुकाने दाखवत आहे",
+  "shops.retrying": "पुन्हा प्रयत्न करत आहे…",
+  "shops.clearedFilters": "{count} फिल्टर साफ केले",
 
   "saved.title": "जतन केलेली दुकाने",
   "saved.empty": "तुम्ही अद्याप कोणतेही दुकान जतन केले नाही.",
@@ -219,6 +224,7 @@
   "saved.empty.search": "\"{query}\" शी जुळणारी जतन केलेली दुकाने नाहीत.",
   "saved.removeCount": "काढा ({count})",
   "saved.removed": "{count} दुकान(े) काढले",
+  "saved.undoRestored": "{count} दुकान(े) पुनर्संचयित केली",
 
   "bookmark.saved": "तुमच्या दुकानांमध्ये जतन केले",
   "bookmark.removed": "जतन केलेल्यांमधून काढले",
@@ -629,6 +635,8 @@
   "error.503.desc": "देखभालीसाठी सेवा तात्पुरती बंद आहे. कृपया नंतर पुन्हा तपासा.",
   "error.offline.title": "तुम्ही ऑफलाइन आहात",
   "error.offline.desc": "तुमचे इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा. मुक्ताईनगर डेलीसाठी थेट कनेक्शन आवश्यक आहे.",
+  "offline.autoRetry": "नेटवर्क परत येताच आम्ही आपोआप पुन्हा कनेक्ट करू.",
+  "offline.backOnline": "पुन्हा ऑनलाइन — रिफ्रेश करत आहे.",
 
   "user.guestUser": "पाहुणे वापरकर्ता",
   "user.menu.openMenu": "वापरकर्ता मेनू उघडा",
