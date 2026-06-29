@@ -22,6 +22,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { useTheme } from 'next-themes';
 import { useT } from '@/i18n';
+import { useQueryClient } from '@tanstack/react-query';
 
 
 /* ─── Access tier badge ──────────────────────────────────────────────── */
@@ -113,6 +114,7 @@ export function UserMenuDrawer() {
   const navigate = useNavigate();
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
+  const queryClient = useQueryClient();
 
 
   const [profileName, setProfileName] = useState<string | null>(null);
@@ -154,23 +156,82 @@ export function UserMenuDrawer() {
     navigate('/admin');
   };
 
-  const handleClearCache = () => {
-    try {
-      const keepKeys = ['supabase.auth.token'];
-      const saved: Record<string, string> = {};
-      keepKeys.forEach(k => { const v = localStorage.getItem(k); if (v) saved[k] = v; });
-      // Clear non-auth caches only
-      Object.keys(localStorage).forEach(k => {
-        if (!k.startsWith('sb-') && !keepKeys.includes(k)) localStorage.removeItem(k);
+  const handleClearCache = async () => {
+    const failures: string[] = [];
+    const runStep = async (label: string, fn: () => void | Promise<void>) => {
+      try {
+        await fn();
+      } catch (err) {
+        console.error(`[clear-cache] ${label} failed`, err);
+        failures.push(label);
+      }
+    };
+
+    // 1. Wipe non-auth localStorage (keep Supabase sign-in tokens intact).
+    await runStep('localStorage', () => {
+      Object.keys(localStorage).forEach((k) => {
+        if (k.startsWith('sb-') || k === 'supabase.auth.token') return;
+        localStorage.removeItem(k);
       });
+    });
+
+    // 2. Wipe sessionStorage (translation snapshots, draft form state, etc.).
+    await runStep('sessionStorage', () => {
       sessionStorage.clear();
+    });
+
+    // 3. Drop the in-memory React Query cache so next render refetches.
+    await runStep('query cache', () => {
+      queryClient.cancelQueries();
+      queryClient.clear();
+    });
+
+    // 4. Purge Cache Storage (PWA runtime + workbox caches).
+    if ('caches' in window) {
+      await runStep('offline cache', async () => {
+        const names = await caches.keys();
+        const results = await Promise.allSettled(names.map((n) => caches.delete(n)));
+        const rejected = results.find((r) => r.status === 'rejected');
+        if (rejected) throw (rejected as PromiseRejectedResult).reason;
+      });
+    }
+
+    // 5. Best-effort: drop IndexedDB databases (Supabase auth lives in
+    //    localStorage, so this only wipes app-side stores).
+    await runStep('IndexedDB', async () => {
+      const anyIDB = indexedDB as unknown as {
+        databases?: () => Promise<{ name?: string }[]>;
+      };
+      if (typeof anyIDB.databases !== 'function') return;
+      const dbs = await anyIDB.databases();
+      const names = dbs.map((d) => d.name).filter((n): n is string => !!n && !n.startsWith('supabase'));
+      const results = await Promise.all(
+        names.map(
+          (name) =>
+            new Promise<'ok' | 'fail'>((resolve) => {
+              const req = indexedDB.deleteDatabase(name);
+              req.onsuccess = () => resolve('ok');
+              req.onblocked = () => resolve('fail');
+              req.onerror = () => resolve('fail');
+            }),
+        ),
+      );
+      if (results.some((r) => r === 'fail')) {
+        throw new Error('one or more IndexedDB databases could not be deleted');
+      }
+    });
+
+    if (failures.length === 0) {
       toast.success(t('user.settings.cacheCleared'), {
         description: t('user.settings.cacheClearedDesc'),
         action: { label: t('user.settings.reload'), onClick: () => window.location.reload() },
         duration: 8000,
       });
-    } catch {
-      toast.error(t('user.settings.cacheClearFailed'));
+    } else {
+      toast.error(t('user.settings.cacheClearFailed'), {
+        description: `${failures.join(', ')}`,
+        duration: 10000,
+      });
     }
   };
 
