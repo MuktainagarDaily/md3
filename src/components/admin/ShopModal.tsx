@@ -67,7 +67,6 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
   const [saving, setSaving]           = useState(false);
   const [errors, setErrors]           = useState<Record<string, string>>({});
   const [dupePhoneShop, setDupePhoneShop] = useState<DupeShopInfo | null>(null);
-  const [pendingSave, setPendingSave] = useState<(() => Promise<void>) | null>(null);
 
   // Marathi translation fields (kept in sibling shop_translations table).
   const [mr, setMr] = useState({
@@ -380,14 +379,10 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
-    setSaving(true);
     const normalizedPhone = normalizePhone(form.phone);
     if (normalizedPhone) {
-      // Wrap dupe-check so a network throw can't leave `saving=true` and
-      // lock the form. try/finally guarantees we always reset it before
-      // returning control to the user.
+      setSaving(true);
       try {
-        // B7 fix: targeted server-side query instead of fetching every shop + categories
         const { data: candidates } = await supabase
           .from('shops')
           .select('id, name, phone, area, shop_categories(categories(name, icon))')
@@ -398,23 +393,20 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
         if (dupeRaw) {
           const cats = ((dupeRaw as any).shop_categories || []).map((sc: any) => sc.categories).filter(Boolean) as { name: string; icon: string }[];
           setDupePhoneShop({ id: dupeRaw.id, name: dupeRaw.name, phone: dupeRaw.phone, area: dupeRaw.area, categories: cats });
-          setPendingSave(() => executeSave);
+          setSaving(false);
           return;
         }
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.error('[ShopModal] dupe-check failed', err);
+      } catch {
         toast.error('Could not check for duplicate phone. Please try again.');
-        return;
-      } finally {
         setSaving(false);
+        return;
       }
+      setSaving(false);
     }
-    setSaving(false);
     await executeSave();
   };
 
-  const handleSaveAnyway = async () => { setDupePhoneShop(null); setPendingSave(null); await executeSave(); };
+  const handleSaveAnyway = async () => { setDupePhoneShop(null); await executeSave(); };
 
   const toggleCategory = (catId: string) =>
     setSelectedCategoryIds((prev) => prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]);
@@ -675,7 +667,7 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
       </div>
 
       {/* Duplicate phone dialog */}
-      <Dialog open={!!dupePhoneShop} onOpenChange={(open) => { if (!open) { setDupePhoneShop(null); setPendingSave(null); } }}>
+      <Dialog open={!!dupePhoneShop} onOpenChange={(open) => { if (!open) setDupePhoneShop(null); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -697,7 +689,7 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col sm:flex-row gap-2">
-            <button onClick={() => { setDupePhoneShop(null); setPendingSave(null); }}
+            <button onClick={() => setDupePhoneShop(null)}
               className="flex-1 py-2.5 border border-border rounded-lg font-semibold text-foreground hover:bg-muted transition-colors text-sm">Cancel</button>
             <button onClick={handleSaveAnyway} disabled={saving}
               className="flex-1 py-2.5 rounded-lg font-bold text-sm transition-colors disabled:opacity-60 flex items-center justify-center gap-2 bg-secondary text-secondary-foreground hover:bg-secondary/90">

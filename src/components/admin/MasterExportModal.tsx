@@ -172,7 +172,7 @@ export function MasterExportModal({ open, onClose }: { open: boolean; onClose: (
       setDone(true);
       toast({ title: 'Export ready', description: 'ZIP archive downloaded.' });
     } catch (err: any) {
-      console.error('Master export failed', err);
+      
       toast({ title: 'Export failed', description: err?.message ?? 'Unknown error', variant: 'destructive' as any });
     } finally {
       setBusy(false); setProgress('');

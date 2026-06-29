@@ -11,7 +11,7 @@ export interface LeafNav {
   label: string;
   path: string;          // absolute path under /admin
   icon: any;
-  badgeKey?: 'pending' | 'claims' | 'inbox';
+  badgeKey?: 'inbox';
   status?: 'live' | 'soon';
 }
 
@@ -95,7 +95,7 @@ export function findActive(pathname: string): { hub: HubNav; leaf?: LeafNav } | 
     if (pathname === hub.path) return { hub };
     const leaf = hub.leaves.find((l) => pathname === l.path || pathname.startsWith(l.path + '/'));
     if (leaf) return { hub, leaf };
-    if (pathname.startsWith(hub.path + '/') || pathname === hub.path) return { hub };
+    if (pathname.startsWith(hub.path + '/')) return { hub };
   }
   return null;
 }

@@ -48,12 +48,19 @@ export function MarathiBackfillModal({ open, onClose }: Props) {
 
   const scan = async () => {
     setScanning(true);
-    const [{ data: s }, { data: c }, { data: st }, { data: ct }] = await Promise.all([
+    const results = await Promise.all([
       supabase.from('shops').select('id, name, description, address, area, sub_area, keywords'),
       supabase.from('categories').select('id, name').eq('is_active', true),
       (supabase as any).from('shop_translations').select('shop_id, name, description, address, area, sub_area, keywords').eq('locale', 'mr'),
       (supabase as any).from('category_translations').select('category_id').eq('locale', 'mr'),
     ]);
+    const firstErr = results.find((r) => (r as any).error)?.['error' as never];
+    if (firstErr) {
+      toast.error(`Scan failed: ${(firstErr as any).message ?? 'unknown error'}`);
+      setScanning(false);
+      return;
+    }
+    const [{ data: s }, { data: c }, { data: st }, { data: ct }] = results;
     setShops((s as any) || []);
     setCats((c as any) || []);
     const stMap = new Map<string, Partial<Record<keyof ShopRow, string>>>();

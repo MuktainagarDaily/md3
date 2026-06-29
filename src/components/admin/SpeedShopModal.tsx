@@ -20,7 +20,10 @@ import { toast } from 'sonner';
 import { compressImage } from '@/lib/imageUtils';
 import { normalizePhone } from '@/lib/shopUtils';
 import { parseGoogleMapsLink } from '@/lib/mapsUtils';
-import { inputCls } from './adminHelpers';
+import { inputCls, normalizeWhatsApp } from './adminHelpers';
+
+const normalizeArea = (s: string) =>
+  s.trim().replace(/(^|[\s,])([a-z])/g, (_m, pre, ch) => pre + ch.toUpperCase());
 import { uploadShopImage } from '@/lib/storageNaming';
 import { TimePickerField } from '@/components/shared/TimePickerField';
 import { translateEnToMr } from '@/lib/translateApi';
@@ -202,12 +205,10 @@ export function SpeedShopModal({ onClose, onDone }: Props) {
           continue;
         }
 
-        const normalizeArea = (s: string) => s.trim().replace(/(^|[\s,])([a-z])/g, (_m, pre, ch) => pre + ch.toUpperCase());
-
         const payload: any = {
           name:         d.name.trim() || 'Unnamed Shop',
           phone:        d.phone.trim() ? normalizePhone(d.phone) : null,
-          whatsapp:     d.whatsapp.trim() ? normalizePhone(d.whatsapp) : null,
+          whatsapp:     d.whatsapp.trim() ? normalizeWhatsApp(d.whatsapp) : null,
           address:      d.address.trim() || null,
           area:         d.area.trim() ? normalizeArea(d.area) : null,
           sub_area:     d.sub_area.trim() || null,

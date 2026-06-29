@@ -126,7 +126,6 @@ export function ClaimReviewModal({ claim, onClose, onChanged }: Props) {
     setBusy(null);
     if (error) { toast.error(error.message); return; }
     toast.success('Claim approved — shopkeeper assigned.');
-    qc.invalidateQueries({ queryKey: ['admin-claims-pending'] });
     qc.invalidateQueries({ queryKey: ['admin-owners-grouped'] });
     qc.invalidateQueries({ queryKey: ['admin-stats'] });
     onChanged();
@@ -142,7 +141,6 @@ export function ClaimReviewModal({ claim, onClose, onChanged }: Props) {
     setBusy(null);
     if (error) { toast.error(error.message); return; }
     toast.success('Claim rejected.');
-    qc.invalidateQueries({ queryKey: ['admin-claims-pending'] });
     qc.invalidateQueries({ queryKey: ['admin-stats'] });
     onChanged();
     onClose();
@@ -155,7 +153,6 @@ export function ClaimReviewModal({ claim, onClose, onChanged }: Props) {
     setBusy(null);
     if (!ok) return;
     toast.success('Note saved — claim stays pending.');
-    qc.invalidateQueries({ queryKey: ['admin-claims-pending'] });
     onChanged();
     onClose();
   }

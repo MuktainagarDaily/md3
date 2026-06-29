@@ -609,11 +609,3 @@ function ReassignDialog({
 function Loading() {
   return <div className="text-center py-8 text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin inline" /></div>;
 }
-function Empty({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="text-center py-12 text-sm text-muted-foreground">
-      <UserCog className="w-8 h-8 mx-auto mb-2 opacity-40" />
-      {children}
-    </div>
-  );
-}

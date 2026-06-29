@@ -78,16 +78,15 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     setActionLoading(req.id);
 
     const normPhone = normalizePhone(req.phone);
-    // B5: check duplicates against both phone AND whatsapp columns.
+    // Targeted server-side dupe check on both phone AND whatsapp columns.
     // Skip when normPhone is empty — otherwise every shop without a phone
     // would match and block approval (false dupe).
     if (normPhone) {
-      const { data: allShops } = await supabase.from('shops').select('id, name, phone, whatsapp');
-      const dupeShop = (allShops || []).find((s) => {
-        const p = s.phone ? normalizePhone(s.phone) : '';
-        const w = s.whatsapp ? normalizePhone(s.whatsapp) : '';
-        return (p && p === normPhone) || (w && w === normPhone);
-      });
+      const [{ data: byPhone }, { data: byWa }] = await Promise.all([
+        supabase.from('shops').select('id, name').eq('phone', normPhone).limit(1),
+        supabase.from('shops').select('id, name').eq('whatsapp', normPhone).limit(1),
+      ]);
+      const dupeShop = byPhone?.[0] || byWa?.[0];
       if (dupeShop) {
         toast.error(`Phone ${req.phone} is already registered to "${dupeShop.name}". Resolve before approving.`);
         setActionLoading(null);

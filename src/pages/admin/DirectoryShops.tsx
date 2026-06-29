@@ -20,8 +20,9 @@ export default function DirectoryShops() {
   useEffect(() => {
     if (params.get('new') === '1') {
       setShopForm({});
-      params.delete('new');
-      setParams(params, { replace: true });
+      const next = new URLSearchParams(params);
+      next.delete('new');
+      setParams(next, { replace: true });
     }
   }, [params, setParams]);
 

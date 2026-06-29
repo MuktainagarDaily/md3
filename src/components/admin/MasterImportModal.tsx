@@ -148,7 +148,7 @@ export function MasterImportModal({ onClose, onDone }: Props) {
       toast({ title: 'Import complete', description: `${total} rows imported${errs ? `, ${errs} errors` : ''}.` });
       onDone();
     } catch (err: any) {
-      console.error('Master import failed', err);
+      
       toast({ title: 'Import failed', description: err?.message ?? 'Unknown error', variant: 'destructive' as any });
     } finally {
       setBusy(false); setProgress('');
