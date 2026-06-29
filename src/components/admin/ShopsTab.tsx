@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { supabase } from '@/integrations/supabase/client';
 import {
   Plus, Pencil, Trash2, Eye, EyeOff, Search, Filter, Loader2, ShieldCheck, ShieldOff,
-  Upload, Download, ExternalLink, Zap, MoreHorizontal, Phone as PhoneIcon, ImageOff,
+  Upload, Download, ExternalLink, Zap, MoreHorizontal, Phone as PhoneIcon, ScanLine,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -19,6 +19,8 @@ import { AdminFab } from './_shared/AdminFab';
 import { EmptyState } from './_shared/EmptyState';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
 import { optimizedImage } from '@/lib/uxUtils';
+import { verifyImageUrl } from '@/lib/imageVerify';
+import { SafeImage } from '@/components/SafeImage';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 type QuickFilter = 'all' | 'active' | 'hidden' | 'verified' | 'unverified' | 'noimage';
@@ -35,6 +37,7 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [quick, setQuick] = useState<QuickFilter>('all');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   // Debounce search so rapid typing doesn't refetch every keystroke.
   const debouncedSearch = useDebouncedValue(searchText, 300);
@@ -69,7 +72,13 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
       else if (quick === 'hidden') q = q.eq('is_active', false);
       else if (quick === 'verified') q = q.eq('is_verified', true);
       else if (quick === 'unverified') q = q.eq('is_verified', false);
-      else if (quick === 'noimage') q = q.or('image_url.is.null,image_url.eq.');
+      else if (quick === 'noimage') {
+        // A shop is "no image" when:
+        //   • image_url is NULL or empty, OR
+        //   • the last verification scan marked it broken
+        //     (image_broken_at IS NOT NULL).
+        q = q.or('image_url.is.null,image_url.eq.,image_broken_at.not.is.null');
+      }
       if (categoryFilter) {
         q = q.eq('shop_categories.category_id', categoryFilter);
       }
@@ -195,6 +204,93 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
     downloadCsv('muktainagar-shops', headers, rows);
   }, [filtered]);
 
+  /* ── Scan & clean broken image URLs ───────────────────────────────
+     A shop can have a non-null `image_url` pointing at a file that was
+     later removed from storage (or an external URL that 404s). The
+     "No image" filter is a pure DB check, so those rows hide there
+     even though they render as broken thumbnails. This scan HEADs
+     every shop's image_url and clears the column when the file no
+     longer resolves — then the row naturally falls into "No image". */
+  const scanBrokenImages = useCallback(async () => {
+    if (scanning) return;
+    setScanning(true);
+    const t = toast.loading('Scanning shop images…');
+    try {
+      // Re-check rows that either have never been verified or whose last
+      // successful check is older than this freshness window. Rows already
+      // marked broken (image_broken_at IS NOT NULL) are also re-checked
+      // so admins can confirm a fix without forcing a full rescan.
+      const FRESH_DAYS = 7;
+      const freshCutoff = new Date(Date.now() - FRESH_DAYS * 86400_000).toISOString();
+      const { data: rows, error } = await supabase
+        .from('shops')
+        .select('id, image_url, image_checked_at, image_broken_at')
+        .not('image_url', 'is', null)
+        .neq('image_url', '')
+        .or(`image_checked_at.is.null,image_checked_at.lt.${freshCutoff},image_broken_at.not.is.null`);
+      if (error) throw error;
+      const list = (rows ?? []) as { id: string; image_url: string }[];
+      if (list.length === 0) {
+        toast.success('All image links already verified recently — nothing to scan', { id: t });
+        return;
+      }
+      const broken: string[] = [];
+      const ok: string[] = [];
+      const CONCURRENCY = 8;
+      let i = 0;
+      let done = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(CONCURRENCY, list.length) }, async () => {
+          while (i < list.length) {
+            const row = list[i++];
+            // verifyImageUrl falls back through HEAD → ranged GET → <img>
+            // probe so CORS-blocked fetches never produce false positives.
+            const result = await verifyImageUrl(row.image_url);
+            if (result === 'broken') broken.push(row.id);
+            else ok.push(row.id);
+            done++;
+            if (done % 10 === 0) {
+              toast.loading(`Scanning shop images… ${done}/${list.length}`, { id: t });
+            }
+          }
+        }),
+      );
+      const now = new Date().toISOString();
+      // Persist outcomes so the No-image filter doesn't need to re-scan
+      // on every visit. Broken rows also get image_url cleared so the
+      // public UI immediately stops requesting the dead file.
+      if (broken.length > 0) {
+        const { error: upErr } = await supabase
+          .from('shops')
+          .update({
+            image_url: null,
+            image_broken_at: now,
+            image_checked_at: now,
+          })
+          .in('id', broken);
+        if (upErr) throw upErr;
+      }
+      if (ok.length > 0) {
+        const { error: okErr } = await supabase
+          .from('shops')
+          .update({ image_broken_at: null, image_checked_at: now })
+          .in('id', ok);
+        if (okErr) throw okErr;
+      }
+      toast.success(
+        broken.length
+          ? `Cleared ${broken.length} broken image link${broken.length === 1 ? '' : 's'} (of ${list.length} checked)`
+          : `All ${list.length} image links are valid`,
+        { id: t },
+      );
+      qc.invalidateQueries({ queryKey: ['admin-shops'] });
+    } catch (e: any) {
+      toast.error(e?.message ?? 'Image scan failed', { id: t });
+    } finally {
+      setScanning(false);
+    }
+  }, [scanning, qc]);
+
   return (
     <div>
       {/* Header */}
@@ -280,6 +376,24 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
           ]}
         />
       </div>
+
+      {quick === 'noimage' && (
+        <div className="mb-3 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border bg-muted/40">
+          <p className="text-xs text-muted-foreground">
+            Some shops may still have an <code>image_url</code> that points to a deleted file.
+            Scan to verify each link and clear broken ones — they'll then appear in this list.
+          </p>
+          <button
+            type="button"
+            onClick={scanBrokenImages}
+            disabled={scanning}
+            className="shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold px-3 h-8 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {scanning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ScanLine className="w-3.5 h-3.5" />}
+            {scanning ? 'Scanning…' : 'Scan broken images'}
+          </button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="space-y-2">
@@ -471,13 +585,11 @@ function ShopMobileCard({
   const thumb = optimizedImage(shop.image_url, { width: 96 });
   return (
     <div className="bg-card rounded-xl border border-border p-3 flex gap-3">
-      <div className="w-16 h-16 shrink-0 rounded-lg bg-muted overflow-hidden flex items-center justify-center">
-        {thumb ? (
-          <img src={thumb} alt={shop.name} loading="lazy" className="w-full h-full object-cover" />
-        ) : (
-          <ImageOff className="w-5 h-5 text-muted-foreground" />
-        )}
-      </div>
+      <SafeImage
+        src={thumb}
+        alt={shop.name}
+        className="w-16 h-16 shrink-0 rounded-lg"
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
