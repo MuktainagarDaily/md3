@@ -37,6 +37,9 @@ export function AdvertisementsTab() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reorderingPlacement, setReorderingPlacement] = useState<BannerPlacement | null>(null);
   const [bulkBusy, setBulkBusy] = useState<'pause' | 'resume' | null>(null);
+  // Single bulk toggle: when any banner is active, the button pauses all;
+  // when none are active, the same button resumes all. Avoids two buttons
+  // that are mostly mutually-disabled.
   const [runtimeOn, setRuntimeOn] = useState<boolean>(() => runtimeAdsEnabled());
   const state = adsState();
   const offReason: 'build' | 'runtime' | null = state.on === false ? state.reason : null;
@@ -146,24 +149,27 @@ export function AdvertisementsTab() {
             {runtimeOn ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             {runtimeOn ? 'Hide ads for me' : 'Show ads for me'}
           </button>
-          <button
-            type="button"
-            onClick={() => handleBulk('pause')}
-            disabled={bulkBusy !== null || activeCount === 0}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-border bg-card hover:bg-muted disabled:opacity-50"
-          >
-            {bulkBusy === 'pause' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            Pause all banners ({activeCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => handleBulk('resume')}
-            disabled={bulkBusy !== null || total - activeCount === 0}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-border bg-card hover:bg-muted disabled:opacity-50"
-          >
-            {bulkBusy === 'resume' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            Resume all banners
-          </button>
+          {(() => {
+            const mode: 'pause' | 'resume' = activeCount > 0 ? 'pause' : 'resume';
+            const disabled =
+              bulkBusy !== null ||
+              total === 0 ||
+              (mode === 'resume' && total - activeCount === 0);
+            return (
+              <button
+                type="button"
+                onClick={() => handleBulk(mode)}
+                disabled={disabled}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-border bg-card hover:bg-muted disabled:opacity-50"
+                title={mode === 'pause' ? 'Set every active banner to inactive' : 'Set every inactive banner to active'}
+              >
+                {bulkBusy !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {mode === 'pause'
+                  ? `Pause all banners (${activeCount})`
+                  : `Resume all banners (${total - activeCount})`}
+              </button>
+            );
+          })()}
         </div>
         <p className="text-[10px] text-muted-foreground">
           “Hide ads for me” is a per-admin preview only (stored locally). To take ads off the live directory, use <em>Pause all banners</em> or set individual banners inactive.

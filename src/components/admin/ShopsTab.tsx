@@ -1,5 +1,5 @@
-import { useState, useMemo, useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Plus, Pencil, Trash2, Eye, EyeOff, Search, Filter, Loader2, ShieldCheck, ShieldOff,
@@ -19,6 +19,7 @@ import { AdminFab } from './_shared/AdminFab';
 import { EmptyState } from './_shared/EmptyState';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
 import { optimizedImage } from '@/lib/uxUtils';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 type QuickFilter = 'all' | 'active' | 'hidden' | 'verified' | 'unverified' | 'noimage';
 
@@ -35,17 +36,83 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
   const [quick, setQuick] = useState<QuickFilter>('all');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
-  const { data: shops = [], isLoading } = useQuery({
-    queryKey: ['admin-shops'],
-    queryFn: async () => {
-      const { data, error } = await supabase
+  // Debounce search so rapid typing doesn't refetch every keystroke.
+  const debouncedSearch = useDebouncedValue(searchText, 300);
+
+  // Infinite scroll — fetch shops in pages so the admin list doesn't load
+  // the entire `shops` table at once. Filters/search are pushed into the
+  // Postgres query so the "No image" / verified / category / search
+  // filters apply across the whole table, not just the loaded pages.
+  const PAGE_SIZE = 40;
+  const {
+    data,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['admin-shops', { quick, search: debouncedSearch.trim(), categoryFilter }],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const from = (pageParam as number) * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      // When a category filter is active we need an INNER join so the
+      // filter actually restricts the parent rows.
+      const select = categoryFilter
+        ? '*, shop_categories!inner(categories(id, name, icon))'
+        : '*, shop_categories(categories(id, name, icon))';
+      let q = supabase
         .from('shops')
-        .select('*, shop_categories(categories(id, name, icon))')
+        .select(select, { count: 'estimated' })
         .order('created_at', { ascending: false });
+      if (quick === 'active') q = q.eq('is_active', true);
+      else if (quick === 'hidden') q = q.eq('is_active', false);
+      else if (quick === 'verified') q = q.eq('is_verified', true);
+      else if (quick === 'unverified') q = q.eq('is_verified', false);
+      else if (quick === 'noimage') q = q.or('image_url.is.null,image_url.eq.');
+      if (categoryFilter) {
+        q = q.eq('shop_categories.category_id', categoryFilter);
+      }
+      const term = debouncedSearch.trim();
+      if (term) {
+        const esc = term.replace(/[%,()]/g, ' ').trim();
+        const digits = term.replace(/\D/g, '');
+        const ors = [
+          `name.ilike.%${esc}%`,
+          `area.ilike.%${esc}%`,
+          `address.ilike.%${esc}%`,
+        ];
+        if (digits.length >= 3) {
+          ors.push(`phone.ilike.%${digits}%`, `whatsapp.ilike.%${digits}%`);
+        }
+        q = q.or(ors.join(','));
+      }
+      const { data, error, count } = await q.range(from, to);
       if (error) throw error;
-      return data;
+      return { rows: data ?? [], count: count ?? 0, page: pageParam as number };
     },
+    getNextPageParam: (last) =>
+      (last.rows?.length ?? 0) === PAGE_SIZE ? (last.page as number) + 1 : undefined,
   });
+  const shops = useMemo(() => (data?.pages ?? []).flatMap((p: any) => p.rows ?? []), [data]);
+  const totalEstimate = data?.pages?.[0]?.count ?? shops.length;
+
+  // Sentinel for IntersectionObserver-driven "load more on scroll".
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasNextPage) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !isFetchingNextPage) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const allCategories = useMemo(() => {
     const map = new Map<string, { id: string; name: string; icon: string }>();
@@ -57,33 +124,9 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [shops]);
 
-  const filtered = useMemo(() => {
-    let result = shops as any[];
-    if (quick === 'active') result = result.filter((s) => s.is_active);
-    else if (quick === 'hidden') result = result.filter((s) => !s.is_active);
-    else if (quick === 'verified') result = result.filter((s) => s.is_verified);
-    else if (quick === 'unverified') result = result.filter((s) => !s.is_verified);
-    else if (quick === 'noimage') result = result.filter((s) => !s.image_url);
-    if (searchText.trim()) {
-      const q = searchText.toLowerCase();
-      const qDigits = q.replace(/\D/g, '');
-      const hasDigits = qDigits.length > 0;
-      result = result.filter(
-        (s) =>
-          s.name?.toLowerCase().includes(q) ||
-          s.area?.toLowerCase().includes(q) ||
-          s.address?.toLowerCase().includes(q) ||
-          (hasDigits && s.phone?.replace(/\D/g, '').includes(qDigits)) ||
-          (hasDigits && s.whatsapp?.replace(/\D/g, '').includes(qDigits))
-      );
-    }
-    if (categoryFilter) {
-      result = result.filter((s) =>
-        s.shop_categories?.some((sc: any) => sc.categories?.id === categoryFilter)
-      );
-    }
-    return result;
-  }, [shops, searchText, categoryFilter, quick]);
+  // Filtering happens server-side now; `filtered` is kept as an alias so
+  // the rest of the render code stays unchanged.
+  const filtered = shops;
 
   const toggleActive = useMutation({
     mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
@@ -157,7 +200,10 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
       {/* Header */}
       <div className="flex items-center justify-between gap-3 mb-3">
         <h2 className="text-lg sm:text-xl font-bold text-foreground">
-          Shops <span className="text-muted-foreground font-medium text-sm">({filtered.length}/{shops.length})</span>
+          Shops <span className="text-muted-foreground font-medium text-sm">
+            ({filtered.length}/{shops.length}
+            {hasNextPage ? ` of ~${totalEstimate}` : ''})
+          </span>
         </h2>
         <div className="hidden md:flex flex-wrap gap-2">
           <button onClick={onImport} className="flex items-center gap-2 bg-card border border-border text-foreground px-3 py-2 rounded-lg font-semibold text-sm hover:bg-muted">
@@ -225,7 +271,7 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
           value={quick}
           onChange={setQuick}
           options={[
-            { value: 'all', label: 'All', count: shops.length },
+            { value: 'all', label: 'All', count: totalEstimate },
             { value: 'active', label: 'Active' },
             { value: 'hidden', label: 'Hidden' },
             { value: 'verified', label: 'Verified' },
@@ -362,6 +408,27 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
           </div>
           </div>
         </>
+      )}
+
+      {/* Infinite-scroll sentinel + manual fallback */}
+      {!isLoading && shops.length > 0 && (
+        <div ref={sentinelRef} className="flex items-center justify-center py-4">
+          {isFetchingNextPage ? (
+            <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading more shops…
+            </span>
+          ) : hasNextPage ? (
+            <button
+              type="button"
+              onClick={() => void fetchNextPage()}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted"
+            >
+              Load more
+            </button>
+          ) : (
+            <span className="text-[11px] text-muted-foreground">All shops loaded ({shops.length})</span>
+          )}
+        </div>
       )}
 
       <AdminFab onClick={() => onEdit({})} icon={<Plus className="w-5 h-5" />} label="Add Shop" />
