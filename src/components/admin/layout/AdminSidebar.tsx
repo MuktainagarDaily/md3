@@ -1,0 +1,97 @@
+import { NavLink, useLocation } from 'react-router-dom';
+import {
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton,
+  SidebarMenuSubItem, useSidebar,
+} from '@/components/ui/sidebar';
+import { ADMIN_NAV, findActive } from './adminNav';
+import { MapPin } from 'lucide-react';
+
+interface Props {
+  inboxBadge?: number;
+}
+
+/** Tree navigation: hubs expand to reveal leaf tabs. Active branch stays open. */
+export function AdminSidebar({ inboxBadge = 0 }: Props) {
+  const { state } = useSidebar();
+  const collapsed = state === 'collapsed';
+  const { pathname } = useLocation();
+  const active = findActive(pathname);
+
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarContent>
+        <div className="px-3 py-3 flex items-center gap-2 border-b">
+          <div className="w-7 h-7 rounded-md bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+            <MapPin className="w-4 h-4" />
+          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <div className="font-bold text-sm leading-tight truncate">Muktainagar</div>
+              <div className="text-[10px] text-muted-foreground leading-tight">Admin Console</div>
+            </div>
+          )}
+        </div>
+
+        {ADMIN_NAV.map((hub) => {
+          const HubIcon = hub.icon;
+          const isHubActive = active?.hub.key === hub.key;
+          const hasLeaves = hub.leaves.length > 0;
+
+          return (
+            <SidebarGroup key={hub.key}>
+              {!collapsed && (
+                <SidebarGroupLabel className="text-[10px] uppercase tracking-wider">
+                  {hub.label}
+                </SidebarGroupLabel>
+              )}
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {!hasLeaves && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton asChild isActive={isHubActive} tooltip={hub.label}>
+                        <NavLink to={hub.path}>
+                          <HubIcon className="w-4 h-4" />
+                          {!collapsed && <span>{hub.label}</span>}
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
+                  {hasLeaves && hub.leaves.map((leaf) => {
+                    const LeafIcon = leaf.icon;
+                    const isActive = active?.leaf?.key === leaf.key;
+                    const badge = leaf.badgeKey === 'inbox' ? inboxBadge : 0;
+                    return (
+                      <SidebarMenuItem key={leaf.key}>
+                        <SidebarMenuButton asChild isActive={isActive} tooltip={leaf.label}>
+                          <NavLink to={leaf.path}>
+                            <LeafIcon className="w-4 h-4" />
+                            {!collapsed && (
+                              <span className="flex items-center justify-between flex-1 min-w-0">
+                                <span className="truncate">{leaf.label}</span>
+                                {leaf.status === 'soon' && (
+                                  <span className="ml-2 text-[9px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase">
+                                    Soon
+                                  </span>
+                                )}
+                                {badge > 0 && (
+                                  <span className="ml-2 min-w-[18px] h-[18px] text-[10px] font-bold rounded-full px-1 flex items-center justify-center bg-secondary text-secondary-foreground">
+                                    {badge}
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                          </NavLink>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
+      </SidebarContent>
+    </Sidebar>
+  );
+}

@@ -19,7 +19,6 @@ import { ListShopModalHost } from "@/components/ListShopModalHost";
 // auth flows, account pages, and rarely-hit error pages all become their
 // own chunks so anonymous visitors don't pay for ~30–60 KB of admin JS.
 const AdminLogin        = lazy(() => import("./pages/AdminLogin"));
-const AdminDashboard    = lazy(() => import("./pages/AdminDashboard"));
 const Auth              = lazy(() => import("./pages/Auth"));
 const ResetPassword     = lazy(() => import("./pages/ResetPassword"));
 const MyShop            = lazy(() => import("./pages/MyShop"));
@@ -27,6 +26,20 @@ const SavedShops        = lazy(() => import("./pages/SavedShops"));
 const ErrorRoute        = lazy(() => import("./pages/ErrorRoute"));
 const BusTimetable      = lazy(() => import("./pages/BusTimetable"));
 const SectionComingSoon = lazy(() => import("./pages/SectionComingSoon"));
+
+// Admin tree — layout + leaf pages.
+const AdminLayout         = lazy(() => import("./components/admin/layout/AdminLayout").then(m => ({ default: m.AdminLayout })));
+const AdminOverview       = lazy(() => import("./pages/admin/Overview"));
+const DirectoryShops      = lazy(() => import("./pages/admin/DirectoryShops"));
+const DirectoryCategories = lazy(() => import("./pages/admin/DirectoryCategories"));
+const DirectoryInbox      = lazy(() => import("./pages/admin/DirectoryInbox"));
+const DirectoryQuality    = lazy(() => import("./pages/admin/DirectoryQuality"));
+const SectionsHub         = lazy(() => import("./pages/admin/SectionsHub"));
+const SectionDetail       = lazy(() => import("./pages/admin/SectionDetail"));
+const MarketingAds        = lazy(() => import("./pages/admin/MarketingAds"));
+const InsightsAnalytics   = lazy(() => import("./pages/admin/InsightsAnalytics"));
+const SystemData          = lazy(() => import("./pages/admin/SystemData"));
+const SystemMarathi       = lazy(() => import("./pages/admin/SystemMarathi"));
 
 // Render nothing while the lazy chunk downloads. Each page already shows
 // its own skeleton as soon as it mounts, so an extra centered "Loading…"
@@ -146,7 +159,24 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin" element={<ProtectedRoute requireRole="admin"><AdminDashboard /></ProtectedRoute>} />
+            <Route path="/admin" element={<ProtectedRoute requireRole="admin"><AdminLayout /></ProtectedRoute>}>
+              <Route index element={<Navigate to="/admin/overview" replace />} />
+              <Route path="overview" element={<AdminOverview />} />
+              <Route path="directory" element={<Navigate to="/admin/directory/shops" replace />} />
+              <Route path="directory/shops" element={<DirectoryShops />} />
+              <Route path="directory/categories" element={<DirectoryCategories />} />
+              <Route path="directory/inbox" element={<DirectoryInbox />} />
+              <Route path="directory/quality" element={<DirectoryQuality />} />
+              <Route path="sections" element={<SectionsHub />} />
+              <Route path="sections/:key" element={<SectionDetail />} />
+              <Route path="marketing" element={<Navigate to="/admin/marketing/ads" replace />} />
+              <Route path="marketing/ads" element={<MarketingAds />} />
+              <Route path="insights" element={<Navigate to="/admin/insights/analytics" replace />} />
+              <Route path="insights/analytics" element={<InsightsAnalytics />} />
+              <Route path="system" element={<Navigate to="/admin/system/data" replace />} />
+              <Route path="system/data" element={<SystemData />} />
+              <Route path="system/marathi" element={<SystemMarathi />} />
+            </Route>
             <Route path="/my-shop" element={<ProtectedRoute><MyShop /></ProtectedRoute>} />
             <Route path="/saved-shops" element={<ProtectedRoute><SavedShops /></ProtectedRoute>} />
             {/* Single dynamic route handles every HTTP status (400/401/403/404/500/502/503). */}

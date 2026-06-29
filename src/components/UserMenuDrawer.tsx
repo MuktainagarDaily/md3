@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
 import {
   User, Bookmark, MapPin, Bell, Settings, HelpCircle, LogOut, LogIn, UserPlus,
@@ -114,7 +115,29 @@ export function UserMenuDrawer() {
   const isDark = resolvedTheme === 'dark';
 
 
-  const displayName  = user?.user_metadata?.full_name || user?.email?.split('@')[0] || t('user.guestUser');
+  const [profileName, setProfileName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) { setProfileName(null); return; }
+    let cancelled = false;
+    const load = () => {
+      supabase
+        .from('profiles')
+        .select('full_name')
+        .eq('id', user.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (cancelled) return;
+          setProfileName((data as { full_name: string | null } | null)?.full_name ?? null);
+        });
+    };
+    load();
+    // Refresh when the edit drawer closes so the new username appears.
+    if (!editOpen) load();
+    return () => { cancelled = true; };
+  }, [user, editOpen]);
+
+  const displayName  = profileName || user?.user_metadata?.full_name || user?.email?.split('@')[0] || t('user.guestUser');
   const displayEmail = user?.email || null;
   const initials     = displayName.slice(0, 2).toUpperCase();
   const tier: 'guest' | 'member' | 'admin' = !user ? 'guest' : isAdmin ? 'admin' : 'member';

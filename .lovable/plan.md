@@ -1,89 +1,107 @@
-# Plan: Offline Support + Business Verification
 
-Two independent workstreams. I'll ship them in one pass.
+# Admin Panel Scalability Master Plan
 
----
+Restructure the admin panel from a flat 7-tab strip into a **hub → section → branch (sub-tab)** tree so existing tools (Shops, Categories, Bus, Ads, Inbox, Data Quality, Analytics) and upcoming sections (Hospitals, Lost & Found, Local News, Government, Banks, Schools) all fit without overwhelming the screen.
 
-## Part 1 — Offline support (Bus timetable + full app shell PWA)
+## 1. Information architecture (tree)
 
-**Goal:** Bus timetable opens with last-seen times when offline; whole app installable and loads its shell without network.
-
-### Implementation
-
-1. **Add `vite-plugin-pwa**` with `registerType: "autoUpdate"`, `injectRegister: null`, `devOptions.enabled: false`. SW served at `/sw.js`.
-2. **Guarded registration wrapper** (`src/lib/pwa/register.ts`):
-  - Refuse to register in dev, iframe, `id-preview--*`, `preview--*`, `*.lovableproject.com`, `*.beta.lovable.dev`, or when `?sw=off`.
-  - In refused contexts, unregister any existing `/sw.js`.
-  - Called once from `src/main.tsx`.
-3. **Workbox runtime caching** (in `vite.config.ts` PWA options):
-  - HTML navigations → `NetworkFirst` (exclude `/~oauth`, `/admin`, `/auth`, `/reset-password`).
-  - Same-origin hashed JS/CSS → `CacheFirst`.
-  - Images (`shop-images` bucket + `/placeholder.svg`) → `CacheFirst` with 30-day expiry, max 100 entries.
-  - Supabase REST GET for `bus_timetable` and `bus_stand_info` → `NetworkFirst` with 7-day fallback cache.
-4. **React Query persistence for bus data** — small `localStorage` cache layer in `BusTimetable.tsx` so the page paints instantly with last-seen data while revalidating in background. Add "Showing cached data — last updated X" pill when offline.
-5. **Manifest** (`public/manifest.webmanifest`): name "Muktainagar Daily", short_name "MuktaDaily", `display: standalone`, theme color from current brand, icons 192/512 (reuse existing favicon assets; generate if missing).
-6. **Head tags** in `index.html`: manifest link, theme-color, apple-touch-icon.
-7. Tell user offline only works on the **published** site, not in Lovable preview.
-
-### Files touched
-
-- `vite.config.ts`, `src/main.tsx`, `index.html`, `public/manifest.webmanifest`
-- new: `src/lib/pwa/register.ts`, `src/lib/pwa/busCache.ts`
-- edit: `src/pages/BusTimetable.tsx` (cached-pill UI + cache integration)
-- new icon assets in `public/` if missing
-
----
-
-## Part 2 — Business verification flow  (aadhar card connected with shop call no. or whastapp one.)
-
-**Goal:** Owners upload proof when claiming; admins get a clean review UI with one-click approve/reject + notes.
-
-### Schema (new patch `docs/patches/2026-06-28_claim_verification.sql`)
-
-Augment existing `shop_claims` table:
-
-```sql
-ALTER TABLE public.shop_claims
-  ADD COLUMN IF NOT EXISTS proof_image_path text,
-  ADD COLUMN IF NOT EXISTS proof_type text CHECK (proof_type IN ('gst','Aadhar_Card','utility_bill','other')),
-  ADD COLUMN IF NOT EXISTS admin_notes text,
-  ADD COLUMN IF NOT EXISTS reviewed_by uuid REFERENCES auth.users(id),
-  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+```text
+Admin
+├── Overview              ← landing hub: stats + pending work + quick actions
+├── Directory             ← everything about businesses
+│   ├── Shops
+│   ├── Categories
+│   ├── Claims & Requests   (from Inbox)
+│   └── Data Quality
+├── Sections              ← town information hub (one card per section, scalable)
+│   ├── Bus Timetable     ✅ live
+│   ├── Hospitals         ⏳ coming
+│   ├── Schools           ⏳
+│   ├── Banks             ⏳
+│   ├── Government        ⏳
+│   ├── Lost & Found      ⏳
+│   └── Local News        ⏳
+├── Marketing
+│   ├── Advertisements / Banners
+│   └── Announcements (future)
+├── Insights
+│   ├── Analytics
+│   └── Engagement (future)
+└── System
+    ├── Master Export / Import
+    ├── Marathi Backfill
+    ├── Roles & Owners
+    └── Audit Log (future)
 ```
 
-Storage: reuse `shop-images` bucket under `claims/<user_id>/<uuid>.jpg`. Add RLS so only the claimant and admins can read claim proofs (path prefix check).
+Each leaf is the existing tab component — no business logic changes, only navigation.
 
-### Client changes
+## 2. Navigation pattern
 
-1. `**ClaimShopModal.tsx**` — add required proof-type select + image upload (reuse `ImageCropPicker`), client-side WebP compression via existing `imageUtils.ts`. Submit creates `shop_claims` row with `proof_image_path` + `proof_type`.
-2. **New `src/components/admin/ClaimReviewModal.tsx**` — side-by-side panel:
-  - Left: shop snapshot (name, owner, phone, address, current verified status).
-  - Right: claim data — claimant profile, proof image (lightbox), proof type, submitted_at, contact.
-  - Actions: Approve (grants `shop_owners` row + sets `is_verified=true` + writes `admin_notes` + `reviewed_by/at`), Reject (status='rejected' + required notes), Request more info (status stays pending, notes saved, optional toast/email later).
-3. `**InboxTab.tsx` / `RequestsTab.tsx**` — replace inline approve buttons with "Review" button opening the modal. Add filter chips: Pending / Needs info / Approved / Rejected. Show proof thumbnail in row.
-4. **Public trust signal** — already exists (`ClaimedBadge`); ensure it shows "Verified on &nbsp;" tooltip pulling from `reviewed_at` when present.
+- **Desktop (≥ lg):** collapsible left sidebar (shadcn `Sidebar`, `collapsible="icon"`) with the 6 hubs as `SidebarGroup`s. Active hub expands; others collapse. Sticky `SidebarTrigger` in the header so it can always be reopened.
+- **Mobile (< lg):** sidebar becomes an offcanvas drawer opened from a hamburger in the existing top bar. Inside each page, related leaves render as a **horizontal scroll branch-tab strip** under the page title (same look as the current tab strip, but only shows the 2-4 siblings of the current section — not all 20).
+- **Breadcrumb** under the header: `Admin / Directory / Shops` so users always know where they are in the tree.
+- URL routing: `/admin`, `/admin/directory/shops`, `/admin/sections/bus`, etc. Deep-linkable, browser-back works.
 
-### Files touched
+## 3. Overview hub (new landing page)
 
-- new: `docs/patches/2026-06-28_claim_verification.sql`
-- edit: `src/components/ClaimShopModal.tsx`
-- new: `src/components/admin/ClaimReviewModal.tsx`
-- edit: `src/components/admin/InboxTab.tsx`, `src/components/admin/RequestsTab.tsx`
-- edit: `src/components/shared/ClaimedBadge.tsx` (tooltip date)
-- i18n keys added to `src/i18n/en.json` + `mr.json`
+Replaces the current dense stats-and-actions stack:
 
----
+- 6 stat cards (Total, Active, Verified, Categories, Requests, Claims) — kept, but each card links to its hub.
+- **"Needs your attention"** panel: pending requests + pending claims with one-click jump.
+- **Quick actions row**: Add Shop, Speed Add, Import CSV, Master Export.
+- Section health strip: tiny chips per Section showing "Live / Draft / Coming soon".
 
-## Out of scope (call out, don't build)
+## 4. Scalable "Sections" hub (for future content types)
 
-- Email/SMS notifications on claim status changes
-- Auto-OCR of GST documents
-- Per-user OAuth offline sync of bookmarks
-- Edit-approval queue for verified owners (you didn't pick it)
+A grid of section cards (Bus, Hospitals, Schools, …). Each card opens a section detail page that follows a shared template:
 
-## Risks
+- Header: section name, status toggle (live / hidden on public site), last-updated.
+- Sub-tabs branch per section: `Listings · Settings · Translations`.
+- Driven by a registry (`src/components/admin/sections/registry.ts`) so adding Hospitals later = register one entry + drop in a tab component. No edits to navigation code.
 
-- PWA in preview: registration is fully gated; only the published `*.lovable.app`/custom-domain site will install. I'll state this clearly in the closing message.
-- The verification SQL must be run by you against the external Supabase project (Lovable Cloud isn't connected) — same workflow as your earlier patches in `docs/patches/`.
+## 5. Responsiveness rules
 
-Approve and I'll build both in one pass, then update `docs/` via the muktainagar-archivist skill.
+- Sidebar: full (240 px) → icon-only (56 px) → offcanvas drawer based on breakpoint.
+- Branch tabs: horizontal scroll on mobile, wrap on tablet, inline on desktop.
+- Tables: existing tabs already responsive; no changes.
+- Modals (ShopModal etc.): unchanged.
+- Touch targets ≥ 40 px; sticky headers preserved.
+
+## 6. Files to add / change
+
+**New**
+- `src/components/admin/layout/AdminLayout.tsx` — sidebar + header + breadcrumb + `<Outlet />`.
+- `src/components/admin/layout/AdminSidebar.tsx` — hub/group tree, active highlighting.
+- `src/components/admin/layout/BranchTabs.tsx` — sibling tab strip for leaves.
+- `src/components/admin/layout/adminNav.ts` — single source of truth: hubs, leaves, icons, badges, status.
+- `src/components/admin/sections/registry.ts` — pluggable Sections registry.
+- `src/pages/admin/Overview.tsx` — new landing.
+- `src/pages/admin/SectionsHub.tsx` — grid of section cards.
+- Wrapper pages per leaf (thin — render existing `*Tab` components inside the layout).
+
+**Modified**
+- `src/App.tsx` — `/admin` becomes a nested route tree under `AdminLayout`. `ProtectedRoute` wrapping unchanged.
+- `src/pages/AdminDashboard.tsx` — kept temporarily as `/admin` redirect to `/admin/overview`, then removed.
+
+**Untouched** (zero functional risk)
+- `ShopsTab`, `CategoriesTab`, `InboxTab`, `DataQualityTab`, `AdvertisementsTab`, `AnalyticsTab`, `BusTimetableTab`, every modal, every RPC, every i18n key.
+
+## 7. Migration safety
+
+- Single PR, no DB migration, no auth/role change.
+- Old URL `/admin` still works (redirect).
+- Each existing tab is mounted inside its new route; if anything regresses, removing the layout wrapper restores the old screen 1-for-1.
+
+## 8. Docs to refresh after merge
+
+`docs/ADMIN_SYSTEM.md`, `docs/ARCHITECTURE.md`, `docs/COMPONENT_CATALOG.md`, `docs/CHANGELOG_AI.md` — describe the new tree + sections registry.
+
+## Out of scope (deliberately)
+
+- Building Hospitals / Schools / Banks / Gov / Lost & Found / Local News content tabs themselves — only the *slots* for them.
+- Any change to public-facing routes.
+- Role / permission changes.
+- Visual rebrand beyond layout tokens already in the design system.
+
+Approve and I'll implement in this order: layout + sidebar → routing → Overview → wire existing tabs into leaves → Sections registry + Bus migrated in → docs.
