@@ -17,7 +17,7 @@
 ### Business Critical
 - `src/pages/Home.tsx`, `Shops.tsx`, `ShopDetail.tsx` — primary discovery surfaces.
 - `src/components/ShopCard.tsx` — used by every listing surface.
-- `src/components/RequestListingModal.tsx` — only public ingestion path.
+- `src/components/RequestListingModal.tsx` + `src/components/ListShopModalHost.tsx` — only public ingestion path. Since 2026-06-29 the modal is mounted **once** at the app root and opened via the `open-list-shop-modal` custom event; do NOT re-introduce per-page modal state, do NOT add an auth gate (the `shop_requests` public INSERT policy permits guest submissions). Renaming the event name silently breaks every trigger in the app.
 - `src/pages/MyShop.tsx` + `src/lib/shopConcurrency.ts` — owner write path with optimistic-lock safety.
 - `src/pages/AdminDashboard.tsx` + `src/components/admin/InboxTab.tsx` + `RequestsTab.tsx` — only moderation path.
 - `src/components/admin/CategoryMergeModal.tsx` — conflict-safe merge logic; naive rewrite would orphan or duplicate shops.
@@ -46,6 +46,7 @@
 - `shop_owners` realtime publication + `REPLICA IDENTITY FULL` (added 2026-06-28) — `MyShop` listens to `postgres_changes` on `shop_owners` filtered by `user_id` to toast revoke/assign events. Dropping the table from `supabase_realtime` silences both toasts; reverting `REPLICA IDENTITY` to default makes DELETE payloads PK-only and breaks the `user_id` filter on revocations.
 - Storage RLS on `claims/<user_id>/...` prefix in `shop-images` bucket (added 2026-06-28) — claim proof images are PII (Aadhaar / GST / utility bills). The three policies (`Claim proofs: owner or admin read`, `... authenticated insert under own folder`, `... admin delete`) narrow access despite the bucket being public-read. Dropping them leaks PII; widening the INSERT policy off the `(storage.foldername(name))[2] = auth.uid()` check lets any authenticated user write into another user's claim folder.
 - PWA service-worker registration guard `src/lib/pwa/register.ts` (added 2026-06-28) — `registerPwa()` MUST refuse dev / iframe / `id-preview--*` / `preview--*` / `*.lovableproject.com` / `*.beta.lovable.dev` / `?sw=off`, and MUST unregister any matching `/sw.js` in those contexts. Removing the guard lets the published worker poison the Lovable editor preview with stale HTML; removing the unregister call leaves stale workers stranded forever for returning preview users.
+- `src/lib/imageVerify.ts` chain ordering (added 2026-06-29) — verification probes images in order **HEAD → ranged GET → `<img>` element**. The `<img>` step is the only one that bypasses CORS, so dropping it re-introduces false "valid" results from servers that block direct fetches. Persisted results live in `shops.image_checked_at` / `image_broken_at`; the admin No-image filter (`ShopsTab.tsx`) depends on the OR condition `image_url IS NULL OR image_broken_at IS NOT NULL`.
 
 
 ### Historical Compatibility Layer

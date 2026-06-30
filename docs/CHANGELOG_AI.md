@@ -4,6 +4,32 @@
 
 ---
 
+## 2026-06-29 — Listing wizard, image verification, bus-page polish
+
+### New Features
+- **Global "List a Shop" host (`src/components/ListShopModalHost.tsx`, `src/App.tsx`, `src/components/UserMenuDrawer.tsx`):** The Request Listing modal is now mounted once at the app root and opens on any route via the `open-list-shop-modal` custom event. The drawer entry no longer redirects to `/` or gates behind sign-in — guests can submit directly (matches the existing public INSERT policy on `shop_requests`). The legacy modal state previously duplicated in `Home.tsx` was removed.
+- **Request Listing wizard (`src/components/RequestListingModal.tsx`):** Rebuilt as a 4-step flow (Basics → Location → Optional details → Review) with a segmented progress bar, weighted live completion %, per-step Zod validation, encouragement copy, and a mobile bottom-sheet layout. Auto-saves a debounced draft to `localStorage['mn-shop-request-draft-v2']` and prompts to **Resume** or **Start fresh** on re-open. Review step exposes quick-edit jumps back to any earlier step.
+- **Bus timetable header + Marathi fallback (`src/pages/BusTimetable.tsx`):** Sticky header now embeds the same `UserMenuDrawer` profile avatar used on `ShopDetail`. New `localizedDestination()` helper falls back to the English `destination` whenever `destination_mr` is null, empty, or whitespace-only, so partially translated rows never render blank. Destination text bumps up one type size in Marathi.
+- **Marathi text size bumps on Home (`src/pages/Home.tsx`):** Recently-added shop names (`CompactShopCard`), section labels, and category labels render one notch larger when `locale === 'mr'` (Devanagari needs more vertical room than Latin).
+- **Admin category icons (`src/components/admin/CategoriesTab.tsx`):** Row icons now render via `CategoryIcon` in a primary-tinted badge instead of the raw emoji glyph.
+- **Image verification, persisted (`src/components/admin/ShopsTab.tsx`, `src/lib/imageVerify.ts`, `src/components/SafeImage.tsx`):** Admin "No image" filter gained a **Scan broken images** action with a verification chain that survives CORS/HEAD failures: `HEAD` → ranged `GET (0-0)` → in-browser `<img>` probe with a 6s timeout (CORS-bypassing tiebreaker). Results are written to two new columns (`shops.image_checked_at`, `shops.image_broken_at`); broken URLs are nulled out, and rows verified in the last 7 days are skipped on subsequent scans. The "No image" filter now queries `image_url IS NULL OR image_broken_at IS NOT NULL`, so previously-proven-broken rows show up instantly. New `SafeImage` component is the drop-in renderer that swaps an `ImageOff` placeholder whenever `src` is missing or the browser fails to load it — used in the admin mobile card so a broken-image glyph never reaches the UI.
+
+### Database
+- `docs/patches/2026-06-29_image_verification_columns.sql` (idempotent): adds `shops.image_checked_at`, `shops.image_broken_at`, plus a partial index `idx_shops_image_broken_at` for the No-image filter union. No-op when `public.shops` is absent.
+- *(No new RLS policies — existing `shops` admin UPDATE policy covers the new columns.)*
+
+### UI / i18n
+- Listing wizard adds extensive `request.*` step / draft / encouragement keys to `src/i18n/en.json` and `src/i18n/mr.json`.
+- All wizard surfaces use semantic theme tokens (no hardcoded color utilities) — verified in both light and dark themes.
+
+### Documentation Changes
+- `FEATURES.md`: rewrote the **Listing request** entry as the 4-step wizard with draft persistence; added **Admin image verification** under admin tools.
+- `COMPONENT_CATALOG.md`: added `ListShopModalHost`, `SafeImage`; updated `RequestListingModal` and `UserMenuDrawer` rows.
+- `DATABASE_REFERENCE.md`: appended `shops.image_checked_at` / `image_broken_at` columns, partial index, and new schema-evolution row; patch-file count 15 → 16.
+- `SENTINEL_CONTEXT.md`: noted that `RequestListingModal` is no longer auth-gated and that the global host owns the open-event contract; flagged `image_verify.ts` chain ordering (the `<img>` step is the CORS-safe tiebreaker — do not drop).
+
+---
+
 ## 2026-06-28 — Offline support (PWA) + claim verification flow
 
 ### New Features

@@ -23,10 +23,10 @@
 - **Dependencies:** `ImageLightbox`, `ShopImage`, `BookmarkButton`, `ClaimShopModal`, `BannerSlot`, `PageSeo` (JSON-LD `LocalBusiness`).
 - **Status:** Active.
 
-### Listing request (`src/components/RequestListingModal.tsx`)
-- **Purpose:** Let any visitor submit a shop for inclusion.
-- **Workflow:** Form (Zod-validated) → image crop+compress → upload to `shop-images/request-<slug>.webp` → INSERT `shop_requests` (status `pending`). Signed-in submitters can track status in `/my-shop`.
-- **Dependencies:** `ImageCropPicker`, `LocationMapPicker`, `AmenitiesPicker`, `MarathiMirrorField`, `TranslateAllButton`, `TimePickerField`.
+### Listing request — 4-step wizard (`src/components/RequestListingModal.tsx`, `src/components/ListShopModalHost.tsx`) — 2026-06-29
+- **Purpose:** Let any visitor (no sign-in required) submit a shop for inclusion, with a low-friction, resumable form.
+- **Workflow:** Mounted once at the app root by `ListShopModalHost`; any surface opens it by dispatching `open-list-shop-modal`. Wizard: **Basics → Location → Optional details → Review**. Segmented progress bar + weighted live completion %. Per-step Zod validation gates **Next**. Debounced auto-save to `localStorage['mn-shop-request-draft-v2']`; on re-open, prompts **Resume** or **Start fresh**. Review step has quick-edit jumps back to any earlier step. On submit: image crop+WebP compress → upload to `shop-images/request-<slug>.webp` → INSERT `shop_requests` (`status='pending'`, `submitter_user_id` if signed in). Signed-in submitters track status in `/my-shop`.
+- **Dependencies:** `ImageCropPicker`, `LocationMapPicker`, `AmenitiesPicker`, `MarathiMirrorField`, `TranslateAllButton`, `TimePickerField`; global `open-list-shop-modal` event contract.
 - **Status:** Active.
 
 ### Bookmarks (`src/components/BookmarkButton.tsx` + `src/pages/SavedShops.tsx`)
@@ -111,6 +111,13 @@
 | **Analytics** | `AnalyticsTab.tsx` | 7d/30d/all, total taps, top shops, top categories; CSV export/import |
 | **Quality** | `DataQualityTab.tsx` | Duplicate phones, missing coords, inconsistent areas, orphaned owner links, rename shop images (plan→apply), storage audit (orphaned files) |
 | **Ads** | `AdvertisementsTab.tsx` | 8-placement banner CRUD, drag-reorder, bulk pause/resume, view/click stats, runtime "hide for me" toggle |
+
+### Admin image verification (`src/components/admin/ShopsTab.tsx`, `src/lib/imageVerify.ts`, `src/components/SafeImage.tsx`) — 2026-06-29
+- **Purpose:** Detect shops whose `image_url` is set but the file is gone (deleted from storage, dead external link, fake URL).
+- **Workflow:** Under the **No image** filter, **Scan broken images** runs a verification chain per shop: `HEAD` → ranged `GET (Range: bytes=0-0)` → in-browser `<img>` probe (6s timeout, CORS-bypassing tiebreaker). Skips rows verified in the last 7 days. Writes results to `shops.image_checked_at` (OK) / `shops.image_broken_at` + nulls `image_url` (broken). The No-image filter then queries `image_url IS NULL OR image_broken_at IS NOT NULL`, so proven-broken rows appear instantly on subsequent loads.
+- **UI resilience:** `SafeImage` is a drop-in `<img>` wrapper that renders a neutral `ImageOff` placeholder when `src` is empty or the browser fails to load/decode it. Used in the admin mobile card so a broken-image glyph never reaches the UI.
+- **Dependencies:** Patch `2026-06-29_image_verification_columns.sql` (new columns + partial index).
+- **Status:** Active.
 
 ### Cross-cutting admin tools
 

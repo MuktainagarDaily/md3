@@ -10,7 +10,7 @@
 | # | Table | Purpose | Key columns |
 |---|---|---|---|
 | 1 | `categories` | Business taxonomy | `id`, `name`, `icon` (emoji), `is_active`, `updated_at` |
-| 2 | `shops` | Central listing | `id`, `name`, `category_id` (deprecated), `phone`, `whatsapp`, `address`, `area`, `sub_area`, `description`, `keywords`, `opening_time`/`closing_time` (TEXT `HH:MM`), `is_open`, `is_active`, `is_verified`, `image_url`, `latitude`, `longitude`, `slug` (unique), `amenities text[]`, `created_at`, `updated_at` |
+| 2 | `shops` | Central listing | `id`, `name`, `category_id` (deprecated), `phone`, `whatsapp`, `address`, `area`, `sub_area`, `description`, `keywords`, `opening_time`/`closing_time` (TEXT `HH:MM`), `is_open`, `is_active`, `is_verified`, `image_url`, `image_checked_at` (2026-06-29), `image_broken_at` (2026-06-29), `latitude`, `longitude`, `slug` (unique), `amenities text[]`, `created_at`, `updated_at` |
 | 3 | `shop_categories` | M2M shops↔categories | `id`, `shop_id`, `category_id`; UNIQUE(`shop_id`, `category_id`); CASCADE on both FKs |
 | 4 | `shop_engagement` | Tap events | `id`, `shop_id`, `event_type` (`call`/`whatsapp`/`maps`), `created_at` |
 | 5 | `shop_requests` | Public submissions inbox | `id`, `name`, `phone`, `whatsapp`, address fields, `category_text`, `description`, `keywords`, opening/closing times, lat/lng, `maps_link`, `image_url`, `submitter_name`, `submitter_user_id` (added 2026-05-19), `admin_notes`, `status` (`pending`/`approved`/`rejected`), `amenities text[]`, timestamps |
@@ -136,6 +136,7 @@ idx_shops_name_trgm       (GIN, pg_trgm)
 idx_shops_keywords_trgm   (GIN)
 idx_shops_address_trgm    (GIN)
 shops_slug_unique         (UNIQUE)
+idx_shops_image_broken_at (partial WHERE image_broken_at IS NOT NULL)  -- 2026-06-29
 -- junction
 idx_shop_categories_shop_id
 idx_shop_categories_category_id
@@ -187,8 +188,9 @@ translation_cache_lookup_idx (direction, source_text)
 | 2026-06-27 | Profile edit | `profiles.birth_date` / `gender` / `full_name_changed_at`; format CHECKs (NOT VALID); username case-insensitive unique index; `trg_profiles_lock_username` trigger; `username_available` RPC |
 | 2026-06-28 | Realtime shop_owners | Adds `shop_owners` to `supabase_realtime` publication; sets `REPLICA IDENTITY FULL` so DELETE payloads include `user_id` for client filters |
 | 2026-06-28 | Claim verification | `shop_claims.proof_image_path` + `shop_claims.proof_type` (NOT VALID CHECK); admin UPDATE policy on `shop_claims`; 3 storage policies on `storage.objects` scoped to `claims/<user_id>/...` prefix in the `shop-images` bucket (owner+admin SELECT, owner INSERT, admin DELETE) |
+| 2026-06-29 | Image verification persistence | Adds `shops.image_checked_at` + `shops.image_broken_at` (idempotent); partial index `idx_shops_image_broken_at` for the No-image admin filter. No new RLS — covered by existing admin UPDATE policy on `shops`. |
 
-Total: **38 migration files** + **15 patch files**.
+Total: **38 migration files** + **16 patch files**.
 
 
 ---
