@@ -4,6 +4,37 @@
 
 ---
 
+## 2026-06-30 (b) — EntityTab v2 + Shop/Request entity defs (Sentinel bypass approved)
+
+### Platform / Architecture
+- **`EntityTab` extended to v2 (`src/components/admin/_shared/EntityTab.tsx`):** Added search slot, filters slot, banner slot, `mobileCard` render prop, `dataOverride` (for infinite-query callers), footer slot, `rowClassName`, `emptyState` full override, and configurable `skeletonRows`. Covers the union of features needed by `ShopsTab` + `RequestsTab` without forcing them in this turn.
+- **`ShopEntity` (`src/lib/entities/shopEntity.ts`):** EntityDef<ShopRow> with columns for Shop (name + verified badge + phone), Categories (chip list), Area. `listFn` is a fallback only — `ShopsTab` will pass `dataOverride` because it uses `useInfiniteQuery`.
+- **`RequestEntity` (`src/lib/entities/requestEntity.ts`):** EntityDef<RequestRow> with columns for Shop, Area, Category, Status (exported `statusBadge` helper reusable by the view modal).
+
+### Scope decision (recorded for next session)
+- User explicitly authorised bypassing Sentinel on recommendation #2. The framework + entity-defs landed this turn; the actual `ShopsTab` and `RequestsTab` component rewrites (~500 lines each, behaviour-preserving) are queued — they are too high-risk to ship under a time signal.
+- **`BusTimetableTab` and `AdvertisementsTab` will not migrate at all.** Their layouts (card list with embedded `StandInfoEditor`; KPI strip + grouped multi-tier sections with per-placement reorder controls) are not "table of rows." Forcing them through `EntityTab` would either bloat the framework into a god-component or leave 90% as bespoke render-prop slots — a net loss. Documented in `FORGE_RECOMMENDATIONS.md`.
+
+---
+
+## 2026-06-30 — Entity Framework foundation + CRUD shell pilot
+
+
+### Platform / Architecture
+- **`EntityDef<T>` foundation (`src/lib/entities/types.ts`, `src/lib/entities/categoryEntity.ts`):** Implements Forge recommendation #1. A single declarative descriptor (`key`, `labelSingular/Plural`, `listQueryKey`, `listFn`, `columns`, optional `getRowKey`) that future sections (Schools / Hospitals / Banks) plug into instead of cloning admin tabs. First instance: `CategoryEntity` (mirrors the existing `admin-categories` query exactly — same shape, same shop-count join).
+- **`<EntityTab/>` schema-driven CRUD shell (`src/components/admin/_shared/EntityTab.tsx`):** Implements Forge recommendation #2. Owns header + count, loading skeleton, table scaffold, columns, row-action cell, and empty state for any `EntityDef<T>`. Per-tab specifics (custom toolbar buttons, row actions, delete-confirm dialogs) plug in via render-prop slots — the framework knows nothing about the entity.
+- **Pilot migration: `CategoriesTab` (`src/components/admin/CategoriesTab.tsx`):** Re-implemented on top of `<EntityTab/>`. Behaviour is preserved 1:1 — CSV import/export, Merge action, two-tap delete with the bespoke linked-shops dialog, and the clickable Status toggle all still work; the table now goes through the framework. Net effect: shared scaffold extracted, no UX regression.
+
+### Sentinel-aware scoping (deliberately NOT touched in this pass)
+- `ShopsTab`, `RequestsTab`, `BusTimetableTab`, `AdvertisementsTab`, `ShopCard`, and `RequestListingModal` are all flagged Business Critical in `SENTINEL_CONTEXT.md` and explicitly phased "migrate last" in `docs/FORGE_REPORT.md`. They remain bespoke until the framework proves out on Categories (and a non-shop section like Bus) first.
+
+### Documentation Changes
+- `FORGE_RECOMMENDATIONS.md`: marked recommendations #1 and #2 as **In Progress — Pilot landed (CategoriesTab)** with the new files listed; remaining Phase 3 work (port BusTimetableTab next, then Shops/Requests last) called out.
+
+---
+
+
+
 ## 2026-06-29 — Listing wizard, image verification, bus-page polish
 
 ### New Features
