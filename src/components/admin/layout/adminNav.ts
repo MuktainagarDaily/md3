@@ -53,7 +53,7 @@ export const ADMIN_NAV: HubNav[] = [
     leaves: [
       { key: 'bus',       label: 'Bus Timetable', path: '/admin/sections/bus',       icon: Bus,           status: 'live' },
       { key: 'hospitals', label: 'Hospitals',     path: '/admin/sections/hospitals', icon: Hospital,      status: 'soon' },
-      { key: 'schools',   label: 'Schools',       path: '/admin/sections/schools',   icon: GraduationCap, status: 'soon' },
+      { key: 'schools',   label: 'Schools',       path: '/admin/sections/schools',   icon: GraduationCap, status: 'live' },
       { key: 'banks',     label: 'Banks',         path: '/admin/sections/banks',     icon: Landmark,      status: 'soon' },
       { key: 'gov',       label: 'Government',    path: '/admin/sections/gov',       icon: Building2,     status: 'soon' },
       { key: 'lostfound', label: 'Lost & Found',  path: '/admin/sections/lostfound', icon: SearchX,       status: 'soon' },

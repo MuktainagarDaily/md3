@@ -25,6 +25,7 @@ const MyShop            = lazy(() => import("./pages/MyShop"));
 const SavedShops        = lazy(() => import("./pages/SavedShops"));
 const ErrorRoute        = lazy(() => import("./pages/ErrorRoute"));
 const BusTimetable      = lazy(() => import("./pages/BusTimetable"));
+const Schools           = lazy(() => import("./pages/Schools"));
 const SectionComingSoon = lazy(() => import("./pages/SectionComingSoon"));
 
 // Admin tree — layout + leaf pages.
@@ -155,6 +156,7 @@ const App = () => (
             <Route path="/category/:id" element={<CategoryRedirect />} />
             <Route path="/shop/:id" element={<ShopDetail />} />
             <Route path="/bus-timetable" element={<BusTimetable />} />
+            <Route path="/schools" element={<Schools />} />
             <Route path="/sections/:key" element={<SectionComingSoon />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />

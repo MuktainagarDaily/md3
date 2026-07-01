@@ -738,7 +738,7 @@ export default function Home() {
             {([
               { k: 'shops',     to: '/shops' },
               { k: 'bus',       to: '/bus-timetable' },
-              { k: 'schools',   to: '/sections/schools' },
+              { k: 'schools',   to: '/schools' },
               { k: 'banks',     to: '/sections/banks' },
               { k: 'gov',       to: '/sections/government' },
               { k: 'hospitals', to: '/sections/hospitals' },

@@ -1,107 +1,91 @@
+# Phase 4 — Complete `docs/FORGE_RECOMMENDATIONS.md`
 
-# Admin Panel Scalability Master Plan
+Phase 4 = Recommendation **#1 Entity Framework**, proven by shipping **Schools** as the first entity that has no bespoke legacy code. Then re-classify **#13 Universal Search**, **#14 `search_shops` RPC**, and **#15 Bucket split** against their named trigger conditions and update the doc.
 
-Restructure the admin panel from a flat 7-tab strip into a **hub → section → branch (sub-tab)** tree so existing tools (Shops, Categories, Bus, Ads, Inbox, Data Quality, Analytics) and upcoming sections (Hospitals, Lost & Found, Local News, Government, Banks, Schools) all fit without overwhelming the screen.
+I'll do this in **5 small steps**, checking with you after each destructive one. Nothing touches Sentinel Business Critical surfaces (Shops, Requests, RequestListingModal, ShopCard).
 
-## 1. Information architecture (tree)
+---
+
+## Step 1 — DB migration (needs your approval before I run it)
+
+New table `public.schools`, RLS + grants + `set_updated_at` trigger, matching the conventions in existing patches.
 
 ```text
-Admin
-├── Overview              ← landing hub: stats + pending work + quick actions
-├── Directory             ← everything about businesses
-│   ├── Shops
-│   ├── Categories
-│   ├── Claims & Requests   (from Inbox)
-│   └── Data Quality
-├── Sections              ← town information hub (one card per section, scalable)
-│   ├── Bus Timetable     ✅ live
-│   ├── Hospitals         ⏳ coming
-│   ├── Schools           ⏳
-│   ├── Banks             ⏳
-│   ├── Government        ⏳
-│   ├── Lost & Found      ⏳
-│   └── Local News        ⏳
-├── Marketing
-│   ├── Advertisements / Banners
-│   └── Announcements (future)
-├── Insights
-│   ├── Analytics
-│   └── Engagement (future)
-└── System
-    ├── Master Export / Import
-    ├── Marathi Backfill
-    ├── Roles & Owners
-    └── Audit Log (future)
+schools
+├── id uuid pk
+├── name text            (required)
+├── name_mr text
+├── school_type text     ('primary' | 'secondary' | 'higher-secondary' | 'college' | 'other')
+├── medium text          ('marathi' | 'english' | 'semi-english' | 'other')
+├── area text
+├── sub_area text
+├── address text
+├── phone text
+├── email text
+├── website text
+├── description text
+├── image_url text
+├── latitude / longitude numeric
+├── is_active bool default true
+├── created_at / updated_at timestamptz
 ```
 
-Each leaf is the existing tab component — no business logic changes, only navigation.
+- RLS: public `SELECT` where `is_active = true`; admin full access via `has_role(auth.uid(),'admin')`.
+- Grants per project rules: `SELECT` to `anon`+`authenticated` (active-only via policy), `ALL` to `service_role`, `INSERT/UPDATE/DELETE` to `authenticated` (gated by admin policy).
+- SQL patch file saved as `docs/patches/2026-07-03_schools.sql`.
 
-## 2. Navigation pattern
+## Step 2 — Domain layer (Entity Framework wiring, no UI yet)
 
-- **Desktop (≥ lg):** collapsible left sidebar (shadcn `Sidebar`, `collapsible="icon"`) with the 6 hubs as `SidebarGroup`s. Active hub expands; others collapse. Sticky `SidebarTrigger` in the header so it can always be reopened.
-- **Mobile (< lg):** sidebar becomes an offcanvas drawer opened from a hamburger in the existing top bar. Inside each page, related leaves render as a **horizontal scroll branch-tab strip** under the page title (same look as the current tab strip, but only shows the 2-4 siblings of the current section — not all 20).
-- **Breadcrumb** under the header: `Admin / Directory / Shops` so users always know where they are in the tree.
-- URL routing: `/admin`, `/admin/directory/shops`, `/admin/sections/bus`, etc. Deep-linkable, browser-back works.
+- `src/lib/repos/schoolsRepo.ts` — list/get/insert/update/delete + `SCHOOL_LIST_SELECT`, following the shape of `shopsRepo`.
+- `src/lib/entities/schoolEntity.ts` — `EntityDef<SchoolRow>` with columns (Name, Type, Area, Status) — pure config, no bespoke tab code needed.
+- `updateSchoolWithConcurrency` via the generic helper in `src/lib/concurrency.ts` (proves rec #9 covers new entities).
+- Barrel exports updated (`src/lib/repos/index.ts`).
 
-## 3. Overview hub (new landing page)
+## Step 3 — Admin section (uses `<EntityTab/>` + `<EntityForm/>`, zero bespoke framework code)
 
-Replaces the current dense stats-and-actions stack:
+- `src/components/admin/SchoolsTab.tsx` — thin adopter of `<EntityTab entity={SchoolEntity}/>` with row actions (edit / toggle active / delete confirm) — mirrors `CategoriesTab` shape.
+- `src/components/admin/SchoolModal.tsx` — built on `<EntityForm/>` using declarative `FieldDef<SchoolRow>[]` (text, textarea, select, mr-mirror, image, location picker). This is the first form entirely authored on the framework and validates rec #6 end-to-end.
+- Register into `src/pages/admin/SectionDetail.tsx` `SECTION_COMPONENTS`.
+- Flip `schools` leaf status `'soon' → 'live'` in `src/components/admin/layout/adminNav.ts`.
 
-- 6 stat cards (Total, Active, Verified, Categories, Requests, Claims) — kept, but each card links to its hub.
-- **"Needs your attention"** panel: pending requests + pending claims with one-click jump.
-- **Quick actions row**: Add Shop, Speed Add, Import CSV, Master Export.
-- Section health strip: tiny chips per Section showing "Live / Draft / Coming soon".
+## Step 4 — Public page (uses `<EntityCard/>` — no bespoke card)
 
-## 4. Scalable "Sections" hub (for future content types)
+- `src/pages/Schools.tsx` — list + search + type/area filters + skeleton + empty state, using `<EntityCard/>` (rec #10) with a `schoolToCardProps` mapper. Uses `useFuzzySearch` + `useUrlFilters` (rec #5). Public reads active-only rows.
+- Route wired in `src/App.tsx` (`/schools`) as a lazy chunk; existing `/sections/schools` coming-soon page removed for the schools key only (other sections remain).
+- i18n keys added to `en.json` + `mr.json` (`sections.schools.*`).
 
-A grid of section cards (Bus, Hospitals, Schools, …). Each card opens a section detail page that follows a shared template:
+Home page "Browse by section" already links to `/sections/schools`; I'll update the mapping so it points to `/schools` when schools ships.
 
-- Header: section name, status toggle (live / hidden on public site), last-updated.
-- Sub-tabs branch per section: `Listings · Settings · Translations`.
-- Driven by a registry (`src/components/admin/sections/registry.ts`) so adding Hospitals later = register one entry + drop in a tab component. No edits to navigation code.
+## Step 5 — Doc updates & trigger review
 
-## 5. Responsiveness rules
+Update `docs/FORGE_RECOMMENDATIONS.md`:
 
-- Sidebar: full (240 px) → icon-only (56 px) → offcanvas drawer based on breakpoint.
-- Branch tabs: horizontal scroll on mobile, wrap on tablet, inline on desktop.
-- Tables: existing tabs already responsive; no changes.
-- Modals (ShopModal etc.): unchanged.
-- Touch targets ≥ 40 px; sticky headers preserved.
+- Mark **#1** and **#10** as **Implemented — 2026-07-03** (Schools end-to-end proves both).
+- Mark **#6 (EntityForm)** and **#9 (generic concurrency)** as *Implemented for a new entity* — first non-shop adopter.
+- **#13 Universal Search** — trigger was "2nd non-Shop section ships". Bus + Schools now qualifies. Promote status to **Approved (next-quarter)** with a note; do NOT build it in this phase.
+- **#14 `search_shops` RPC** — check trigger (`>500 shops` or `>1.5s first paint on 3G`). Record current numbers; keep **Proposed** unless the trigger is met. I'll check shop count via the current cached query and note it.
+- **#15 Bucket split** — trigger "a 4th content type OR after Storage Service lands". School photos = 4th content type (shops/banners/requests/schools). Promote to **Approved (next session)** with a note that Schools writes into a `school-images/` prefix in the existing bucket for now, and the split becomes a rename-only migration when done.
+- Sentinel cross-references section updated for #1/#10 (SchoolCard = thin wrapper around EntityCard).
+- **Architecture Evolution Score** bumped to ~90 with justification.
 
-## 6. Files to add / change
+---
 
-**New**
-- `src/components/admin/layout/AdminLayout.tsx` — sidebar + header + breadcrumb + `<Outlet />`.
-- `src/components/admin/layout/AdminSidebar.tsx` — hub/group tree, active highlighting.
-- `src/components/admin/layout/BranchTabs.tsx` — sibling tab strip for leaves.
-- `src/components/admin/layout/adminNav.ts` — single source of truth: hubs, leaves, icons, badges, status.
-- `src/components/admin/sections/registry.ts` — pluggable Sections registry.
-- `src/pages/admin/Overview.tsx` — new landing.
-- `src/pages/admin/SectionsHub.tsx` — grid of section cards.
-- Wrapper pages per leaf (thin — render existing `*Tab` components inside the layout).
+## Technical details
 
-**Modified**
-- `src/App.tsx` — `/admin` becomes a nested route tree under `AdminLayout`. `ProtectedRoute` wrapping unchanged.
-- `src/pages/AdminDashboard.tsx` — kept temporarily as `/admin` redirect to `/admin/overview`, then removed.
+- **Image storage:** `school-images/<uuid>-<slug>.jpg` inside the existing `shop-images` bucket — path convention preserved so rec #15 stays a rename-only migration later. Uses `compressAndUploadShopImage` from `imageService` with a small path-strategy addition.
+- **Storage cleanup:** re-uses `pendingImageDeletionsRef` pattern already proven in `MyShop`, invoked via `useImageUpload`.
+- **Search:** `useFuzzySearch` with keys `['name','name_mr','area','address']`.
+- **Realtime:** none in this phase — admin edits invalidate the query, matching the Categories pattern. Rec #8 hook is available if we later want live updates.
+- **Sentinel:** zero changes to Business Critical files (Shops, Requests, RequestListingModal, ShopCard, ClaimShopModal, MyShop, BookmarkButton). Only additive files + one nav-status flip + one route addition + one Home section-link mapping.
+- **Rollback:** each step is a discrete commit; step 1 is the only one requiring a DB change and has a `DROP TABLE schools` counter-patch documented in the patch file header.
 
-**Untouched** (zero functional risk)
-- `ShopsTab`, `CategoriesTab`, `InboxTab`, `DataQualityTab`, `AdvertisementsTab`, `AnalyticsTab`, `BusTimetableTab`, every modal, every RPC, every i18n key.
+## What I'm NOT doing
 
-## 7. Migration safety
+- Not touching Shops/Requests/RequestListingModal (Sentinel).
+- Not migrating other bespoke modals to EntityForm in this phase (that's the outstanding Phase 3 tail).
+- Not implementing #13/#14/#15 code — only re-classifying them per their named triggers.
+- No `.env` changes, no new secrets.
 
-- Single PR, no DB migration, no auth/role change.
-- Old URL `/admin` still works (redirect).
-- Each existing tab is mounted inside its new route; if anything regresses, removing the layout wrapper restores the old screen 1-for-1.
+---
 
-## 8. Docs to refresh after merge
-
-`docs/ADMIN_SYSTEM.md`, `docs/ARCHITECTURE.md`, `docs/COMPONENT_CATALOG.md`, `docs/CHANGELOG_AI.md` — describe the new tree + sections registry.
-
-## Out of scope (deliberately)
-
-- Building Hospitals / Schools / Banks / Gov / Lost & Found / Local News content tabs themselves — only the *slots* for them.
-- Any change to public-facing routes.
-- Role / permission changes.
-- Visual rebrand beyond layout tokens already in the design system.
-
-Approve and I'll implement in this order: layout + sidebar → routing → Overview → wire existing tabs into leaves → Sections registry + Bus migrated in → docs.
+**Ask:** confirm I can proceed with **Step 1 (DB patch)**. Once you say go, I'll ship steps 1→5 in order, pausing only if something surprises me. If you'd rather skip the DB piece and have me stage steps 2–4 against a mock repo first, say so.

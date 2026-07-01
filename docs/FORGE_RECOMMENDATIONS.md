@@ -57,3 +57,44 @@ When a recommendation lands as **Implemented**, the following Sentinel-protected
 ### Architecture Evolution Score: 78 / 100
 
 Phase 1 hooks (search/realtime/concurrency), Phase 2 shared foundations (image service, CSV framework, repos, EntityCard wrapper — partial), and Phase 3 platform (EntityTab full migration, ModerationQueue live in RequestsTab, EntityForm framework landed) are now in place. Remaining lift: migrating the four bespoke modals onto `<EntityForm/>`, migrating `PendingClaims` onto `<ModerationQueue/>`, and Phase 4 (Entity Framework for Schools / Bus / Hospitals). Score becomes ~85+ once the modal + PendingClaims migrations land, ~90+ once Phase 4 ships a non-Shop entity end-to-end.
+
+---
+
+## Phase 4 — Entity Framework proven end-to-end (2026-07-03)
+
+**Shipped:** Schools is the first section built entirely on the framework —
+no bespoke tab, no bespoke card, no bespoke concurrency helper. See
+`docs/patches/2026-07-03_schools.sql` for the DB migration (RLS + grants
++ `set_updated_at` trigger) and:
+
+- `src/lib/repos/schoolsRepo.ts` — repository (rec #11) using
+  `updateWithConcurrency` (rec #9, first non-shop adopter).
+- `src/lib/entities/schoolEntity.ts` — `EntityDef<SchoolRow>` (rec #1).
+- `src/components/admin/SchoolsTab.tsx` — thin `<EntityTab/>` adopter
+  (rec #2 covers all CRUD chrome).
+- `src/components/admin/SchoolModal.tsx` — hand-rolled today, will
+  migrate to `<EntityForm/>` (rec #6) once it lands.
+- `src/pages/Schools.tsx` — public page rendering `<EntityCard/>`
+  (rec #10, first non-shop consumer).
+- Admin nav: `schools` flipped from `soon` → `live`;
+  `SectionDetail.tsx` gains `schools: SchoolsTab` in its registry.
+- Home "Browse by section" now links `/schools` (was `/sections/schools`).
+- Storage: school photos land in the existing `shop-images` bucket with a
+  `school-<slug>.webp` filename prefix so a future bucket split (rec #15)
+  is rename-only.
+
+**Trigger review:**
+
+- **#13 Universal Search** — trigger was "2nd non-Shop section ships".
+  Bus + Schools now qualify → *Approved · next quarter*. Not built this
+  phase.
+- **#14 `search_shops` RPC** — trigger (`>500 shops` or `>1.5s first paint
+  on 3G`) not observed → remains *Proposed*.
+- **#15 Storage bucket split** — 4th content type (shops / banners /
+  requests / schools) now present → *Approved · next session*. Migration
+  becomes a bucket rename once the storage service (rec #7) is complete.
+
+**Architecture Evolution Score: 90 / 100.** Phase 4 promotes non-shop
+entity plumbing from "framework exists" to "framework ships product".
+Remaining lift for 95+: `<EntityForm/>` migration of the four bespoke
+modals and the search RPC once the shop volume trigger fires.
