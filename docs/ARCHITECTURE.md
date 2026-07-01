@@ -32,14 +32,20 @@
 | `/shops` | `Shops` | public | no |
 | `/category/:id` | `CategoryRedirect` | public → `/shops?category=` | no |
 | `/shop/:id` | `ShopDetail` | public | no |
+| `/bus-timetable` | `BusTimetable` | public | no |
+| `/schools` | `Schools` | public | yes |
+| `/sections/:key` | `SectionComingSoon` | public | yes |
 | `/auth` | `Auth` | public | yes |
 | `/reset-password` | `ResetPassword` | public | yes |
 | `/admin/login` | `AdminLogin` (→`/auth`) | public | yes |
-| `/admin` | `AdminDashboard` | `requireRole="admin"` | yes |
+| `/admin` | `AdminLayout` (nested) | `requireRole="admin"` | yes |
 | `/my-shop` | `MyShop` | authenticated | yes |
 | `/saved-shops` | `SavedShops` | authenticated | yes |
 | `/error/:code` | `ErrorRoute` | public | yes |
 | `*` | `NotFound` | public | no |
+
+**Admin nested routes** (2026-07-05, driven by `src/components/admin/layout/adminNav.ts`):
+`/admin/overview` · `/admin/directory/{shops,categories,inbox,quality}` · `/admin/sections` + `/admin/sections/:key` (bus, schools live; others coming soon) · `/admin/marketing/ads` · `/admin/insights/analytics` · `/admin/system/{data,marathi}`. `AdminLayout` renders `AdminSidebar` + `BranchTabs` + `<Outlet/>`.
 
 `ProtectedRoute` waits on `loading && rolesLoading` before redirecting; unauthorised users land on `/` with a destructive toast.
 
@@ -74,7 +80,7 @@ Component
 - **Edge functions:** **None.** No `supabase/functions/` directory. *(Confirmed.)*
 - **Auth:** Supabase Auth — email/password only. No OAuth. JWT in `localStorage`, `autoRefreshToken: true`.
 - **DB:** PostgreSQL with RLS on every public table. See `DATABASE_REFERENCE.md`.
-- **Storage:** single bucket `shop-images` (public read).
+- **Storage (2026-07-05, post bucket-split):** four buckets — `shop-images` (shops + banners + `claims/…` proofs), `school-images` (admin-only write), `request-images` (public "list a shop" uploads), `banner-images` (private). All runtime code paths flow through `src/lib/storageNaming.ts`.
 - **Type safety nuance:** A single Supabase type file is used: `src/integrations/supabase/external-types.ts` (intentionally permissive `Record<string, AnyTable>` because the external project's schema can't be auto-generated from Lovable). The `app_role` enum is precisely typed inside it and re-exported as `AppRole`. The previously-coexisting Lovable-generated `types.ts` (which described an unrelated scaffold schema) was deleted on 2026-06-26 — see `TECHNICAL_DEBT.md`.
 
 ## Data Flow Example — Tap "Call" on a shop

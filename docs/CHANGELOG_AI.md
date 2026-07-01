@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-07-05 — Schools section live + Storage bucket split + Admin IA restructure
+
+### Features
+- **Schools directory (`/schools`, `src/pages/Schools.tsx`) — LIVE.** First public section built entirely on the Entity Framework (Forge Phase 4). Public list with debounced search, `school_type` + `medium` filters, and per-row Call / Map / Website actions. Admin CRUD via `SchoolsTab` + `SchoolModal`, surfaced under `/admin/sections/schools` and the shared `SectionDetail` shell.
+- **Storage bucket split (Forge rec #15) — LIVE.** Two new public buckets provisioned:
+  - `school-images` — admin-only writes (via `has_role`), public read.
+  - `request-images` — public "list your shop" pre-approval uploads (mirrors the old `shop-images` `request-*` allowance, now scoped to its own bucket).
+  - `shop-images` keeps shop photos, banner images, and `claims/<user>/…` proofs. No file moves required (bucket was empty of split-out prefixes at cutover). All runtime paths now flow through `src/lib/storageNaming.ts` — call sites are one edit away from any future bucket move.
+- **Admin Information Architecture restructure — LIVE.** `AdminDashboard` (single-tab file) replaced by `AdminLayout` + `AdminSidebar` + `BranchTabs`. Six top-level hubs (`Overview`, `Directory`, `Sections`, `Marketing`, `Insights`, `System`), each with URL-addressable leaves under `/admin/<hub>/<leaf>`. `adminNav.ts` is the single source of truth for the tree — adding a new section is a one-line registration.
+
+### Platform / Architecture
+- **Repository layer (`src/lib/repos/*`) — Forge rec #11.** Six repos (`shopsRepo`, `requestsRepo`, `claimsRepo`, `bannersRepo`, `categoriesRepo`, `schoolsRepo`) barreled via `src/lib/repos/index.ts`. Encapsulates `supabase.from(...)` selects behind typed helpers with shared `SELECT` fragments (`SHOP_CARD_SELECT`, `REQUEST_LIST_SELECT`, `BANNER_LIST_SELECT`). New call sites should import from `@/lib/repos`; existing raw queries migrate opportunistically.
+- **Entity Framework buildout (Forge recs #1–#2, continued).** `EntityDef<T>` now has five concrete definitions: `categoryEntity`, `schoolEntity`, `shopEntity`, `requestEntity`, `claimEntity`. `EntityTab` (v2) is the shared list shell used by `CategoriesTab` (pilot) and `SchoolsTab` (first non-shop entity built on it end-to-end). `ShopsTab` / `RequestsTab` still bespoke pending Sentinel-safe migration.
+- **Shared moderation queue (`src/components/admin/_shared/ModerationQueue.tsx`).** Extracted from `InboxTab` for reuse across Requests / Claims sub-tabs.
+- **CSV importer generalised (`src/components/admin/_shared/csv-importer/*`).** Column-mapper + validation loop moved behind a typed API; `CsvImportModal` / `CategoryCsvImportModal` / `AnalyticsCsvImportModal` are thin adapters over it.
+- **Image service (`src/lib/images/imageService.ts`).** Centralises crop → WebP → upload → cleanup for shops / schools / claims / requests. Consumers pass a bucket + naming strategy; storage-path knowledge stays in `storageNaming.ts`.
+
+### Database
+- Patch `docs/patches/2026-07-03_schools.sql`: `public.schools` table (13 content columns + `is_active`), 4 indexes (`active`, `created_at DESC`, `school_type`, `area`), grants (`SELECT` anon, full CRUD authenticated, `ALL` service_role), RLS (public read of active rows, admin-only writes via `has_role`), `set_updated_at` trigger.
+- Patch `docs/patches/2026-07-05_bucket_split.sql`: RLS block for the two new buckets (public SELECT; admin INSERT/UPDATE/DELETE on `school-images`; public INSERT allowed on `request-images` to mirror old `request-*` policy). Bucket rows themselves are created via the Storage API, not SQL.
+
+---
+
 ## 2026-06-30 (b) — EntityTab v2 + Shop/Request entity defs (Sentinel bypass approved)
 
 ### Platform / Architecture

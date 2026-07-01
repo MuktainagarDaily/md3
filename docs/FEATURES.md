@@ -119,6 +119,24 @@
 - **Dependencies:** Patch `2026-06-29_image_verification_columns.sql` (new columns + partial index).
 - **Status:** Active.
 
+### Schools directory (`/schools`, `src/pages/Schools.tsx`) — 2026-07-03
+- **Purpose:** First non-shop public section in the directory. Lets residents find schools + colleges by type, medium, and area.
+- **Workflow:** Load active `schools` rows via `schoolsRepo` → debounced search (name / area / address) + `school_type` and `medium` filter chips → per-row Call, Open in Maps, Website. Marathi labels via `name_mr`.
+- **Dependencies:** `src/lib/repos/schoolsRepo.ts`, `src/lib/entities/schoolEntity.ts`, storage bucket `school-images` (2026-07-05).
+- **Status:** Active. Backed by patches `2026-07-03_schools.sql` + `2026-07-05_bucket_split.sql`.
+
+### Storage bucket split (`src/lib/storageNaming.ts`) — 2026-07-05
+- **Purpose:** Separate concern-per-bucket so schools, listing-request uploads, and shop/claim media each have their own RLS surface.
+- **Buckets:** `shop-images` (shops + banners + `claims/<user>/…` proofs) · `school-images` (admin-only write) · `request-images` (public "list a shop" pre-approval uploads) · `banner-images` (private, admin-only).
+- **Client contract:** All runtime call sites go through `storageNaming.ts` (path builder + public-URL helper). Adding or moving a bucket is a one-file change on the client.
+- **Status:** Active. Patch `2026-07-05_bucket_split.sql` ships the RLS block (bucket rows are created via the Storage API, not SQL).
+
+### Admin IA restructure (`src/components/admin/layout/*`) — 2026-07-05
+- **Purpose:** Replace the single-file `AdminDashboard` (all tabs mounted at once) with a URL-addressable hub/leaf tree so links, deep-linking, and back-nav work per section.
+- **Structure:** Six hubs — **Overview**, **Directory** (Shops / Categories / Claims & Requests / Data Quality), **Sections** (Bus / Schools live; Hospitals / Banks / Government / Lost & Found / Local News queued), **Marketing** (Ads), **Insights** (Analytics), **System** (Data / Marathi). Each leaf is a route under `/admin/<hub>/<leaf>`; `AdminLayout` renders sidebar + branch tabs + `<Outlet/>`.
+- **Source of truth:** `src/components/admin/layout/adminNav.ts` (`ADMIN_NAV`). Registering a new section = one entry.
+- **Status:** Active.
+
 ### Cross-cutting admin tools
 
 - **Master Export** (`MasterExportModal`) — ZIP of all 6 tables as CSVs.

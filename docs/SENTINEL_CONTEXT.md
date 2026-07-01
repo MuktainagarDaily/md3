@@ -19,10 +19,12 @@
 - `src/components/ShopCard.tsx` — used by every listing surface.
 - `src/components/RequestListingModal.tsx` + `src/components/ListShopModalHost.tsx` — only public ingestion path. Since 2026-06-29 the modal is mounted **once** at the app root and opened via the `open-list-shop-modal` custom event; do NOT re-introduce per-page modal state, do NOT add an auth gate (the `shop_requests` public INSERT policy permits guest submissions). Renaming the event name silently breaks every trigger in the app.
 - `src/pages/MyShop.tsx` + `src/lib/shopConcurrency.ts` — owner write path with optimistic-lock safety.
-- `src/pages/AdminDashboard.tsx` + `src/components/admin/InboxTab.tsx` + `RequestsTab.tsx` — only moderation path.
+- `src/components/admin/layout/AdminLayout.tsx` + `src/components/admin/InboxTab.tsx` + `RequestsTab.tsx` — only moderation path. (`AdminDashboard.tsx` was replaced by the layout shell on 2026-07-05; `adminNav.ts` is the sole route registry.)
 - `src/components/admin/CategoryMergeModal.tsx` — conflict-safe merge logic; naive rewrite would orphan or duplicate shops.
 - `src/components/admin/DataQualityTab.tsx` — the only tool that recovers from data drift; deletion would leave admins blind.
 - `src/lib/banners/` + `src/components/banners/` — revenue-bearing.
+- `src/lib/repos/*` + `src/lib/entities/*` + `src/components/admin/_shared/EntityTab.tsx` — Entity Framework foundation. `CategoriesTab` (pilot) and `SchoolsTab` (first end-to-end consumer) depend on this contract; breaking `EntityDef<T>` cascades to every future section.
+- `src/lib/storageNaming.ts` + `src/lib/images/imageService.ts` — the only sanctioned paths for storage naming and crop → WebP → upload → cleanup. Bypassing them re-scatters bucket knowledge across the codebase.
 
 ### Architecture Critical
 - `src/App.tsx` — route table, `ProtectedRoute`, `HistoryTracker`, `CategoryRedirect`. Changes here ripple to every page.
@@ -47,6 +49,8 @@
 - Storage RLS on `claims/<user_id>/...` prefix in `shop-images` bucket (added 2026-06-28) — claim proof images are PII (Aadhaar / GST / utility bills). The three policies (`Claim proofs: owner or admin read`, `... authenticated insert under own folder`, `... admin delete`) narrow access despite the bucket being public-read. Dropping them leaks PII; widening the INSERT policy off the `(storage.foldername(name))[2] = auth.uid()` check lets any authenticated user write into another user's claim folder.
 - PWA service-worker registration guard `src/lib/pwa/register.ts` (added 2026-06-28) — `registerPwa()` MUST refuse dev / iframe / `id-preview--*` / `preview--*` / `*.lovableproject.com` / `*.beta.lovable.dev` / `?sw=off`, and MUST unregister any matching `/sw.js` in those contexts. Removing the guard lets the published worker poison the Lovable editor preview with stale HTML; removing the unregister call leaves stale workers stranded forever for returning preview users.
 - `src/lib/imageVerify.ts` chain ordering (added 2026-06-29) — verification probes images in order **HEAD → ranged GET → `<img>` element**. The `<img>` step is the only one that bypasses CORS, so dropping it re-introduces false "valid" results from servers that block direct fetches. Persisted results live in `shops.image_checked_at` / `image_broken_at`; the admin No-image filter (`ShopsTab.tsx`) depends on the OR condition `image_url IS NULL OR image_broken_at IS NOT NULL`.
+- Storage bucket split (added 2026-07-05) — `shop-images` retains shops + banners + `claims/<user>/…` proofs; `school-images` is admin-only write; `request-images` is public-write for "list a shop" pre-approval uploads. All runtime paths route through `src/lib/storageNaming.ts` — do NOT reintroduce hardcoded bucket names in call sites. Loosening the `school-images` INSERT policy off `has_role('admin')`, or narrowing the `request-images` INSERT below anon, silently breaks the admin-upload and submission flows respectively. See patch `2026-07-05_bucket_split.sql`.
+- Admin nav tree (`src/components/admin/layout/adminNav.ts`, added 2026-07-05) — single source of truth for `/admin/*` routes. `AdminSidebar` + `BranchTabs` both derive from it; changing keys/paths silently 404s deep links. Add a new section by registering a leaf; do NOT hardcode admin URLs elsewhere.
 
 
 ### Historical Compatibility Layer

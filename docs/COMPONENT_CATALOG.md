@@ -127,3 +127,60 @@
 | `EditProfileDrawer` | `src/components/EditProfileDrawer.tsx` | New profile editor opened from `UserMenuDrawer`. One-time `@username` (DB-trigger enforced), mobile, birth date (age derived), gender. Validates via patterns matching the `profiles` CHECK constraints; checks availability via the `username_available` RPC. |
 | `BusTimetableTab` (extended) | `src/components/admin/BusTimetableTab.tsx` | Now also hosts the `bus_stand_info` (phone/address/maps_url) single-row editor consumed by `/bus-timetable`. |
 
+## Added 2026-06-30 → 2026-07-05
+
+### Entity Framework (`src/lib/entities/`)
+
+| File | Purpose |
+| --- | --- |
+| `types.ts` | `EntityDef<T>` descriptor — `key`, `labelSingular/Plural`, `listQueryKey`, `listFn`, `columns`, `getRowKey?`. One-file contract every future section plugs into. |
+| `categoryEntity.ts` | Pilot definition; mirrors the `admin-categories` query (shape + shop-count join). |
+| `schoolEntity.ts` | First full non-shop entity built on `EntityTab` end-to-end. |
+| `shopEntity.ts` | Shop columns (name + verified badge, phone, categories, area). `listFn` is a fallback — `ShopsTab` supplies `dataOverride` because it uses `useInfiniteQuery`. |
+| `requestEntity.ts` | Request columns + exported `statusBadge` helper reused by the review modal. |
+| `claimEntity.ts` | Claim columns for the shared moderation queue. |
+
+### Repository layer (`src/lib/repos/`, barreled via `index.ts`)
+
+| File | Purpose |
+| --- | --- |
+| `shopsRepo.ts` | Shop selects incl. `SHOP_CARD_SELECT` fragment. |
+| `requestsRepo.ts` | Listing-request selects incl. `REQUEST_LIST_SELECT`. |
+| `claimsRepo.ts` | Claim queue selects. |
+| `bannersRepo.ts` | Banner selects incl. `BANNER_LIST_SELECT`. |
+| `categoriesRepo.ts` | Category list + shop-count join. |
+| `schoolsRepo.ts` | Schools list + admin CRUD. |
+| `types.ts` + `pickFields` | Shared `RepoResult<T>` + narrow-select helper. |
+
+### Admin layout + sections
+
+| Component / Page | Location | Notes |
+| --- | --- | --- |
+| `AdminLayout` | `src/components/admin/layout/AdminLayout.tsx` | New shell: sidebar + branch tabs + `<Outlet/>`. Replaces the single-file `AdminDashboard`. |
+| `AdminSidebar` | `src/components/admin/layout/AdminSidebar.tsx` | Hub list driven by `ADMIN_NAV`. |
+| `BranchTabs` | `src/components/admin/layout/BranchTabs.tsx` | Leaves for the current hub. |
+| `adminNav.ts` | `src/components/admin/layout/adminNav.ts` | Single source of truth for the admin tree. Add a section = one entry. |
+| `Overview` (page) | `src/pages/admin/Overview.tsx` | New landing at `/admin/overview`. |
+| `DirectoryShops` / `DirectoryCategories` / `DirectoryInbox` / `DirectoryQuality` | `src/pages/admin/Directory*.tsx` | Thin wrappers that mount the pre-existing tab components under URL routes. |
+| `SectionsHub` + `SectionDetail` | `src/pages/admin/SectionsHub.tsx`, `SectionDetail.tsx` | Sections landing + per-key detail (Bus, Schools live; others "soon"). |
+| `MarketingAds` / `InsightsAnalytics` / `SystemData` / `SystemMarathi` | `src/pages/admin/*.tsx` | Hub-route wrappers for Ads / Analytics / Master data tools / Marathi backfill. |
+
+### Entity Framework shell
+
+| Component | Location | Notes |
+| --- | --- | --- |
+| `EntityTab` (v2) | `src/components/admin/_shared/EntityTab.tsx` | Schema-driven list shell. Slots: search / filters / banner / `mobileCard` / `dataOverride` / footer / `rowClassName` / `emptyState` / `skeletonRows`. Consumed by `CategoriesTab` (pilot) + `SchoolsTab`. |
+| `EntityForm` | `src/lib/forms/EntityForm.tsx` (+ `types.ts`) | Declarative form runner used by `SchoolModal`. |
+| `ModerationQueue` | `src/components/admin/_shared/ModerationQueue.tsx` | Shared queue UI extracted from `InboxTab` (Requests + Claims). |
+| `CsvImporter` | `src/components/admin/_shared/csv-importer/{CsvImporter.tsx, types.ts, index.ts}` | Generalised column-map + validation flow. `CsvImportModal` / `CategoryCsvImportModal` / `AnalyticsCsvImportModal` are thin adapters. |
+
+### Schools + images
+
+| Component / Page | Location | Notes |
+| --- | --- | --- |
+| `Schools` (page) | `src/pages/Schools.tsx` | Public route `/schools`. Debounced search, `school_type` + `medium` chips, per-row Call / Map / Website. |
+| `SchoolsTab` | `src/components/admin/SchoolsTab.tsx` | Admin CRUD, built on `EntityTab` end-to-end. |
+| `SchoolModal` | `src/components/admin/SchoolModal.tsx` | Create/edit form powered by `EntityForm`. |
+| `imageService` | `src/lib/images/imageService.ts` | Centralised crop → WebP → upload → cleanup for shops / schools / claims / requests. Bucket + naming strategy passed in; storage-path knowledge stays in `storageNaming.ts`. |
+| `storageNaming.ts` | `src/lib/storageNaming.ts` | Path builder + public-URL helper. Only file that changes when a bucket is added or moved. |
+

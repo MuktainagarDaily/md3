@@ -15,6 +15,12 @@
 | 4 | `shop_engagement` | Tap events | `id`, `shop_id`, `event_type` (`call`/`whatsapp`/`maps`), `created_at` |
 | 5 | `shop_requests` | Public submissions inbox | `id`, `name`, `phone`, `whatsapp`, address fields, `category_text`, `description`, `keywords`, opening/closing times, lat/lng, `maps_link`, `image_url`, `submitter_name`, `submitter_user_id` (added 2026-05-19), `admin_notes`, `status` (`pending`/`approved`/`rejected`), `amenities text[]`, timestamps |
 
+### Sections (Entity Framework — Phase 4)
+
+| # | Table | Purpose | Key columns |
+|---|---|---|---|
+| 16 | `schools` (2026-07-03) | Schools directory (first non-shop section on the Entity Framework) | `id`, `name`, `name_mr`, `school_type` CHECK(`primary`/`secondary`/`higher-secondary`/`college`/`other`), `medium` CHECK(`marathi`/`english`/`semi-english`/`other`), `area`, `sub_area`, `address`, `phone`, `email`, `website`, `description`, `image_url`, `latitude`, `longitude`, `is_active`, timestamps |
+
 ### Auth / ownership (added 2026-05-01 to 2026-05-03)
 
 | # | Table | Purpose |
@@ -165,7 +171,12 @@ translation_cache_lookup_idx (direction, source_text)
 
 | Bucket | Layout | Access |
 |---|---|---|
-| `shop-images` | `<slug>.webp` (shop), `banners/<uuid>.webp` (banners), `request-<slug>.webp` (pending requests) | Public read; auth write; anon write only for `request-*` |
+| `shop-images` | `<slug>.webp` (shop), `banners/<uuid>.webp` (banners), `claims/<user_id>/<uuid>.webp` (claim proofs) | Public read; auth write; claim-proof INSERT locked to `(storage.foldername(name))[2] = auth.uid()` |
+| `school-images` (2026-07-05) | `<slug>.webp` | Public read; admin-only write (via `has_role`) |
+| `request-images` (2026-07-05) | `<uuid>.webp` | Public read; public INSERT (replaces the old `shop-images` `request-*` allowance) |
+| `banner-images` | `<uuid>.webp` | Private; admin-only |
+
+All runtime code writes/reads storage through `src/lib/storageNaming.ts` so a future bucket move is a one-file change. See patch `docs/patches/2026-07-05_bucket_split.sql`.
 
 ## Schema Evolution (cross-ref `CHANGELOG_AI.md`)
 
@@ -189,8 +200,33 @@ translation_cache_lookup_idx (direction, source_text)
 | 2026-06-28 | Realtime shop_owners | Adds `shop_owners` to `supabase_realtime` publication; sets `REPLICA IDENTITY FULL` so DELETE payloads include `user_id` for client filters |
 | 2026-06-28 | Claim verification | `shop_claims.proof_image_path` + `shop_claims.proof_type` (NOT VALID CHECK); admin UPDATE policy on `shop_claims`; 3 storage policies on `storage.objects` scoped to `claims/<user_id>/...` prefix in the `shop-images` bucket (owner+admin SELECT, owner INSERT, admin DELETE) |
 | 2026-06-29 | Image verification persistence | Adds `shops.image_checked_at` + `shops.image_broken_at` (idempotent); partial index `idx_shops_image_broken_at` for the No-image admin filter. No new RLS — covered by existing admin UPDATE policy on `shops`. |
+| 2026-07-03 | Schools table | `public.schools` + 4 indexes, grants (anon SELECT, authenticated CRUD, service_role ALL), RLS (public read of active rows, admin-only writes via `has_role`), `set_updated_at` trigger. Backs the `/schools` public page and admin `SchoolsTab`. |
+| 2026-07-05 | Storage bucket split | Adds `school-images` (admin-only write) + `request-images` (public write). Both public read. Bucket rows created via Storage API; RLS block ships in the patch. `shop-images` retains shops + banners + `claims/…` proofs. |
 
-Total: **38 migration files** + **16 patch files**.
+Total: **38 migration files** + **18 patch files**.
+
+---
+
+## `schools` (added 2026-07-03)
+
+First public section built on the Entity Framework. Public list at `/schools` reads `is_active = true` rows via `src/lib/repos/schoolsRepo.ts`; admin CRUD via `SchoolsTab` + `SchoolModal` under `/admin/sections/schools`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| id | uuid pk | `gen_random_uuid()` |
+| name / name_mr | text | Marathi mirror optional |
+| school_type | text | CHECK: `primary`/`secondary`/`higher-secondary`/`college`/`other` (default `other`) |
+| medium | text | CHECK: `marathi`/`english`/`semi-english`/`other` (nullable) |
+| area / sub_area / address | text | locality fields (mirror `shops`) |
+| phone / email / website | text | contact |
+| description | text | free text |
+| image_url | text | `school-images/<slug>.webp` |
+| latitude / longitude | numeric | map pin |
+| is_active | bool | default true; public visibility gate |
+| created_at / updated_at | timestamptz | `set_updated_at` trigger |
+
+Indexes: `schools_active_idx`, `schools_created_at_idx`, `schools_type_idx`, `schools_area_idx`.
+Patch script: `docs/patches/2026-07-03_schools.sql` (idempotent).
 
 
 ---
