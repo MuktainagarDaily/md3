@@ -10,7 +10,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { slugifyShopName } from '@/lib/storageNaming';
+import { slugifyShopName, listShopImages, moveShopImage, getShopImagePublicUrl, removeShopImages } from '@/lib/storageNaming';
 import { extractStoragePath } from './adminHelpers';
 
 /* ─── Pure area-comparison helpers ─────────────────────────────── */
@@ -71,7 +71,7 @@ function ImageRenameSection() {
       let offset = 0;
       const PAGE = 1000;
       while (true) {
-        const { data: page, error: listErr } = await supabase.storage.from('shop-images').list('', { limit: PAGE, offset });
+        const { data: page, error: listErr } = await listShopImages({ limit: PAGE, offset });
         if (listErr) throw listErr;
         const valid = (page || []).filter((f) => f.name && f.id) as StorageFile[];
         pagedFiles = pagedFiles.concat(valid);
@@ -156,13 +156,13 @@ function ImageRenameSection() {
       try {
         // storage.move from current → proposed
         const newPath = row.proposedFilename; // bucket root
-        const { error: moveErr } = await supabase.storage.from('shop-images').move(row.currentPath, newPath);
-        if (moveErr) throw moveErr;
-        const { data: pub } = supabase.storage.from('shop-images').getPublicUrl(newPath);
-        const { error: dbErr } = await supabase.from('shops').update({ image_url: pub.publicUrl }).eq('id', row.shopId);
+        const { error: moveErr } = await moveShopImage(row.currentPath, newPath);
+        if (moveErr) throw new Error(moveErr);
+        const publicUrl = getShopImagePublicUrl(newPath);
+        const { error: dbErr } = await supabase.from('shops').update({ image_url: publicUrl }).eq('id', row.shopId);
         if (dbErr) {
           // Roll the file back so DB and storage stay in sync
-          await supabase.storage.from('shop-images').move(newPath, row.currentPath);
+          await moveShopImage(newPath, row.currentPath);
           throw dbErr;
         }
         ok++;
@@ -322,7 +322,7 @@ function StorageAuditSection() {
       let offset = 0;
       const PAGE = 1000;
       while (true) {
-        const { data: page, error: listErr } = await supabase.storage.from('shop-images').list('', { limit: PAGE, offset });
+        const { data: page, error: listErr } = await listShopImages({ limit: PAGE, offset });
         if (listErr) throw listErr;
         const valid = (page || []).filter((f) => f.name && f.id) as StorageFile[];
         pagedFiles = pagedFiles.concat(valid);
@@ -339,12 +339,8 @@ function StorageAuditSection() {
       const referencedPaths = new Set<string>();
       [...(shopImgs || []), ...(reqImgs || [])].forEach((row: any) => {
         if (row.image_url) {
-          const marker = '/object/public/shop-images/';
-          const idx = (row.image_url as string).indexOf(marker);
-          if (idx !== -1) {
-            const path = decodeURIComponent((row.image_url as string).slice(idx + marker.length).split('?')[0]);
-            referencedPaths.add(path);
-          }
+          const p = extractStoragePath(row.image_url);
+          if (p) referencedPaths.add(p);
         }
       });
 
@@ -371,9 +367,9 @@ function StorageAuditSection() {
     if (selected.size === 0) return;
     setDeleting(true);
     const paths = Array.from(selected);
-    const { error } = await supabase.storage.from('shop-images').remove(paths);
+    const { error } = await removeShopImages(paths);
     if (error) {
-      toast.error('Delete failed: ' + error.message);
+      toast.error('Delete failed: ' + error);
     } else {
       toast.success(`Deleted ${paths.length} orphaned file${paths.length !== 1 ? 's' : ''}`);
       setOrphans((prev) => prev.filter((o) => !selected.has(o.name)));

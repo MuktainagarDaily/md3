@@ -9,7 +9,7 @@ import { parseGoogleMapsLink } from '@/lib/mapsUtils';
 import { extractStoragePath, normalizeWhatsApp, inputCls } from './adminHelpers';
 import { isValidIndianPhone } from '@/lib/utils';
 import { updateShopWithConcurrency } from '@/lib/shopConcurrency';
-import { uploadShopImage, renameShopImage } from '@/lib/storageNaming';
+import { uploadShopImage, renameShopImage, removeShopImageQuiet } from '@/lib/storageNaming';
 import { TimePickerField } from '@/components/shared/TimePickerField';
 import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
 import { AmenitiesPicker, parseAmenities } from '@/components/shared/AmenitiesPicker';
@@ -228,7 +228,7 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
     // Delete the old image if replacing
     if (oldImageUrl.current && oldImageUrl.current !== publicUrl) {
       const oldPath = extractStoragePath(oldImageUrl.current);
-      if (oldPath) await supabase.storage.from('shop-images').remove([oldPath]);
+      if (oldPath) await removeShopImageQuiet(oldPath);
     }
     setForm((f) => ({ ...f, image_url: publicUrl }));
     setCropPreview(''); // clear local preview — use the real URL

@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { createShopImageSignedUrl, getShopImagePublicUrl } from '@/lib/storageNaming';
 import {
   Loader2, ShieldCheck, BadgeCheck, Phone, MapPin, X, Check,
   HelpCircle, Image as ImageIcon, ExternalLink, FileText, UserCircle2,
@@ -87,17 +88,12 @@ export function ClaimReviewModal({ claim, onClose, onChanged }: Props) {
     async function sign() {
       if (!claim.proof_image_path) { setSignedUrl(null); return; }
       setSignLoading(true);
-      const { data, error } = await supabase.storage
-        .from('shop-images')
-        .createSignedUrl(claim.proof_image_path, 60 * 15); // 15 min
+      const { data, error } = await createShopImageSignedUrl(claim.proof_image_path, 60 * 15); // 15 min
       if (!cancelled) {
         if (error || !data?.signedUrl) {
           // Fall back to public URL — the file may have been uploaded
           // before the narrowing RLS landed, so the public URL still works.
-          const { data: pub } = supabase.storage
-            .from('shop-images')
-            .getPublicUrl(claim.proof_image_path);
-          setSignedUrl(pub?.publicUrl || null);
+          setSignedUrl(getShopImagePublicUrl(claim.proof_image_path) || null);
         } else {
           setSignedUrl(data.signedUrl);
         }

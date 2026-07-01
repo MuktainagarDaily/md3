@@ -19,7 +19,7 @@ import { Loader2, Inbox, X, MapPin, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatTime, normalizePhone } from '@/lib/shopUtils';
 import { extractStoragePath } from './adminHelpers';
-import { renameShopImage } from '@/lib/storageNaming';
+import { renameShopImage, removeShopImages } from '@/lib/storageNaming';
 import { optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
 import { downloadCsv } from '@/lib/csvUtils';
 import { isSafeHttpUrl } from '@/lib/utils';
@@ -169,7 +169,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     if (req.image_url) {
       const path = extractStoragePath(req.image_url);
       if (path) {
-        const { error: storageErr } = await supabase.storage.from('shop-images').remove([path]);
+        const { error: storageErr } = await removeShopImages([path]);
         if (storageErr) toast.warning('Request deleted, but its image could not be removed from storage.');
       }
     }

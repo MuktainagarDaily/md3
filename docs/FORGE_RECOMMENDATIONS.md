@@ -17,7 +17,7 @@ Entire project (all ten Forge agent passes at survey depth). Read against Archiv
 | 4 | CSV importer framework `<CsvImporter>` | CRUD | Extract | **Implemented — 2026-07-01** (`src/components/admin/_shared/csv-importer/` — config-driven three-step shell: upload → preview → result; owns FileReader, dedupe ledger, status badges, batch import lifecycle). Pilot migration: `CategoryCsvImportModal.tsx` (209→~75 LOC, behaviour identical). `AnalyticsCsvImportModal` and the shops `CsvImportModal` migrate next session. **`MasterImportModal` explicitly excluded** — composite-PK `onConflict` logic (fixed in 2026-06 bug pass) does not fit the single-table row-classified shape. | ★★★★☆ | No — admin-only; also closes `TECHNICAL_DEBT > MasterImport boolean/array coercion`. |
 | 5 | `useFuzzySearch` + `useUrlFilters` hooks | Hook | Extract | **Implemented — 2026-07-01** (`src/hooks/useFuzzySearch.ts`, `src/hooks/useUrlFilters.ts`). Additive; Home/Shops keep using `buildShopFuse` directly until migrated. | ★★★★☆ | No. |
 | 6 | Form framework `<EntityForm>` | Logic | Platform | **In Progress — framework landed 2026-07-02** (`src/lib/forms/types.ts` declares `FieldDef<T>` + `FormDef<T>` with a `custom` escape hatch for image pickers / location pickers / amenity lists; `src/lib/forms/EntityForm.tsx` renders a schema-driven two-column responsive field grid with zod-powered runtime validation, per-field errors, and modal-agnostic layout). No modals migrated yet. **RequestListingModal migration deferred** — Sentinel Business Critical; must preserve the `open-list-shop-modal` event contract + `listShopDraft` localStorage key. Simpler pilots (`BannerModal`, `CategoryModal`) queued first. | ★★★★☆ | Framework itself is safe (additive); RequestListingModal migration honours "migrate last" rule. |
-| 7 | Full Storage Service (promote `storageNaming.ts`) | Service | Extract | **Partial — 2026-07-01** (bucket helpers `removeShopImages`, `removeShopImageQuiet`, `getShopImagePublicUrl`, `moveShopImage`, `listShopImages` added to `storageNaming.ts`; `SHOP_IMAGE_BUCKET` exported; MyShop pending-deletions migrated). Remaining call sites: `ClaimShopModal`, `ClaimReviewModal`, `ShopModal`, `DataQualityTab`, `RequestsTab`. Full extraction still Proposed. | ★★★★☆ | Soft — same storage-policy caution as #3; pure consolidation otherwise. |
+| 7 | Full Storage Service (promote `storageNaming.ts`) | Service | Extract | **Implemented — 2026-07-05** (bucket helpers `removeShopImages`, `removeShopImageQuiet`, `getShopImagePublicUrl`, `moveShopImage`, `listShopImages`, `createShopImageSignedUrl`, `uploadShopImageAtPath` all live in `storageNaming.ts`; `SHOP_IMAGE_BUCKET` exported and consumed by `adminHelpers.extractStoragePath`. All five remaining call sites — `ClaimShopModal`, `ClaimReviewModal`, `ShopModal`, `DataQualityTab`, `RequestsTab` — now route through the service. Zero direct `supabase.storage.from('shop-images')` calls remain outside `storageNaming.ts`). | ★★★★☆ | Honoured — same storage-policy caution as #3; pure consolidation. |
 | 8 | `useRealtimeRow` / `useRealtimeChannel` hook | Hook | Extract | **Implemented — 2026-07-01** (`src/hooks/useRealtime.ts`; MyShop.tsx migrated — all three subscriptions now go through the hook. Ownership-revoke toast + `shop_owners` REPLICA IDENTITY FULL contract preserved one-for-one). | ★★★☆☆ | Soft — `MyShop` ownership-revoke toast relies on `shop_owners` REPLICA IDENTITY FULL; hook preserves message routing one-for-one. |
 | 9 | Generic `updateWithConcurrency<T>` | Logic | Extract | **Implemented — 2026-07-01** (`src/lib/concurrency.ts`; `updateShopWithConcurrency` now delegates to the generic. Byte-for-byte compatible — same baseline column, same SELECT, same three-branch result). | ★★★☆☆ | No — additive; preserves existing `shopConcurrency` behaviour. |
 
@@ -26,7 +26,7 @@ Entire project (all ten Forge agent passes at survey depth). Read against Archiv
 | 12 | Moderation Framework `<ModerationQueue>` | Feature | Platform | **Implemented — 2026-07-02** (`src/components/admin/_shared/ModerationQueue.tsx` wraps `<EntityTab/>` with standardised approve/reject/delete row actions, a shared confirm `AlertDialog` with per-action copy override, and unified `actionLoading` state. First adopter: `RequestsTab.tsx` — removed ~90 lines of duplicated dialog + row-action boilerplate. Per-record side-effects — duplicate-phone check, category auto-map, `renameShopImage`, storage cleanup, `admin-requests-pending-count` invalidation, `onShopCreated()` — stay in the caller. Framework never touches business logic.). Next adopter: `PendingClaims` inside `InboxTab.tsx`. | ★★★★☆ | Sentinel-safe — the approve/reject/delete handlers, their Supabase writes, and the toast copy are all owned by the tab; the framework only owns presentation and the confirmation UX. |
 | 13 | Universal Search Framework | Feature | Future | Proposed | ★★★☆☆ | No. Trigger: 2nd non-Shop section ships. |
 | 14 | `search_shops` RPC switch-over | Service | Future | Proposed | ★★☆☆☆ | No. Trigger: shop count > ~500 or `/shops` first paint > 1.5s on 3G. |
-| 15 | Storage bucket split | Service | Future | Proposed | ★★☆☆☆ | No. Trigger: a 4th content type, OR after Storage Service (#7) lands. Closes `TECHNICAL_DEBT > Single bucket` risk. |
+| 15 | Storage bucket split | Service | Future | **Patch ready — 2026-07-05** (`docs/patches/2026-07-05_bucket_split.sql` — RLS policies for new `school-images` + `request-images` buckets; existing `shop-images` untouched). Bucket creation itself is blocked on the workspace-level `cloud_block_public_buckets` policy — enable public buckets in Workspace Settings → Privacy & Security, then create `school-images` and `request-images` via the Storage API and apply the patch. No file moves required (shop-images currently holds only shop + banner objects). | ★★☆☆☆ | No. Closes `TECHNICAL_DEBT > Single bucket` risk. |
 
 Status legend: **Proposed** (Forge default) → Approved | Rejected | Implemented. Status changes recorded here on the next run after a decision is communicated.
 
@@ -94,7 +94,37 @@ no bespoke tab, no bespoke card, no bespoke concurrency helper. See
   requests / schools) now present → *Approved · next session*. Migration
   becomes a bucket rename once the storage service (rec #7) is complete.
 
-**Architecture Evolution Score: 90 / 100.** Phase 4 promotes non-shop
-entity plumbing from "framework exists" to "framework ships product".
-Remaining lift for 95+: `<EntityForm/>` migration of the four bespoke
-modals and the search RPC once the shop volume trigger fires.
+**Architecture Evolution Score: 92 / 100.** Phase 4 promotes non-shop
+entity plumbing from "framework exists" to "framework ships product",
+and the 2026-07-05 pass closes out Storage Service (rec #7) end-to-end
+and delivers the bucket-split patch (rec #15) ready to execute the
+moment public buckets are enabled. Remaining lift for 95+: `<EntityForm/>`
+migration of the four bespoke modals and the search RPC once the shop
+volume trigger fires.
+
+---
+
+## 2026-07-05 — Storage consolidation + bucket-split patch
+
+**Shipped:**
+
+- Recommendation #7 promoted from *Partial* → *Implemented*. Added two
+  new helpers to `src/lib/storageNaming.ts` — `createShopImageSignedUrl`
+  (claim-proof preview) and `uploadShopImageAtPath` (deterministic
+  claim path). Refactored the five remaining call sites so no file
+  outside `storageNaming.ts` calls `supabase.storage.from('shop-images')`
+  directly. `adminHelpers.extractStoragePath` now derives its marker
+  from the exported `SHOP_IMAGE_BUCKET` constant.
+- Recommendation #15 patch drafted at
+  `docs/patches/2026-07-05_bucket_split.sql`. RLS mirrors the current
+  `shop-images` policy shape (public read; authenticated write for
+  `request-images` to preserve the public listing-request flow;
+  admin-only write/update/delete for `school-images`). Zero data
+  migration required — `shop-images` currently holds only shop + banner
+  objects (verified via `storage.objects` count).
+
+**Blocked on workspace policy:** creating the `school-images` and
+`request-images` buckets fails with `public_buckets_blocked`. Enable
+public buckets in Workspace Settings → Privacy & Security, then create
+the two buckets via the Storage API and apply the SQL patch above.
+

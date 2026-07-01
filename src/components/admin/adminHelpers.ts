@@ -3,12 +3,13 @@
  * Public-facing utilities (normalizePhone, compressImage, parseGoogleMapsLink) remain
  * in their respective shared lib files.
  */
+import { SHOP_IMAGE_BUCKET } from '@/lib/storageNaming';
 
 /** Extract the storage file path from a Supabase public URL.
  *  Returns null if the URL is not a recognized shop-images bucket URL. */
 export function extractStoragePath(publicUrl: string): string | null {
   try {
-    const marker = '/object/public/shop-images/';
+    const marker = `/object/public/${SHOP_IMAGE_BUCKET}/`;
     const idx = publicUrl.indexOf(marker);
     if (idx === -1) return null;
     return decodeURIComponent(publicUrl.slice(idx + marker.length).split('?')[0]);

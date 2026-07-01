@@ -49,6 +49,28 @@ export async function listShopImages(opts: { limit: number; offset: number; sear
   return supabase.storage.from(BUCKET).list('', opts);
 }
 
+/** Create a short-lived signed URL for a private path (e.g. claim proofs). */
+export async function createShopImageSignedUrl(path: string, expiresInSec: number) {
+  return supabase.storage.from(BUCKET).createSignedUrl(path, expiresInSec);
+}
+
+/**
+ * Upload a blob to a caller-supplied path (no slug computation).
+ * Used by flows that need a deterministic path — e.g. `claims/<user>/<uuid>.webp`
+ * where storage RLS enforces the prefix.
+ */
+export async function uploadShopImageAtPath(
+  path: string,
+  blob: Blob,
+  opts: { contentType?: string; upsert?: boolean } = {},
+): Promise<{ error: string | null }> {
+  const { error } = await supabase.storage.from(BUCKET).upload(path, blob, {
+    contentType: opts.contentType ?? 'image/webp',
+    upsert: opts.upsert ?? false,
+  });
+  return { error: error?.message ?? null };
+}
+
 
 /** Convert a shop name into a safe storage slug. */
 export function slugifyShopName(name: string | null | undefined): string {

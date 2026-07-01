@@ -7,6 +7,7 @@ import { ShieldCheck, X, Loader2, Upload, CheckCircle2, Camera } from 'lucide-re
 import { toast } from 'sonner';
 import { isValidIndianPhone } from '@/lib/utils';
 import { compressImage } from '@/lib/imageUtils';
+import { uploadShopImageAtPath, removeShopImageQuiet } from '@/lib/storageNaming';
 import { useT } from '@/i18n';
 
 interface Props {
@@ -109,10 +110,8 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
       const blob = await compressImage(proofFile, 1600, 0.82);
       const fileId = crypto.randomUUID();
       const path = `claims/${user!.id}/${fileId}.webp`;
-      const { error: upErr } = await supabase.storage
-        .from('shop-images')
-        .upload(path, blob, { contentType: 'image/webp', upsert: false });
-      if (upErr) throw upErr;
+      const { error: upErr } = await uploadShopImageAtPath(path, blob);
+      if (upErr) throw new Error(upErr);
 
       const { error } = await supabase.from('shop_claims').insert({
         shop_id: shopId,
@@ -126,7 +125,7 @@ export function ClaimShopModal({ shopId, shopName, onClose }: Props) {
       if (error) {
         // Best-effort cleanup of the orphaned upload so we don't pile up
         // unreferenced proof images.
-        await supabase.storage.from('shop-images').remove([path]).catch(() => {});
+        await removeShopImageQuiet(path);
         throw error;
       }
 
