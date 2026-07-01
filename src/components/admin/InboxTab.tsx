@@ -3,14 +3,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Loader2, Check, X, UserCog, Search, Plus, Trash2, Inbox as InboxIcon,
-  Mail, Users, ArrowRightLeft, ChevronDown, ChevronRight, Phone, ShieldCheck,
-  FileText, Eye,
+  Mail, Users, ArrowRightLeft, ChevronDown, ChevronRight, Phone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { RequestsTab } from './RequestsTab';
 import { EmptyState } from './_shared/EmptyState';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
 import { ClaimReviewModal } from './ClaimReviewModal';
+import { ModerationQueue } from './_shared/ModerationQueue';
+import { ClaimEntity, type ClaimRow } from '@/lib/entities/claimEntity';
+import { removeShopImageQuiet } from '@/lib/storageNaming';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
@@ -19,6 +21,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
+
 
 type Branch = 'requests' | 'claims' | 'owners' | 'assign';
 const SS_KEY = 'admin-inbox-branch';
@@ -85,10 +88,10 @@ function SubBtn({
   );
 }
 
-/* ─── Pending Claims ──────────────────────────────────────────────── */
+/* ─── Pending Claims (migrated to <ModerationQueue/>, Forge rec #12) ── */
 function PendingClaims() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data = [], isLoading } = useQuery({
     queryKey: ['admin-claims-pending'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -98,7 +101,7 @@ function PendingClaims() {
         .order('created_at', { ascending: false });
       if (error) throw error;
       const rows = data || [];
-      if (!rows.length) return [];
+      if (!rows.length) return [] as ClaimRow[];
       const userIds = Array.from(new Set(rows.map((r: any) => r.user_id)));
       const shopIds = Array.from(new Set(rows.map((r: any) => r.shop_id)));
       const [{ data: profs }, { data: shops }] = await Promise.all([
@@ -113,64 +116,76 @@ function PendingClaims() {
         ...r,
         profiles: profilesById[r.user_id] || null,
         shops: shopsById[r.shop_id] || null,
-      }));
+      })) as ClaimRow[];
     },
   });
-  const [reviewing, setReviewing] = useState<any | null>(null);
+  const [reviewing, setReviewing] = useState<ClaimRow | null>(null);
 
-  if (isLoading) return <Loading />;
-  if (!data?.length) return (
-    <EmptyState
-      icon={<InboxIcon className="w-6 h-6" />}
-      title="No pending claims"
-      hint="When shopkeepers request to claim a listing, they appear here."
-    />
-  );
+  // Reject requires an admin note (see ClaimReviewModal) — the row-level
+  // reject button therefore just opens the modal to force a note, matching
+  // the pre-migration UX where "Review" was the only row action.
+  const handleReject = async (row: ClaimRow) => {
+    setReviewing(row);
+  };
+  // Approve is a Sentinel Business Critical path (assigns ownership via
+  // approve_shop_claim RPC + writes admin_notes). Keep it inside the
+  // review modal so admins see the shop-on-record ↔ claim comparison.
+  const handleApprove = async (row: ClaimRow) => {
+    setReviewing(row);
+  };
+
+  const handleDelete = async (row: ClaimRow) => {
+    const { error } = await supabase.from('shop_claims').delete().eq('id', row.id);
+    if (error) { toast.error(error.message); return; }
+    if (row.proof_image_path) await removeShopImageQuiet(row.proof_image_path);
+    toast.success('Claim deleted.');
+    qc.invalidateQueries({ queryKey: ['admin-claims-pending'] });
+    qc.invalidateQueries({ queryKey: ['admin-stats'] });
+  };
 
   return (
     <>
-      <div className="space-y-2">
-        {data.map((c: any) => (
-          <div key={c.id} className="bg-card rounded-xl border border-border p-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <p className="font-bold text-sm text-foreground truncate">{c.shops?.name ?? '—'}</p>
-                  {c.proof_image_path ? (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-success/15 text-success text-[10px] font-bold">
-                      <ShieldCheck className="w-2.5 h-2.5" /> Proof attached
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
-                      <FileText className="w-2.5 h-2.5" /> No proof
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Claimant: <span className="text-foreground">{c.profiles?.full_name || c.user_id.slice(0,8)}</span>
-                  {' · '}Phone: <span className="text-foreground">{c.contact_phone || '—'}</span>
-                  {c.shops?.phone && c.contact_phone === c.shops.phone && (
-                    <span className="ml-1 text-success font-semibold">· matches shop</span>
-                  )}
-                </p>
-                {c.note && <p className="text-xs text-foreground mt-1.5 italic line-clamp-2">"{c.note}"</p>}
-              </div>
-              <div className="flex flex-col gap-1.5 shrink-0">
-                <button
-                  onClick={() => setReviewing(c)}
-                  className="flex items-center gap-1 px-3 py-2 min-h-[36px] rounded-lg bg-primary text-primary-foreground text-xs font-bold"
-                >
-                  <Eye className="w-3.5 h-3.5" /> Review
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <ModerationQueue<ClaimRow>
+        entity={ClaimEntity}
+        dataOverride={{ rows: data, isLoading }}
+        isPending={(r) => r.status === 'pending'}
+        onView={(r) => setReviewing(r)}
+        onApprove={handleApprove}
+        onReject={handleReject}
+        onDelete={handleDelete}
+        copyFor={(action, row) => {
+          const shopName = row.shops?.name ?? 'this shop';
+          if (action === 'approve') return {
+            title: `Review claim for "${shopName}"`,
+            cta: 'Open review',
+            description: <p>Approval assigns ownership and requires a side-by-side check of the submitted proof. Continue in the review dialog.</p>,
+          };
+          if (action === 'reject') return {
+            title: `Reject claim for "${shopName}"?`,
+            cta: 'Open review',
+            description: <p>Rejection requires a note explaining why. Continue in the review dialog to add one.</p>,
+          };
+          return {
+            title: `Delete claim for "${shopName}"?`,
+            cta: 'Delete claim',
+            description: (
+              <p>The claim and its uploaded proof image will be <strong className="text-foreground">permanently removed</strong>. Ownership is not affected. This cannot be undone.</p>
+            ),
+          };
+        }}
+        emptyState={
+          <EmptyState
+            icon={<InboxIcon className="w-6 h-6" />}
+            title="No pending claims"
+            hint="When shopkeepers request to claim a listing, they appear here."
+          />
+        }
+        skeletonRows={3}
+      />
 
       {reviewing && (
         <ClaimReviewModal
-          claim={reviewing}
+          claim={reviewing as any}
           onClose={() => setReviewing(null)}
           onChanged={() => qc.invalidateQueries({ queryKey: ['admin-claims-pending'] })}
         />
@@ -178,6 +193,7 @@ function PendingClaims() {
     </>
   );
 }
+
 
 /* ─── Direct Assign ───────────────────────────────────────────────── */
 function DirectAssign() {
