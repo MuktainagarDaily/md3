@@ -1,3 +1,12 @@
+/**
+ * RequestsTab — migrated to `<EntityTab/>` (Forge rec #2).
+ *
+ * The table chrome (header, count, search-less list, empty state) now
+ * comes from the shared shell + `RequestEntity`. All approval/reject/
+ * delete side-effects, the detail modal, the confirm dialog, and the
+ * status-pill filter are kept locally — those are business-critical
+ * flows that the framework intentionally does not own.
+ */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -16,29 +25,10 @@ import { renameShopImage } from '@/lib/storageNaming';
 import { optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
 import { downloadCsv } from '@/lib/csvUtils';
 import { isSafeHttpUrl } from '@/lib/utils';
+import { EntityTab } from './_shared/EntityTab';
+import { RequestEntity, statusBadge, type RequestRow, type RequestStatus } from '@/lib/entities/requestEntity';
 
-type RequestStatus = 'pending' | 'approved' | 'rejected';
-
-interface ShopRequest {
-  id: string;
-  name: string;
-  phone: string;
-  whatsapp: string | null;
-  address: string | null;
-  area: string | null;
-  category_text: string | null;
-  opening_time: string | null;
-  closing_time: string | null;
-  image_url: string | null;
-  submitter_name: string | null;
-  status: RequestStatus;
-  admin_notes: string | null;
-  created_at: string;
-  latitude: number | null;
-  longitude: number | null;
-  maps_link: string | null;
-  amenities: string[] | null;
-}
+type ShopRequest = RequestRow;
 
 interface RequestsTabProps {
   onShopCreated: () => void;
@@ -78,9 +68,6 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     setActionLoading(req.id);
 
     const normPhone = normalizePhone(req.phone);
-    // Targeted server-side dupe check on both phone AND whatsapp columns.
-    // Skip when normPhone is empty — otherwise every shop without a phone
-    // would match and block approval (false dupe).
     if (normPhone) {
       const [{ data: byPhone }, { data: byWa }] = await Promise.all([
         supabase.from('shops').select('id, name').eq('phone', normPhone).limit(1),
@@ -119,8 +106,6 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
         latitude: req.latitude || null,
         longitude: req.longitude || null,
         is_active: true,
-        // B4: only force is_open=true when no hours captured; otherwise let DB default apply
-        // and isShopOpen() compute live status from times
         ...(hasAnyHours ? {} : { is_open: true }),
         is_verified: false,
         amenities: Array.isArray(req.amenities) && req.amenities.length > 0 ? req.amenities : [],
@@ -138,7 +123,6 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
       await supabase.from('shop_categories').insert({ shop_id: inserted.id, category_id: resolvedCategoryId });
     }
 
-    // Rename the request's image (request-<slug>.webp) → final shop slug filename
     if (req.image_url) {
       try {
         const renamed = await renameShopImage(req.image_url, req.name);
@@ -146,7 +130,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
           await supabase.from('shops').update({ image_url: renamed.publicUrl }).eq('id', inserted.id);
         }
       } catch {
-        // Non-fatal: shop was created with the request's image URL, admin can re-upload
+        // Non-fatal
       }
     }
 
@@ -199,39 +183,18 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     setActionLoading(null);
   };
 
-  const statusBadge = (status: RequestStatus) => {
-    if (status === 'pending') return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-secondary/15 text-secondary border border-secondary/30">⏳ Pending</span>;
-    if (status === 'approved') return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-success/10 text-success border border-success/30">✅ Approved</span>;
-    return <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-destructive/10 text-destructive border border-destructive/30">❌ Rejected</span>;
-  };
-
   return (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <div>
-          <h2 className="text-xl font-bold text-foreground">Listing Requests</h2>
-          {statusFilter === 'pending' && pendingCount > 0 && (
-            <p className="text-sm text-muted-foreground mt-0.5">{pendingCount} pending review</p>
-          )}
-        </div>
-        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
-          <div className="flex items-center gap-1 bg-card border border-border rounded-lg p-1">
-            {(['pending', 'approved', 'rejected', 'all'] as (RequestStatus | 'all')[]).map((opt) => (
-              <button
-                key={opt}
-                onClick={() => setStatusFilter(opt)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all capitalize ${
-                  statusFilter === opt ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
+      <EntityTab<ShopRequest>
+        entity={RequestEntity}
+        title={<>Listing Requests <span className="text-muted-foreground font-medium text-sm">({requests.length})</span></>}
+        subtitle={statusFilter === 'pending' && pendingCount > 0 ? `${pendingCount} pending review` : undefined}
+        dataOverride={{ rows: requests, isLoading }}
+        toolbarExtras={
           <button
             onClick={() => {
               const headers = ['Name', 'Phone', 'WhatsApp', 'Area', 'Address', 'Category', 'Status', 'Submitter', 'Opening Time', 'Closing Time', 'Has Image', 'Submitted At'];
-              const rows = (requests as any[]).map((req) => [
+              const rows = requests.map((req) => [
                 req.name, req.phone, req.whatsapp ?? '', req.area ?? '', req.address ?? '',
                 req.category_text ?? '', req.status, req.submitter_name ?? '',
                 req.opening_time ?? '', req.closing_time ?? '',
@@ -245,88 +208,71 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
             <Download className="w-4 h-4" />
             <span className="hidden sm:inline">Export CSV</span>
           </button>
-        </div>
-      </div>
-
-      {isLoading ? (
-        <div className="space-y-2">{[1, 2, 3].map((i) => <div key={i} className="bg-card rounded-xl p-4 border border-border skeleton-shimmer h-16" />)}</div>
-      ) : requests.length === 0 ? (
-        <div className="bg-card rounded-xl border border-border p-10 text-center">
-          <Inbox className="w-10 h-10 mx-auto mb-3 text-muted-foreground/40" />
-          <p className="font-semibold text-muted-foreground">
-            {statusFilter === 'pending' ? 'No pending requests' : `No ${statusFilter} requests`}
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            {statusFilter === 'pending' ? 'Submissions from the public form will appear here.' : ''}
-          </p>
-        </div>
-      ) : (
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-muted/60 border-b border-border">
-                  <th className="text-left px-4 py-3 font-semibold text-foreground">Shop</th>
-                  <th className="text-left px-4 py-3 font-semibold text-foreground hidden sm:table-cell">Area</th>
-                  <th className="text-left px-4 py-3 font-semibold text-foreground hidden md:table-cell">Category</th>
-                  <th className="text-left px-4 py-3 font-semibold text-foreground">Status</th>
-                  <th className="text-right px-4 py-3 font-semibold text-foreground">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map((req) => (
-                  <tr key={req.id} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-foreground">{req.name}</div>
-                      {req.phone && <div className="text-xs text-muted-foreground">{req.phone}</div>}
-                      {req.submitter_name && <div className="text-xs text-muted-foreground italic">by {req.submitter_name}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell text-sm">{req.area || '—'}</td>
-                    <td className="px-4 py-3 text-muted-foreground hidden md:table-cell text-sm">{req.category_text || '—'}</td>
-                    <td className="px-4 py-3">{statusBadge(req.status)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <button onClick={() => setViewRequest(req)} className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors" title="View details">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        {req.status === 'pending' && (
-                          <>
-                            <button
-                              onClick={() => setConfirmAction({ type: 'approve', req })}
-                              disabled={actionLoading === req.id}
-                              className="p-1.5 hover:bg-success/10 rounded-lg transition-colors disabled:opacity-50"
-                              title="Approve"
-                              style={{ color: 'hsl(var(--success))' }}
-                            >
-                              {actionLoading === req.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ThumbsUp className="w-4 h-4" />}
-                            </button>
-                            <button
-                              onClick={() => setConfirmAction({ type: 'reject', req })}
-                              disabled={actionLoading === req.id}
-                              className="p-1.5 text-destructive hover:bg-destructive/10 rounded-lg transition-colors disabled:opacity-50"
-                              title="Reject"
-                            >
-                              <ThumbsDown className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                        <button
-                          onClick={() => setConfirmAction({ type: 'delete', req })}
-                          disabled={actionLoading === req.id}
-                          className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors disabled:opacity-50"
-                          title="Delete request"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        }
+        filters={
+          <div className="flex items-center gap-1 bg-card border border-border rounded-lg p-1 w-fit">
+            {(['pending', 'approved', 'rejected', 'all'] as (RequestStatus | 'all')[]).map((opt) => (
+              <button
+                key={opt}
+                onClick={() => setStatusFilter(opt)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all capitalize ${
+                  statusFilter === opt ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
           </div>
-        </div>
-      )}
+        }
+        emptyState={
+          <div className="bg-card rounded-xl border border-border p-10 text-center">
+            <Inbox className="w-10 h-10 mx-auto mb-3 text-muted-foreground/40" />
+            <p className="font-semibold text-muted-foreground">
+              {statusFilter === 'pending' ? 'No pending requests' : `No ${statusFilter} requests`}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {statusFilter === 'pending' ? 'Submissions from the public form will appear here.' : ''}
+            </p>
+          </div>
+        }
+        skeletonRows={3}
+        rowActions={(req) => (
+          <>
+            <button onClick={() => setViewRequest(req)} className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors" title="View details">
+              <Eye className="w-4 h-4" />
+            </button>
+            {req.status === 'pending' && (
+              <>
+                <button
+                  onClick={() => setConfirmAction({ type: 'approve', req })}
+                  disabled={actionLoading === req.id}
+                  className="p-1.5 hover:bg-success/10 rounded-lg transition-colors disabled:opacity-50"
+                  title="Approve"
+                  style={{ color: 'hsl(var(--success))' }}
+                >
+                  {actionLoading === req.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ThumbsUp className="w-4 h-4" />}
+                </button>
+                <button
+                  onClick={() => setConfirmAction({ type: 'reject', req })}
+                  disabled={actionLoading === req.id}
+                  className="p-1.5 text-destructive hover:bg-destructive/10 rounded-lg transition-colors disabled:opacity-50"
+                  title="Reject"
+                >
+                  <ThumbsDown className="w-4 h-4" />
+                </button>
+              </>
+            )}
+            <button
+              onClick={() => setConfirmAction({ type: 'delete', req })}
+              disabled={actionLoading === req.id}
+              className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors disabled:opacity-50"
+              title="Delete request"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </>
+        )}
+      />
 
       {viewRequest && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto overscroll-contain py-4 px-4">
@@ -440,7 +386,6 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
         </div>
       )}
 
-      {/* B3: Confirmation dialog for Approve / Reject / Delete */}
       <AlertDialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
         <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
