@@ -1,31 +1,29 @@
 /**
- * RequestsTab — migrated to `<EntityTab/>` (Forge rec #2).
+ * RequestsTab — migrated to `<ModerationQueue/>` (Forge rec #2 + #12).
  *
- * The table chrome (header, count, search-less list, empty state) now
- * comes from the shared shell + `RequestEntity`. All approval/reject/
- * delete side-effects, the detail modal, the confirm dialog, and the
- * status-pill filter are kept locally — those are business-critical
- * flows that the framework intentionally does not own.
+ * Row chrome comes from `<EntityTab/>` via `RequestEntity`; the
+ * approve/reject/delete row actions + shared confirm dialog now come
+ * from `<ModerationQueue/>`. The tab itself keeps only:
+ *  - the status-pill filter (`statusFilter`)
+ *  - the CSV export button
+ *  - the detail view modal
+ *  - the three async handlers (approve/reject/delete) — every
+ *    business side-effect (duplicate-phone check, category auto-map,
+ *    image rename, storage cleanup, cache invalidation) stays local
+ *    per the Sentinel Business Critical carve-out.
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import {
-  Eye, Trash2, ThumbsUp, ThumbsDown, Loader2, Inbox, X, MapPin, Download,
-  AlertTriangle, CheckCircle2,
-} from 'lucide-react';
+import { Loader2, Inbox, X, MapPin, Download } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { formatTime, normalizePhone } from '@/lib/shopUtils';
 import { extractStoragePath } from './adminHelpers';
 import { renameShopImage } from '@/lib/storageNaming';
 import { optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
 import { downloadCsv } from '@/lib/csvUtils';
 import { isSafeHttpUrl } from '@/lib/utils';
-import { EntityTab } from './_shared/EntityTab';
+import { ModerationQueue } from './_shared/ModerationQueue';
 import { RequestEntity, statusBadge, type RequestRow, type RequestStatus } from '@/lib/entities/requestEntity';
 
 type ShopRequest = RequestRow;
@@ -38,8 +36,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<RequestStatus | 'all'>('pending');
   const [viewRequest, setViewRequest] = useState<ShopRequest | null>(null);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<{ type: 'approve' | 'reject' | 'delete'; req: ShopRequest } | null>(null);
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   const { data: requests = [], isLoading } = useQuery({
     queryKey: ['admin-requests', statusFilter],
@@ -65,7 +62,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
   });
 
   const handleApprove = async (req: ShopRequest) => {
-    setActionLoading(req.id);
+    setActionLoadingId(req.id);
 
     const normPhone = normalizePhone(req.phone);
     if (normPhone) {
@@ -76,7 +73,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
       const dupeShop = byPhone?.[0] || byWa?.[0];
       if (dupeShop) {
         toast.error(`Phone ${req.phone} is already registered to "${dupeShop.name}". Resolve before approving.`);
-        setActionLoading(null);
+        setActionLoadingId(null);
         return;
       }
     }
@@ -115,7 +112,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
 
     if (insertError || !inserted) {
       toast.error('Failed to create shop. ' + (insertError?.message || ''));
-      setActionLoading(null);
+      setActionLoadingId(null);
       return;
     }
 
@@ -143,11 +140,11 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     qc.invalidateQueries({ queryKey: ['shops'] });
     onShopCreated();
     setViewRequest(null);
-    setActionLoading(null);
+    setActionLoadingId(null);
   };
 
   const handleReject = async (req: ShopRequest) => {
-    setActionLoading(req.id);
+    setActionLoadingId(req.id);
     const { error } = await supabase.from('shop_requests').update({ status: 'rejected' }).eq('id', req.id);
     if (error) {
       toast.error('Failed to reject request');
@@ -158,15 +155,15 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
       qc.invalidateQueries({ queryKey: ['admin-stats'] });
     }
     setViewRequest(null);
-    setActionLoading(null);
+    setActionLoadingId(null);
   };
 
   const handleDelete = async (req: ShopRequest) => {
-    setActionLoading(req.id);
+    setActionLoadingId(req.id);
     const { error } = await supabase.from('shop_requests').delete().eq('id', req.id);
     if (error) {
       toast.error('Failed to delete request');
-      setActionLoading(null);
+      setActionLoadingId(null);
       return;
     }
     if (req.image_url) {
@@ -180,16 +177,51 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     qc.invalidateQueries({ queryKey: ['admin-requests'] });
     qc.invalidateQueries({ queryKey: ['admin-requests-pending-count'] });
     setViewRequest(null);
-    setActionLoading(null);
+    setActionLoadingId(null);
   };
 
   return (
     <div>
-      <EntityTab<ShopRequest>
+      <ModerationQueue<ShopRequest>
         entity={RequestEntity}
         title={<>Listing Requests <span className="text-muted-foreground font-medium text-sm">({requests.length})</span></>}
         subtitle={statusFilter === 'pending' && pendingCount > 0 ? `${pendingCount} pending review` : undefined}
         dataOverride={{ rows: requests, isLoading }}
+        isPending={(r) => r.status === 'pending'}
+        onView={(r) => setViewRequest(r)}
+        onApprove={handleApprove}
+        onReject={handleReject}
+        onDelete={handleDelete}
+        copyFor={(action, req) => {
+          if (action === 'approve') return {
+            title: `Approve "${req.name}"?`,
+            cta: 'Approve & Publish',
+            description: (
+              <>
+                <p>This will publish the listing to the public directory.</p>
+                <ul className="text-xs space-y-1 pl-4 list-disc">
+                  <li>Phone <strong className="text-foreground">{req.phone}</strong> will be checked against existing shops.</li>
+                  {req.category_text && (
+                    <li>Category <strong className="text-foreground">"{req.category_text}"</strong> will be auto-mapped if it exists.</li>
+                  )}
+                  {req.image_url && <li>The submitted image will be renamed to the shop's slug.</li>}
+                </ul>
+              </>
+            ),
+          };
+          if (action === 'reject') return {
+            title: `Reject "${req.name}"?`,
+            cta: 'Reject Request',
+            description: <p>The request will be marked rejected. It will remain visible in the audit history but won't appear publicly.</p>,
+          };
+          return {
+            title: `Delete "${req.name}"?`,
+            cta: 'Delete Request',
+            description: (
+              <p>The request and its uploaded image will be <strong className="text-foreground">permanently removed</strong>. This cannot be undone.</p>
+            ),
+          };
+        }}
         toolbarExtras={
           <button
             onClick={() => {
@@ -236,43 +268,8 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
           </div>
         }
         skeletonRows={3}
-        rowActions={(req) => (
-          <>
-            <button onClick={() => setViewRequest(req)} className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors" title="View details">
-              <Eye className="w-4 h-4" />
-            </button>
-            {req.status === 'pending' && (
-              <>
-                <button
-                  onClick={() => setConfirmAction({ type: 'approve', req })}
-                  disabled={actionLoading === req.id}
-                  className="p-1.5 hover:bg-success/10 rounded-lg transition-colors disabled:opacity-50"
-                  title="Approve"
-                  style={{ color: 'hsl(var(--success))' }}
-                >
-                  {actionLoading === req.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ThumbsUp className="w-4 h-4" />}
-                </button>
-                <button
-                  onClick={() => setConfirmAction({ type: 'reject', req })}
-                  disabled={actionLoading === req.id}
-                  className="p-1.5 text-destructive hover:bg-destructive/10 rounded-lg transition-colors disabled:opacity-50"
-                  title="Reject"
-                >
-                  <ThumbsDown className="w-4 h-4" />
-                </button>
-              </>
-            )}
-            <button
-              onClick={() => setConfirmAction({ type: 'delete', req })}
-              disabled={actionLoading === req.id}
-              className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors disabled:opacity-50"
-              title="Delete request"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </>
-        )}
       />
+
 
       {viewRequest && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto overscroll-contain py-4 px-4">
@@ -366,88 +363,25 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
             {viewRequest.status === 'pending' && (
               <div className="px-6 pb-6 flex gap-3 border-t border-border pt-4">
                 <button
-                  onClick={() => setConfirmAction({ type: 'reject', req: viewRequest })}
-                  disabled={!!actionLoading}
+                  onClick={() => handleReject(viewRequest)}
+                  disabled={!!actionLoadingId}
                   className="flex-1 py-2.5 border border-border rounded-xl font-semibold text-destructive hover:bg-destructive/5 transition-colors text-sm disabled:opacity-50"
                 >
-                  {actionLoading === viewRequest.id ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Reject'}
+                  {actionLoadingId === viewRequest.id ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Reject'}
                 </button>
                 <button
-                  onClick={() => setConfirmAction({ type: 'approve', req: viewRequest })}
-                  disabled={!!actionLoading}
+                  onClick={() => handleApprove(viewRequest)}
+                  disabled={!!actionLoadingId}
                   className="flex-1 py-2.5 rounded-xl font-bold text-sm transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
                   style={{ background: 'hsl(var(--success))', color: 'hsl(var(--success-foreground))' }}
                 >
-                  {actionLoading === viewRequest.id ? <><Loader2 className="w-4 h-4 animate-spin" /> Approving…</> : '✅ Approve & Publish'}
+                  {actionLoadingId === viewRequest.id ? <><Loader2 className="w-4 h-4 animate-spin" /> Approving…</> : '✅ Approve & Publish'}
                 </button>
               </div>
             )}
           </div>
         </div>
       )}
-
-      <AlertDialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
-        <AlertDialogContent className="max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              {confirmAction?.type === 'delete' && <AlertTriangle className="w-5 h-5 text-destructive shrink-0" />}
-              {confirmAction?.type === 'reject' && <AlertTriangle className="w-5 h-5 text-destructive shrink-0" />}
-              {confirmAction?.type === 'approve' && <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: 'hsl(var(--success))' }} />}
-              {confirmAction?.type === 'approve' && `Approve "${confirmAction.req.name}"?`}
-              {confirmAction?.type === 'reject' && `Reject "${confirmAction?.req.name}"?`}
-              {confirmAction?.type === 'delete' && `Delete "${confirmAction?.req.name}"?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-2 text-sm text-muted-foreground">
-                {confirmAction?.type === 'approve' && (
-                  <>
-                    <p>This will publish the listing to the public directory.</p>
-                    <ul className="text-xs space-y-1 pl-4 list-disc">
-                      <li>Phone <strong className="text-foreground">{confirmAction.req.phone}</strong> will be checked against existing shops.</li>
-                      {confirmAction.req.category_text && (
-                        <li>Category <strong className="text-foreground">"{confirmAction.req.category_text}"</strong> will be auto-mapped if it exists.</li>
-                      )}
-                      {confirmAction.req.image_url && <li>The submitted image will be renamed to the shop's slug.</li>}
-                    </ul>
-                  </>
-                )}
-                {confirmAction?.type === 'reject' && (
-                  <p>The request will be marked rejected. It will remain visible in the audit history but won't appear publicly.</p>
-                )}
-                {confirmAction?.type === 'delete' && (
-                  <p>
-                    The request and its uploaded image will be <strong className="text-foreground">permanently removed</strong>. This cannot be undone.
-                  </p>
-                )}
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!actionLoading}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={!!actionLoading}
-              onClick={async () => {
-                if (!confirmAction) return;
-                const { type, req } = confirmAction;
-                setConfirmAction(null);
-                if (type === 'approve') await handleApprove(req);
-                else if (type === 'reject') await handleReject(req);
-                else await handleDelete(req);
-              }}
-              className={
-                confirmAction?.type === 'approve'
-                  ? ''
-                  : 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-              }
-            >
-              {actionLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> Working…</> : (
-                confirmAction?.type === 'approve' ? 'Approve & Publish' :
-                confirmAction?.type === 'reject' ? 'Reject Request' : 'Delete Request'
-              )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
