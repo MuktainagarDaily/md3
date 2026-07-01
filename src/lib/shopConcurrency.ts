@@ -35,7 +35,7 @@
  *      owner's quick toggle can't silently revert an admin closure.
  */
 
-import { supabase } from '@/integrations/supabase/client';
+import { updateWithConcurrency } from './concurrency';
 
 export const OWNER_EDITABLE_FIELDS = [
   'name',
@@ -65,34 +65,18 @@ export type ShopUpdateResult =
  * @param baselineAt    The `updated_at` the writer last saw. Required.
  * @param patch         Column → new value map.
  */
-export async function updateShopWithConcurrency(
+export function updateShopWithConcurrency(
   shopId: string,
   baselineAt: string | null | undefined,
   patch: Record<string, any>,
 ): Promise<ShopUpdateResult> {
-  if (!baselineAt) {
-    // No baseline = caller didn't load the row first. Fall back to a safe
-    // refresh-then-conflict to make the caller re-read before writing.
-    const { data: latest } = await supabase.from('shops').select('*').eq('id', shopId).maybeSingle();
-    return { ok: false, conflict: true, latest };
-  }
-  const { data, error } = await supabase
-    .from('shops')
-    .update(patch)
-    .eq('id', shopId)
-    .eq('updated_at', baselineAt)
-    .select('*')
-    .maybeSingle();
-
-  if (error) return { ok: false, conflict: false, error: error.message };
-  if (!data) {
-    // Zero rows matched → someone else wrote since baselineAt. Fetch latest
-    // so the UI can show what changed and let the user re-apply.
-    const { data: latest } = await supabase.from('shops').select('*').eq('id', shopId).maybeSingle();
-    return { ok: false, conflict: true, latest };
-  }
-  return { ok: true, row: data };
+  // Delegates to the generic table-agnostic implementation (Forge #9).
+  // Byte-for-byte the same behaviour as the previous inline version:
+  // same baseline column ('updated_at'), same SELECT ('*'), same three-branch result.
+  return updateWithConcurrency<any>('shops', shopId, baselineAt, patch) as Promise<ShopUpdateResult>;
 }
+
+
 
 /** Strip any keys the owner is not allowed to write (defence in depth). */
 export function pickOwnerEditable<T extends Record<string, any>>(patch: T): Partial<T> {

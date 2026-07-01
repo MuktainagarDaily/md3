@@ -11,8 +11,44 @@
 import { supabase } from '@/integrations/supabase/client';
 import { extractStoragePath } from '@/components/admin/adminHelpers';
 
-const BUCKET = 'shop-images';
+export const SHOP_IMAGE_BUCKET = 'shop-images';
+const BUCKET = SHOP_IMAGE_BUCKET;
 const MAX_SLUG_LEN = 60;
+
+/* ── Bucket call-site consolidation (Forge #7, partial) ─────────────
+ * Every `supabase.storage.from('shop-images').…` in the codebase should
+ * eventually flow through these helpers so the storage prefix policy
+ * stays enforced in one place. Wrapper-only — no behaviour change. */
+
+/** Delete one or more paths from the shop-images bucket. Never throws. */
+export async function removeShopImages(paths: string[]): Promise<{ error: string | null }> {
+  if (!paths.length) return { error: null };
+  const { error } = await supabase.storage.from(BUCKET).remove(paths);
+  return { error: error?.message ?? null };
+}
+
+/** Delete a single image path, silently swallowing storage errors. */
+export async function removeShopImageQuiet(path: string | null | undefined): Promise<void> {
+  if (!path) return;
+  try { await supabase.storage.from(BUCKET).remove([path]); } catch { /* ignore */ }
+}
+
+/** Resolve a storage path to its public URL. */
+export function getShopImagePublicUrl(path: string): string {
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/** Rename/move a file within the bucket. Returns the storage error if any. */
+export async function moveShopImage(from: string, to: string): Promise<{ error: string | null }> {
+  const { error } = await supabase.storage.from(BUCKET).move(from, to);
+  return { error: error?.message ?? null };
+}
+
+/** List a page of files in the bucket. Thin passthrough for admin tooling. */
+export async function listShopImages(opts: { limit: number; offset: number; search?: string }) {
+  return supabase.storage.from(BUCKET).list('', opts);
+}
+
 
 /** Convert a shop name into a safe storage slug. */
 export function slugifyShopName(name: string | null | undefined): string {

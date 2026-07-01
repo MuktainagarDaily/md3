@@ -13,10 +13,12 @@ import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
 import { ShopImage } from '@/components/shared/ShopImage';
 import { ShopPreviewSheet } from '@/components/myshop/ShopPreviewSheet';
 import { compressImage } from '@/lib/imageUtils';
-import { uploadShopImage } from '@/lib/storageNaming';
+import { uploadShopImage, removeShopImageQuiet } from '@/lib/storageNaming';
 import { extractStoragePath } from '@/components/admin/adminHelpers';
 import { isValidIndianPhone } from '@/lib/utils';
 import { updateShopWithConcurrency, pickOwnerEditable } from '@/lib/shopConcurrency';
+import { useRealtimeRow, useRealtimeChannel } from '@/hooks/useRealtime';
+
 import { useT } from '@/i18n';
 
 const inputCls =
@@ -62,65 +64,74 @@ export default function MyShop() {
   const shop = useMemo(() => ownedShops?.find((s: any) => s.id === selectedId), [ownedShops, selectedId]);
 
   // Realtime: refresh owned shop data when the row changes (e.g. admin edits, multi-device).
-  // Channel is fully torn down on shop switch / unmount to prevent duplicate handlers.
-  useEffect(() => {
-    if (!selectedId || !user?.id) return;
-    const channel = supabase
-      .channel(`my-shop-${selectedId}-${user.id}-${Date.now()}`)
-      .on('postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'shops', filter: `id=eq.${selectedId}` },
-        (payload) => {
-          // Merge fresh row into cache instead of refetching — keeps UI instant.
-          const fresh = payload.new as any;
-          qc.setQueryData(['my-shops', user.id], (old: any[] | undefined) =>
-            old ? old.map((s) => (s.id === fresh.id ? { ...s, ...fresh } : s)) : old
-          );
-        }
-      )
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [selectedId, user?.id, qc]);
+  // Merges the fresh row into cache instead of refetching — keeps UI instant.
+  useRealtimeRow<any>(
+    {
+      channelName: `my-shop-${selectedId}-${user?.id}`,
+      table: 'shops',
+      event: 'UPDATE',
+      filter: selectedId ? `id=eq.${selectedId}` : undefined,
+      enabled: !!selectedId && !!user?.id,
+      onChange: (payload) => {
+        const fresh = payload.new as any;
+        if (!fresh || !user?.id) return;
+        qc.setQueryData(['my-shops', user.id], (old: any[] | undefined) =>
+          old ? old.map((s) => (s.id === fresh.id ? { ...s, ...fresh } : s)) : old
+        );
+      },
+    },
+    [selectedId, user?.id],
+  );
 
   // Realtime: keep the requests list fresh when admins approve/reject.
-  useEffect(() => {
-    if (!user?.id) return;
-    const channel = supabase
-      .channel(`my-requests-${user.id}-${Date.now()}`)
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'shop_requests', filter: `submitter_user_id=eq.${user.id}` },
-        () => { qc.invalidateQueries({ queryKey: ['my-requests', user.id] }); }
-      )
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [user?.id, qc]);
+  useRealtimeRow(
+    {
+      channelName: `my-requests-${user?.id}`,
+      table: 'shop_requests',
+      filter: user?.id ? `submitter_user_id=eq.${user.id}` : undefined,
+      enabled: !!user?.id,
+      onChange: () => {
+        if (user?.id) qc.invalidateQueries({ queryKey: ['my-requests', user.id] });
+      },
+    },
+    [user?.id],
+  );
 
   // Realtime: notify the user when an admin revokes their ownership
-  // or assigns a new shop to them. Without this, an ex-owner would just
-  // see the shop silently disappear from /my-shop with no explanation.
-  useEffect(() => {
-    if (!user?.id) return;
-    const channel = supabase
-      .channel(`my-ownership-${user.id}-${Date.now()}`)
-      .on('postgres_changes',
-        { event: 'DELETE', schema: 'public', table: 'shop_owners', filter: `user_id=eq.${user.id}` },
-        () => {
-          toast.warning('Your ownership for a shop was revoked by an admin.', {
-            description: 'Contact support if you believe this was a mistake.',
-            duration: 8000,
-          });
-          qc.invalidateQueries({ queryKey: ['my-shops', user.id] });
-        }
-      )
-      .on('postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'shop_owners', filter: `user_id=eq.${user.id}` },
-        () => {
-          toast.success('A shop was assigned to you.', { duration: 6000 });
-          qc.invalidateQueries({ queryKey: ['my-shops', user.id] });
-        }
-      )
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [user?.id, qc]);
+  // or assigns a new shop to them. One channel, two subscriptions — the
+  // Sentinel-protected ownership-revoke toast message routing is preserved
+  // one-for-one (shop_owners must keep REPLICA IDENTITY FULL for this).
+  useRealtimeChannel(
+    `my-ownership-${user?.id}`,
+    user?.id
+      ? [
+          {
+            table: 'shop_owners',
+            event: 'DELETE',
+            filter: `user_id=eq.${user.id}`,
+            onChange: () => {
+              toast.warning('Your ownership for a shop was revoked by an admin.', {
+                description: 'Contact support if you believe this was a mistake.',
+                duration: 8000,
+              });
+              qc.invalidateQueries({ queryKey: ['my-shops', user.id] });
+            },
+          },
+          {
+            table: 'shop_owners',
+            event: 'INSERT',
+            filter: `user_id=eq.${user.id}`,
+            onChange: () => {
+              toast.success('A shop was assigned to you.', { duration: 6000 });
+              qc.invalidateQueries({ queryKey: ['my-shops', user.id] });
+            },
+          },
+        ]
+      : [],
+    { enabled: !!user?.id },
+    [user?.id],
+  );
+
 
   if (loading) return <Centered>{t('common.loading')}</Centered>;
   if (!user) return <RedirectToAuth />;
@@ -467,9 +478,9 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
       .filter((u) => u && u !== patch.image_url);
     pendingImageDeletionsRef.current = [];
     for (const url of toDelete) {
-      const p = extractStoragePath(url);
-      if (p) void supabase.storage.from('shop-images').remove([p]).catch(() => {});
+      void removeShopImageQuiet(extractStoragePath(url));
     }
+
     onSaved();
     if (saveStatusTimer.current !== null) window.clearTimeout(saveStatusTimer.current);
     saveStatusTimer.current = window.setTimeout(

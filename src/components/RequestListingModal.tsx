@@ -465,11 +465,25 @@ export function RequestListingModal({ onClose }: Props) {
     await submitRequest(finalImageUrl);
   };
 
+  /* Completion progress: required fields weigh more than bonus ones.
+     Declared before any early return so hook order stays stable across
+     renders (moving to the success screen must not skip this hook). */
+  const completion = useMemo(() => {
+    const required = ['name', 'phone', 'address', 'area'] as const;
+    const bonus = ['latitude', 'description', 'category_text', 'opening_time'] as const;
+    const reqFilled = required.filter((k) => form[k as keyof typeof form]?.toString().trim()).length;
+    const bonusFilled = bonus.filter((k) => form[k as keyof typeof form]?.toString().trim()).length
+      + (croppedBlob || imageUrl ? 1 : 0)
+      + (amenities.length > 0 ? 1 : 0);
+    const pct = Math.round((reqFilled / required.length) * 70 + (bonusFilled / (bonus.length + 2)) * 30);
+    return Math.min(100, pct);
+  }, [form, croppedBlob, imageUrl, amenities]);
 
   /* ── Success screen ─────────────────────────────────────────── */
   if (done) {
     return (
       <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-4">
+
         <div className="bg-card rounded-2xl border border-border w-full max-w-sm shadow-2xl p-8 text-center">
           <CheckCircle2 className="w-14 h-14 mx-auto mb-4" style={{ color: 'hsl(var(--success))' }} />
           <h2 className="text-xl font-bold text-foreground mb-2">{t('request.submitted')}</h2>
@@ -558,17 +572,8 @@ export function RequestListingModal({ onClose }: Props) {
   };
   const goBack = () => { if (step > 1) setStep(step - 1); };
 
-  /* Completion progress: required fields weigh more than bonus ones. */
-  const completion = useMemo(() => {
-    const required = ['name', 'phone', 'address', 'area'] as const;
-    const bonus = ['latitude', 'description', 'category_text', 'opening_time'] as const;
-    const reqFilled = required.filter((k) => form[k as keyof typeof form]?.toString().trim()).length;
-    const bonusFilled = bonus.filter((k) => form[k as keyof typeof form]?.toString().trim()).length
-      + (croppedBlob || imageUrl ? 1 : 0)
-      + (amenities.length > 0 ? 1 : 0);
-    const pct = Math.round((reqFilled / required.length) * 70 + (bonusFilled / (bonus.length + 2)) * 30);
-    return Math.min(100, pct);
-  }, [form, croppedBlob, imageUrl, amenities]);
+  /* completion computed above (before early returns) to keep hook order stable */
+
 
   /* ── Resume-draft prompt ─────────────────────────────────────── */
   if (resumePrompt) {
