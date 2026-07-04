@@ -148,7 +148,7 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto overscroll-contain py-4 px-4">
-      <div className="bg-card rounded-2xl border border-border w-full max-w-2xl shadow-2xl my-4 max-h-[calc(100dvh-2rem)] flex flex-col">
+      <div className={`bg-card rounded-2xl border border-border w-full ${config.modalMaxWidthClass ?? 'max-w-2xl'} shadow-2xl my-4 max-h-[calc(100dvh-2rem)] flex flex-col`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div className="flex items-center gap-2">
             <Upload className="w-5 h-5 text-primary" />
