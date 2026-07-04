@@ -166,7 +166,7 @@ Additional admin actions:
 
 **Role grants:**
 - `shopkeeper`: via `approve_shop_claim` or `assign_shop_owner` RPCs.
-- `admin`: via `claim_first_admin` RPC (one-shot) or migration seed (`harshking5305@gmail.com`).
+- `admin`: via `claim_first_admin` RPC (one-shot) or migration seed (`the seeded admin account`).
 
 ## Bookmark / SavedShops
 

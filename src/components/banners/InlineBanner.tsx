@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Banner } from '@/lib/banners/types';
 import { trackView, trackClick } from '@/lib/banners/store';
 import { useT } from '@/i18n';
+import { isSafeHttpUrl } from '@/lib/utils';
 
 interface Props { banner: Banner; }
 
@@ -32,14 +33,20 @@ export function InlineBanner({ banner }: Props) {
     return () => io.disconnect();
   }, [banner.id]);
 
+  // Defence-in-depth: even though BannerModal validates target_url on save
+  // and a DB CHECK constraint enforces http(s)://, refuse to render any URL
+  // that isn't safely http/https so a compromised admin row cannot ship
+  // `javascript:` / `data:` XSS to every public visitor.
+  const safeHref = isSafeHttpUrl(banner.target_url) ? banner.target_url : '#';
+
   return (
     <a
       ref={ref}
-      href={banner.target_url}
+      href={safeHref}
       target="_blank"
       rel="noopener noreferrer sponsored"
       aria-label={`${t('banner.sponsored')}: ${banner.title}`}
-      onClick={() => trackClick(banner.id)}
+      onClick={(e) => { if (safeHref === '#') e.preventDefault(); trackClick(banner.id); }}
       className="block relative w-full overflow-hidden rounded-2xl border border-dashed border-border/80 shadow-sm hover:shadow-md transition-shadow group aspect-[16/9] sm:aspect-[3/1]"
     >
       <img

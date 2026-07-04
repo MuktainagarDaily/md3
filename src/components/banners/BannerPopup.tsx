@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useT } from '@/i18n';
+import { isSafeHttpUrl } from '@/lib/utils';
 import { useBannersForPlacement } from '@/hooks/useBanners';
 import {
   markPopupSeen,
@@ -116,7 +117,11 @@ export function BannerPopup() {
   const handleVisit = () => {
     trackClick(banner.id);
     markPopupSeen(banner.id);
-    window.open(banner.target_url, '_blank', 'noopener,noreferrer');
+    // Defence-in-depth: never open non-http(s) URLs — blocks stored
+    // `javascript:` / `data:` XSS if a bad row ever reaches the client.
+    if (isSafeHttpUrl(banner.target_url)) {
+      window.open(banner.target_url, '_blank', 'noopener,noreferrer');
+    }
     setOpen(false);
   };
 

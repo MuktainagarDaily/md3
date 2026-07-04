@@ -18,7 +18,7 @@ Make every legitimate shop in Muktainagar findable, callable, and routable from 
 | **Visitor (anon)** | — | default | Browse, search, call/WA/Maps, submit a listing request, see banners (with "Sponsored" labels) |
 | **User** (signed in) | `user` | sign-up | Bookmark shops (`/saved-shops`), claim a shop, track own listing requests |
 | **Shopkeeper** | `shopkeeper` | granted via `approve_shop_claim` or `assign_shop_owner` RPCs | `/my-shop` editor (limited fields), live realtime updates, 30-day engagement metrics |
-| **Admin** | `admin` | bootstrap (`claim_first_admin` RPC) or hardcoded in migration (`harshking5305@gmail.com`) | `/admin` dashboard: full CRUD, moderation, analytics, data quality, banners |
+| **Admin** | `admin` | bootstrap (`claim_first_admin` RPC) or hardcoded in migration (`the seeded admin account`) | `/admin` dashboard: full CRUD, moderation, analytics, data quality, banners |
 
 *(Confirmed: `src/hooks/useAuth.tsx`, `supabase/migrations/`, `mem/features/roles-and-ownership.md`.)*
 

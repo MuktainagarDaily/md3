@@ -79,9 +79,16 @@ export function parseCsv(text: string): Record<string, string>[] {
   });
 }
 
-/** Escape one CSV cell value: wrap in quotes and double-up internal quotes. */
+/** Escape one CSV cell value: wrap in quotes and double-up internal quotes.
+ *  Also neutralises spreadsheet formula-injection by prefixing a single
+ *  quote when the cell starts with `= + - @ \t \r`, so Excel/Sheets treat
+ *  it as literal text instead of a formula. */
 function escapeCell(v: unknown): string {
-  return `"${String(v ?? '').replace(/"/g, '""')}"`;
+  let s = String(v ?? '');
+  if (s.length > 0 && /^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
+  return `"${s.replace(/"/g, '""')}"`;
 }
 
 /**

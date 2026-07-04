@@ -6,7 +6,7 @@
 
 | Role | Source | Grants |
 |---|---|---|
-| `admin` | `claim_first_admin` RPC (bootstrap) or `user_roles` INSERT (migration seed for `harshking5305@gmail.com`) | `/admin` access; bypass shop owner column guard; execute all admin RPCs (`assign_shop_owner`, `revoke_shop_owner`, `approve_shop_claim`, `reject_shop_claim`, `refresh_engagement_stats`, `reorder_banners`) |
+| `admin` | `claim_first_admin` RPC (bootstrap) or `user_roles` INSERT (migration seed for `the seeded admin account`) | `/admin` access; bypass shop owner column guard; execute all admin RPCs (`assign_shop_owner`, `revoke_shop_owner`, `approve_shop_claim`, `reject_shop_claim`, `refresh_engagement_stats`, `reorder_banners`) |
 | `shopkeeper` | granted automatically by `approve_shop_claim`; also implicitly by `assign_shop_owner` | `/my-shop` access; edit owned shops (restricted fields) |
 | `user` | implicit default | bookmark, claim, request listing |
 
