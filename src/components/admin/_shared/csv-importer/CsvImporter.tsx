@@ -116,11 +116,20 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
     }
   }
 
+  const [failedRowIndices, setFailedRowIndices] = useState<number[]>([]);
+
   async function handleImport() {
     setImporting(true);
     try {
+      // Build source-index-aware meta so callers can report per-row failures
+      // back against the ORIGINAL rows array (not the importable subset).
       const payload = importableRows.map((r) => r.row);
-      const { imported, failed } = await config.importBatch(payload);
+      const meta = rows
+        .map((r, sourceIndex) => ({ ...r, sourceIndex }))
+        .filter((r) => r.status === 'ready' || r.status === 'warning');
+      const { imported, failed, failedRowIndices: failedIdx } =
+        await config.importBatch(payload, meta);
+      setFailedRowIndices(failedIdx ?? []);
       setResult({
         imported,
         skippedDupes: dupeRows.length,
