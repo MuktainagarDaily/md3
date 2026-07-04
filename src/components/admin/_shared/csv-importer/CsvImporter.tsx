@@ -169,6 +169,7 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
                 <li>Upload and review the preview</li>
                 <li>Import valid rows</li>
               </ol>
+              {config.uploadHint}
             </div>
             <div className="flex flex-col sm:flex-row gap-3 items-start">
               <button
