@@ -103,3 +103,16 @@
 - **Why it's debt:** Existing rows are never retroactively validated. A user with a legacy display name can keep using it indefinitely until they save the Edit Profile drawer once (which forces a valid handle and stamps `full_name_changed_at`).
 - **Recommendation:** After a backfill / cleanup pass, run `ALTER TABLE public.profiles VALIDATE CONSTRAINT profiles_phone_format_check;` (and the same for `profiles_username_format_check`) so the constraints become fully trusted by the query planner.
 
+
+## Repository-layer migration (added 2026-07-04)
+
+- **What:** `src/lib/repos/*` (Forge #11) is additive; both repo calls and raw `supabase.from(...)` coexist across the app.
+- **Risk:** Two idioms for the same operation mean invariants (owner-editable whitelist, standard SELECT projections) can drift if new code takes the raw path.
+- **Mitigation / policy:** Migrate call sites file-by-file when already touching them; visually verify. Do NOT introduce a generic query-builder abstraction on top (Sentinel guardrail).
+- **Tracking:** No adoption counter yet — recommended next-run doc task.
+
+## MCP edge-function deploy is manual (added 2026-07-04)
+
+- **What:** `vite build` regenerates `supabase/functions/mcp/index.ts`, but nothing deploys it. Live endpoint reflects a change only after `supabase functions deploy mcp --no-verify-jwt --project-ref fhlaqgzensagjangkpop`.
+- **Risk:** MCP clients silently see stale tool surface after an authoring change.
+- **Recommendation:** Wire deploy into CI (or a pre-publish hook) once MCP surface stabilises.

@@ -87,3 +87,16 @@ Both tables are in `supabase_realtime` publication with `REPLICA IDENTITY FULL` 
 |---|---|---|
 | **Google Maps JS API** | Map picker, reverse geocode, directions URLs | `LocationMapPicker`, `mapsUtils.ts` (key: `VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY`) |
 | **MyMemory Translation API** | EN↔MR translation (free tier) | `translateApi.ts` (cached 3-tier; no API key) |
+
+## MCP tools (2026-07-04)
+
+Exposed at `POST https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp` (MCP Streamable HTTP; requires `Accept: application/json, text/event-stream`). All tools are **read-only, no auth**, restricted to `is_active=true` rows.
+
+| Tool | Input | Returns |
+|---|---|---|
+| `search_shops` | `{ query: string, limit?: 1..50 }` | Active shops matching name/description ILIKE. |
+| `get_shop` | `{ slug: string }` | Full shop row + categories. |
+| `list_categories` | `{}` | Active categories. |
+| `get_bus_timetable` | `{ destination?: string }` | Bus departures, optional destination filter. |
+
+Source of truth: `src/lib/mcp/tools/*.ts`. Manifest: `.lovable/mcp/manifest.json`.

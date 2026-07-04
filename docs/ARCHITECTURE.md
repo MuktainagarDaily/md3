@@ -134,3 +134,9 @@ User taps Call button (ShopDetail.tsx)
 | `uxUtils.ts` | Scroll, focus utilities |
 | `error-capture.ts` + `lovable-error-reporting.ts` | Error boundary capture |
 | `csvUtils.ts` | CSV parse/stringify |
+| `repos/*` | **Per-entity data-access wrappers** (Forge #11, 2026-07-04). `shopsRepo`, `requestsRepo`, `claimsRepo`, `bannersRepo`, `categoriesRepo`, `schoolsRepo`. Additive over raw `supabase.from(...)`; opt-in migration. See `docs/COMPONENT_CATALOG.md > Repository layer`. |
+| `mcp/*` | **App-exposed MCP server** (2026-07-04). `defineMcp` entry + `tools/{search-shops,get-shop,list-categories,get-bus-timetable}.ts`. Bundled at build time by `mcpPlugin()` into `supabase/functions/mcp/index.ts` (auto-generated — do not edit). |
+
+## Deployment surface expansion (2026-07-04)
+
+Alongside the SPA bundle, `vite build` now emits a **Deno edge function** at `supabase/functions/mcp/index.ts` (auto-generated). Deploying it exposes a public MCP Streamable HTTP endpoint at `https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp`. The endpoint is **read-only, no auth** — each tool queries only `is_active=true` rows through the anon key + RLS. Deploy on every MCP change: `supabase functions deploy mcp --no-verify-jwt --project-ref fhlaqgzensagjangkpop`.

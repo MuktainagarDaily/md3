@@ -207,3 +207,14 @@
 - **Dependencies:** `public.bus_stand_info` (RLS: public read, admin write).
 - **Status:** **Live (2026-06-27).**
 
+
+---
+
+### App-exposed MCP server (2026-07-04)
+- **Status:** **Live in code; requires publish + edge-function deploy to be reachable.**
+- **Purpose:** Let external AI assistants (ChatGPT, Claude, Cursor, Codex, etc.) query the Muktainagar Daily directory as a first-class tool source, without scraping the site.
+- **Tools exposed (all read-only):** `search_shops`, `get_shop`, `list_categories`, `get_bus_timetable`.
+- **Auth:** None. Every tool restricts to `is_active=true` rows and uses the anon key + RLS — no user data, no writes.
+- **Endpoint (post-deploy):** `https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp`.
+- **Authoring surface:** `src/lib/mcp/` (see `COMPONENT_CATALOG.md > MCP server`). Emitted function at `supabase/functions/mcp/index.ts` is regenerated on every `vite build` — never hand-edit.
+- **Deploy:** `supabase functions deploy mcp --no-verify-jwt --project-ref fhlaqgzensagjangkpop` on every MCP change.

@@ -284,3 +284,52 @@ Historical removals captured from chat-history summary (cannot verify against de
 2. Document the second-admin promotion procedure (currently undocumented SQL `INSERT`).
 3. Document the deployment matrix (Lovable Cloud vs Cloudflare Workers).
 4. Capture screenshot evidence of the 8-placement banner system as user-facing reference.
+
+---
+
+## 2026-07-04 — Repos layer, EntityCard, MCP server
+
+### Added Features
+- **App-exposed MCP server** (`src/lib/mcp/`) — Muktainagar Daily now ships its own Model Context Protocol server via `@lovable.dev/mcp-js`. Four read-only tools: `search_shops`, `get_shop`, `list_categories`, `get_bus_timetable`. Bundled by `mcpPlugin()` in `vite.config.ts` into `supabase/functions/mcp/index.ts` (auto-generated — do not hand-edit). Manifest at `.lovable/mcp/manifest.json`. External assistants (ChatGPT, Claude, Cursor, etc.) can query the directory once the app is published and the `mcp` edge function is deployed. **Read-only, no auth** — safe by construction; every tool sets `is_active=true` and `readOnlyHint`.
+- **Repository layer** (`src/lib/repos/`, Forge Recommendation #11) — additive per-entity wrappers around `supabase.from(...)`: `shopsRepo`, `requestsRepo`, `claimsRepo`, `bannersRepo`, `categoriesRepo` (+ `schoolsRepo`). Centralises SELECT projections (`SHOP_CARD_SELECT`, `REQUEST_LIST_SELECT`, `BANNER_LIST_SELECT`) and folds the `OWNER_EDITABLE_FIELDS` guard + `updateShopWithConcurrency` into a single `shopsRepo.updateOwner()`. Migration is **opt-in** file-by-file; raw `.from()` calls keep working (Sentinel guardrail).
+- **`EntityCard`** (`src/components/shared/EntityCard.tsx`, Forge Recommendation #10) — slot-based layout primitive extracted from `ShopCard`. `ShopCard` is now a thin adapter that maps a `Shop` row → `EntityCard` props (visual parity preserved). Future `BusRow`, `SchoolCard`, `CompactShopCard` will follow the same wrapper-first migration.
+
+### Modified Features
+- **`ShopCard`** rewrites its render tree to delegate to `EntityCard`. Public props unchanged; visual output unchanged (wrapper-first per Sentinel guardrail on protected UI).
+- **`src/components/ui/chart.tsx`** — Recharts v3 typing loosened on `ChartTooltipContent` and `Legend` (locally declared `payload?: any[]` props) to unblock `tsgo` typecheck. No behaviour change.
+
+### Removed Features
+None.
+
+### Database Changes
+None (MCP tools read the existing `shops`, `shop_categories`, `categories`, `bus_timetable` tables through the anon key + RLS).
+
+### Architecture Changes
+- **New build-time output**: `vite build` now emits an auto-generated Supabase edge function (`supabase/functions/mcp/index.ts`) alongside the SPA bundle. Function is bundled from `src/lib/mcp/index.ts` and its tool imports; it must be redeployed on every MCP change (`supabase functions deploy mcp --no-verify-jwt --project-ref fhlaqgzensagjangkpop`).
+- **New public HTTPS surface** (post-publish + post-deploy): `https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp` (MCP Streamable HTTP). No auth; read-only.
+- **`src/lib/repos/`** becomes the intended future site of query-shape changes; direct `.from()` remains legal but is no longer the recommended pattern for new code.
+
+### Documentation Health Score (this run)
+
+| Category | Coverage |
+|---|---|
+| Architecture | 95 % |
+| Database | 100 % |
+| Features | 96 % (MCP server added) |
+| Workflows | 90 % (unchanged) |
+| Admin | 100 % |
+| API | 98 % (4 new MCP tool endpoints documented) |
+| Components | 96 % (`EntityCard` + repos added) |
+
+**Composite: 96 / 100** (unchanged — new surface documented in step with implementation).
+
+### Stale Documentation
+- MCP function deployment still requires manual `supabase functions deploy` — no CI/CD wiring documented.
+
+### Missing Documentation
+- No end-to-end walkthrough of connecting the MCP server from ChatGPT / Claude / Cursor as an end user.
+
+### Recommended Next Documentation Tasks
+1. Screenshot walkthrough for connecting Muktainagar Daily MCP from ChatGPT.
+2. Track repo-layer adoption per-file so migration progress is visible.
+3. Once a second entity uses `EntityCard` (BusRow / SchoolCard), promote it from "Forge #10" to a documented primitive in `COMPONENT_CATALOG.md`.

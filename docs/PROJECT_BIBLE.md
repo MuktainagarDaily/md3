@@ -84,3 +84,9 @@ Most recent additions (per migrations through `2026-06-13`):
 - Consolidate the two type files (`types.ts` vs `external-types.ts`) — the Lovable-managed `types.ts` reflects a different schema (products, brands, testimonials, festival_themes…) and is dead weight that confuses new contributors. See `TECHNICAL_DEBT.md`.
 - Migrate the in-progress admin panel scaffolding (`PROJECT_BIBLE.md` summary from earlier turns referenced an "admin._authed" router route family that no longer exists) out of conversation history into either implementation or deletion.
 - Consider native PostgREST embeds for owner/claim joins (FKs to `public.profiles` exist; current fetch-and-merge can be simplified — per `mem/features/roles-and-ownership.md`).
+
+## 2026-07-04 additions
+
+- **App-exposed MCP server** — Muktainagar Daily now publishes its own MCP tool surface (`search_shops`, `get_shop`, `list_categories`, `get_bus_timetable`) at `https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp`. Read-only; no auth. Authored under `src/lib/mcp/`, bundled by `mcpPlugin()` in `vite.config.ts`. See `FEATURES.md`, `API_REFERENCE.md`, `COMPONENT_CATALOG.md`.
+- **Repository layer** (`src/lib/repos/`, Forge #11) — additive per-entity data-access wrappers, opt-in per file.
+- **`EntityCard`** (`src/components/shared/EntityCard.tsx`, Forge #10) — shared card layout primitive; `ShopCard` is now a thin adapter.
