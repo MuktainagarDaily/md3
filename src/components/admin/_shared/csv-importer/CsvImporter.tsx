@@ -116,11 +116,20 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
     }
   }
 
+  const [failedRowIndices, setFailedRowIndices] = useState<number[]>([]);
+
   async function handleImport() {
     setImporting(true);
     try {
+      // Build source-index-aware meta so callers can report per-row failures
+      // back against the ORIGINAL rows array (not the importable subset).
       const payload = importableRows.map((r) => r.row);
-      const { imported, failed } = await config.importBatch(payload);
+      const meta = rows
+        .map((r, sourceIndex) => ({ ...r, sourceIndex }))
+        .filter((r) => r.status === 'ready' || r.status === 'warning');
+      const { imported, failed, failedRowIndices: failedIdx } =
+        await config.importBatch(payload, meta);
+      setFailedRowIndices(failedIdx ?? []);
       setResult({
         imported,
         skippedDupes: dupeRows.length,
@@ -139,7 +148,7 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto overscroll-contain py-4 px-4">
-      <div className="bg-card rounded-2xl border border-border w-full max-w-2xl shadow-2xl my-4 max-h-[calc(100dvh-2rem)] flex flex-col">
+      <div className={`bg-card rounded-2xl border border-border w-full ${config.modalMaxWidthClass ?? 'max-w-2xl'} shadow-2xl my-4 max-h-[calc(100dvh-2rem)] flex flex-col`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div className="flex items-center gap-2">
             <Upload className="w-5 h-5 text-primary" />
@@ -160,6 +169,7 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
                 <li>Upload and review the preview</li>
                 <li>Import valid rows</li>
               </ol>
+              {config.uploadHint}
             </div>
             <div className="flex flex-col sm:flex-row gap-3 items-start">
               <button
@@ -289,6 +299,7 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
             >
               Done
             </button>
+            {config.renderResultExtras?.({ result, rows, failedRowIndices })}
           </div>
         )}
       </div>
