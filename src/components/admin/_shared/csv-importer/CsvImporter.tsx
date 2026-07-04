@@ -299,6 +299,7 @@ export function CsvImporter<TRow>({ config, onClose, onDone }: Props<TRow>) {
             >
               Done
             </button>
+            {config.renderResultExtras?.({ result, rows, failedRowIndices })}
           </div>
         )}
       </div>
