@@ -14,6 +14,7 @@
  */
 import Fuse, { type IFuseOptions } from 'fuse.js';
 import type { ShopTranslation, CategoryTranslation } from '@/hooks/useTranslationsCache';
+import { synonymTokensFor } from './searchSynonyms';
 
 export interface SearchableShop {
   id: string;
