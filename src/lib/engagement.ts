@@ -5,12 +5,20 @@ import { supabase } from '@/integrations/supabase/client';
  * Never blocks the user action and never throws — analytics under-count
  * was caused by some surfaces (cards) skipping the call entirely.
  */
+/** Canonical engagement event types. Matches the DB CHECK constraint
+ *  `shop_engagement_event_type_check` added 2026-07-08. Historical value
+ *  `'directions'` is accepted at the callsite for backward compat but
+ *  normalised to `'maps'` before insert so the DB constraint holds. */
+export type EngagementEventType = 'call' | 'whatsapp' | 'maps';
+
 export async function logShopEngagement(
   shopId: string,
-  eventType: 'call' | 'whatsapp' | 'directions',
+  eventType: EngagementEventType | 'directions',
 ) {
+  const normalized: EngagementEventType =
+    eventType === 'directions' ? 'maps' : eventType;
   try {
-    await supabase.from('shop_engagement').insert({ shop_id: shopId, event_type: eventType });
+    await supabase.from('shop_engagement').insert({ shop_id: shopId, event_type: normalized });
   } catch {
     // non-blocking
   }

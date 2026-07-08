@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Store, Tag, Inbox, Wrench, Megaphone,
   Bus, Hospital, GraduationCap, Landmark, Building2, SearchX, Newspaper,
-  BarChart2, Database, Languages, ShieldCheck, Layers,
+  BarChart2, Database, Languages, ShieldCheck, Layers, Plug,
 } from 'lucide-react';
 
 export type HubKey = 'overview' | 'directory' | 'sections' | 'marketing' | 'insights' | 'system';
@@ -84,8 +84,9 @@ export const ADMIN_NAV: HubNav[] = [
     icon: ShieldCheck,
     path: '/admin/system/data',
     leaves: [
-      { key: 'data',     label: 'Data Backup',         path: '/admin/system/data',     icon: Database },
-      { key: 'marathi',  label: 'Marathi Translations', path: '/admin/system/marathi', icon: Languages },
+      { key: 'data',     label: 'Data Backup',          path: '/admin/system/data',     icon: Database },
+      { key: 'marathi',  label: 'Marathi Translations', path: '/admin/system/marathi',  icon: Languages },
+      { key: 'mcp',      label: 'MCP Endpoints',        path: '/admin/system/mcp',      icon: Plug },
     ],
   },
 ];

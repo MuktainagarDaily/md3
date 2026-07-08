@@ -42,6 +42,7 @@ const MarketingAds        = lazy(() => import("./pages/admin/MarketingAds"));
 const InsightsAnalytics   = lazy(() => import("./pages/admin/InsightsAnalytics"));
 const SystemData          = lazy(() => import("./pages/admin/SystemData"));
 const SystemMarathi       = lazy(() => import("./pages/admin/SystemMarathi"));
+const SystemMcp           = lazy(() => import("./pages/admin/SystemMcp"));
 
 // Render nothing while the lazy chunk downloads. Each page already shows
 // its own skeleton as soon as it mounts, so an extra centered "Loading…"
@@ -182,6 +183,7 @@ const App = () => (
               <Route path="system" element={<Navigate to="/admin/system/data" replace />} />
               <Route path="system/data" element={<SystemData />} />
               <Route path="system/marathi" element={<SystemMarathi />} />
+              <Route path="system/mcp" element={<SystemMcp />} />
             </Route>
             <Route path="/my-shop" element={<ProtectedRoute><MyShop /></ProtectedRoute>} />
             <Route path="/saved-shops" element={<ProtectedRoute><SavedShops /></ProtectedRoute>} />
