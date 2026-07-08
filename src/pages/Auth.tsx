@@ -149,7 +149,7 @@ export default function Auth() {
         toast({ title: t('auth.welcomeBack.toast'), description: t('auth.signedIn.toast') });
         navigate(redirectTo);
       } else if (mode === 'signup') {
-        const { error } = await signUp(cleanEmail, password, cleanName || undefined);
+        const { error } = await signUp(cleanEmail, password, cleanName || undefined, redirectTo);
         if (error) { setError(friendlyError(error.message)); return; }
         setSignupEmail(cleanEmail);
         setSignupSent(true);

@@ -43,6 +43,20 @@ function isRefusedContext(): boolean {
     return true;
   }
 
+  // OAuth consent and auth redirects must always be fresh network pages. A
+  // stale app-shell from the PWA cache can make the consent route look like a
+  // client-side 404 even after publishing the route.
+  const path = window.location.pathname;
+  const authNext = new URLSearchParams(window.location.search).get("next") || "";
+  if (
+    path.startsWith("/.lovable/oauth") ||
+    path.startsWith("/oauth/consent") ||
+    path.startsWith("/~oauth") ||
+    (path === "/auth" && authNext.includes("/oauth/consent"))
+  ) {
+    return true;
+  }
+
   return false;
 }
 

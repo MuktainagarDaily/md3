@@ -15,7 +15,7 @@ interface AuthContextType {
   loading: boolean;
   rolesLoading: boolean;
   signIn:         (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp:         (email: string, password: string, fullName?: string) => Promise<{ error: Error | null }>;
+  signUp:         (email: string, password: string, fullName?: string, redirectPath?: string) => Promise<{ error: Error | null }>;
   resetPassword:  (email: string) => Promise<{ error: Error | null }>;
   updatePassword: (newPassword: string) => Promise<{ error: Error | null }>;
   signOut:        () => Promise<void>;
@@ -118,8 +118,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return { error };
   };
 
-  const signUp = async (email: string, password: string, fullName?: string) => {
-    const redirectUrl = `${window.location.origin}/`;
+  const signUp = async (email: string, password: string, fullName?: string, redirectPath = '/') => {
+    const redirectUrl = `${window.location.origin}${redirectPath}`;
     const { error } = await supabase.auth.signUp({
       email,
       password,

@@ -39,6 +39,8 @@ export default defineConfig(({ mode }) => ({
         navigateFallback: "/index.html",
         // Auth/OAuth and admin must always hit the network — never serve stale.
         navigateFallbackDenylist: [
+          /^\/\.lovable\/oauth/,
+          /^\/oauth\/consent/,
           /^\/~oauth/,
           /^\/admin/,
           /^\/auth/,
