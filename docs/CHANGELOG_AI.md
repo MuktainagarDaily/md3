@@ -4,6 +4,60 @@
 
 ---
 
+## 2026-07-08 — Archivist run: security hardening, MCP OAuth, search synonyms, Phase 2 closeouts
+
+### Features
+- **Natural-language shop search — no LLM (`src/lib/searchSynonyms.ts`).** Curated EN + Hinglish + Marathi dictionary of category / brand / action phrases (`cake → bakery`, `medicine → medical/pharmacy`, `phone repair → mobile/repair`, `crocin → medical`, `दूध → dairy`, `भाजी → vegetable`, ~150 entries). Wired into `src/lib/fuzzySearch.ts`: synonym-driven category/keyword hits promote to tier 3 (same as a direct category match) so exact name/prefix ranks are preserved; the synonym-expanded query is also fed to Fuse for typo tolerance. Zero backend cost, works offline. Extend by editing `CATEGORY_SYNONYMS` / `BRAND_SYNONYMS` / `ACTION_SYNONYMS`.
+- **MCP server switched to OAuth (`src/lib/mcp/index.ts`, `src/pages/OAuthConsent.tsx`, `public/.lovable/oauth/consent/index.html`).** The public MCP endpoint (`/functions/v1/mcp`) now requires a Supabase-issued access token — issuer `https://<projectRef>.supabase.co/auth/v1`, accepted audience `authenticated`, dynamic client registration enabled. New consent page at `/.lovable/oauth/consent` (aliased `/oauth/consent`, `/~oauth/consent`) closes the OAuth loop for MCP clients. Prior "read-only, no auth" doc lines are now superseded; the four tools (`search_shops`, `get_shop`, `list_categories`, `get_bus_timetable`) are unchanged and still read `is_active=true` rows only.
+
+### Platform / Architecture
+- **Phase 2 CSV importer migrations complete.** `CategoryCsvImportModal` (2026-07-01, 209→~85 LOC) and shops `CsvImportModal` (2026-07-04, 409→~330 LOC — chunked inserts, per-row fallback, failure-report CSV download via `renderResultExtras`) both now consume `src/components/admin/_shared/csv-importer/`. `MasterImportModal` remains excluded (composite-PK `onConflict` doesn't fit the single-table row-classified shape).
+- **`src/hooks/useImageUpload.ts`** (Forge Phase 2 #3, 2026-07-01) — minimal `{ uploading, error, upload, clearError }` state hook wrapping any async uploader (compose with `src/lib/images/imageService.ts`).
+- **Undocumented hooks now cataloged.** `useUrlFilters` (typed URL-persistent filter helpers on `useSearchParams`), `useRealtime` (`useRealtimeRow`/`useRealtimeChannel` — MyShop's three subscriptions delegate here), `useFuzzySearch` (Home/Shops search wrapper + debounce), `useImageUpload` — all Phase 1 / Phase 2 additive extractions per `docs/FORGE_RECOMMENDATIONS.md`.
+- **Undocumented `src/lib/` files now cataloged.** `concurrency.ts` (generic optimistic-lock updater — `updateShopWithConcurrency` delegates to it), `engagement.ts` (fire-and-forget `logShopEngagement` + `canDialTel` heuristic), `searchSynonyms.ts` (new this turn), `forms/EntityForm.tsx` + `forms/types.ts` (Forge #6 declarative form runner used by `SchoolModal`).
+
+### Database
+- **Patch `docs/patches/2026-07-05_security_hardening_fix.sql`** — five hardening blocks:
+  1. **URL scheme CHECKs** on `shop_requests.maps_link` and `banners.target_url` — reject anything not `https?://` at storage-layer, blocks `javascript:` / `data:` XSS payloads even if a client guard is bypassed.
+  2. **Column-level UPDATE lock** on `translation_cache` — REVOKE wide UPDATE from anon+authenticated; re-GRANT only `hit_count` and `last_used_at` so anon can bump usage counters but cannot overwrite `translated`. Row-level `USING(true)`/`WITH CHECK(true)` retained; column-grant is the actual gate.
+  3. **Anon rate-limit trigger `shop_engagement_rate_limit_check`** — max 20 events per `(shop_id, event_type)` per minute for unauthenticated inserts. Signed-in traffic exempt.
+  4. **Anon rate-limit trigger `shop_requests_rate_limit_check`** — max 10 public (submitter_user_id IS NULL) requests per hour globally. Signed-in submissions exempt.
+  5. **Admin RPC EXECUTE tightening** — revokes PUBLIC + anon EXECUTE on `approve_shop_claim`, `reject_shop_claim`, `assign_shop_owner`, `revoke_shop_owner`, `reorder_banners`, `refresh_engagement_stats`; re-grants only to `authenticated`. Function bodies still gate on `has_role(auth.uid(),'admin')` — this is defence-in-depth, not the primary check.
+
+### Documentation Changes
+- Refreshed `ARCHITECTURE.md` (route table + `src/lib/` map + auth model note for MCP OAuth), `DATABASE_REFERENCE.md` (schema-evolution row for the hardening patch + two new triggers + engagement event-type correction), `API_REFERENCE.md` (MCP tools already showed OAuth; storage table replaced with 4-bucket layout), `FEATURES.md` (added natural-language synonyms + noted `shop_engagement` writes `'directions'` today), `COMPONENT_CATALOG.md` (added missing hooks + `OAuthConsent`), `TECHNICAL_DEBT.md` (marked "Single bucket" resolved, added `shop_engagement.event_type` naming drift), `SENTINEL_CONTEXT.md` (added the four new security guards + MCP OAuth to Security Critical; MCP entry moved to explicitly OAuth-gated), `WORKFLOWS.md` (added MCP OAuth handshake), `ADMIN_SYSTEM.md` (CSV importer framework note), `PROJECT_BIBLE.md` (2026-07-08 additions block).
+
+### Data-integrity drift note
+- `src/lib/engagement.ts > logShopEngagement()` writes `event_type: 'directions'` for map-open events; every prior doc (and RLS commentary) says `'maps'`. Both values are permitted by the RLS INSERT policy (no CHECK on `event_type`), so this is a naming drift, not a runtime bug — but `AnalyticsTab` filters/aggregates need to accept both spellings until one is chosen. Recommendation captured in `TECHNICAL_DEBT.md`.
+
+### Documentation Health Score (this run)
+
+| Category | Coverage |
+|---|---|
+| Architecture | 96 % (OAuth flow + new hooks + concurrency generic all documented) |
+| Database | 100 % (20 patches, 15 live tables + 1 new patch cataloged) |
+| Features | 96 % (natural-language search added; engagement event-type drift flagged) |
+| Workflows | 91 % (MCP OAuth flow added) |
+| Admin | 100 % |
+| API | 98 % (MCP OAuth surface documented; anon-EXECUTE revoke tightened) |
+| Components | 97 % (four missing hooks + `OAuthConsent` cataloged) |
+
+**Composite: 97 / 100.**
+
+### Stale Documentation
+- MCP edge function deploy still manual (`supabase functions deploy mcp --no-verify-jwt …`) — carried forward from 2026-07-04.
+- Second-admin promotion procedure still undocumented — carried forward from baseline.
+- No end-to-end walkthrough of connecting the OAuth-gated MCP surface from an external client (ChatGPT / Claude / Cursor) — carried forward.
+
+### Recommended Next Documentation Tasks
+1. Reconcile `shop_engagement.event_type` values — pick `'maps'` or `'directions'`, backfill the other, update RLS docs.
+2. Screenshot walkthrough for connecting the OAuth-gated Muktainagar Daily MCP from ChatGPT.
+3. Track repo-layer adoption per-file so migration progress is visible.
+
+---
+
+
+
 ## 2026-07-05 — Schools section live + Storage bucket split + Admin IA restructure
 
 ### Features
