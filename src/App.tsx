@@ -27,6 +27,7 @@ const ErrorRoute        = lazy(() => import("./pages/ErrorRoute"));
 const BusTimetable      = lazy(() => import("./pages/BusTimetable"));
 const Schools           = lazy(() => import("./pages/Schools"));
 const SectionComingSoon = lazy(() => import("./pages/SectionComingSoon"));
+const OAuthConsent      = lazy(() => import("./pages/OAuthConsent"));
 
 // Admin tree — layout + leaf pages.
 const AdminLayout         = lazy(() => import("./components/admin/layout/AdminLayout").then(m => ({ default: m.AdminLayout })));
@@ -160,6 +161,7 @@ const App = () => (
             <Route path="/sections/:key" element={<SectionComingSoon />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<ProtectedRoute requireRole="admin"><AdminLayout /></ProtectedRoute>}>
               <Route index element={<Navigate to="/admin/overview" replace />} />

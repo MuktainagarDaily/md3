@@ -3,7 +3,7 @@
 // supabase function: mcp
 // Bundled from src/lib/mcp/index.ts by @lovable.dev/mcp-js.
 // src/lib/mcp/index.ts
-import { defineMcp } from "npm:@lovable.dev/mcp-js@0.20.0";
+import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@0.20.0";
 
 // src/lib/mcp/tools/search-shops.ts
 import { defineTool } from "npm:@lovable.dev/mcp-js@0.20.0";
@@ -120,11 +120,16 @@ var get_bus_timetable_default = defineTool4({
 });
 
 // src/lib/mcp/index.ts
+var projectRef = "fhlaqgzensagjangkpop";
 var mcp_default = defineMcp({
   name: "muktainagar-daily-mcp",
   title: "Muktainagar Daily MCP",
   version: "0.1.0",
-  instructions: "Read-only tools for the Muktainagar Daily directory. Use `search_shops` and `get_shop` to look up local businesses, `list_categories` to enumerate categories, and `get_bus_timetable` for bus departure times.",
+  instructions: "Read-only tools for the Muktainagar Daily directory. Callers must be signed in. Use `search_shops` and `get_shop` to look up local businesses, `list_categories` to enumerate categories, and `get_bus_timetable` for bus departure times.",
+  auth: auth.oauth.issuer({
+    issuer: `https://${projectRef}.supabase.co/auth/v1`,
+    acceptedAudiences: "authenticated"
+  }),
   tools: [search_shops_default, get_shop_default, list_categories_default, get_bus_timetable_default]
 });
 

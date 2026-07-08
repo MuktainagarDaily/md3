@@ -88,9 +88,9 @@ Both tables are in `supabase_realtime` publication with `REPLICA IDENTITY FULL` 
 | **Google Maps JS API** | Map picker, reverse geocode, directions URLs | `LocationMapPicker`, `mapsUtils.ts` (key: `VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY`) |
 | **MyMemory Translation API** | EN↔MR translation (free tier) | `translateApi.ts` (cached 3-tier; no API key) |
 
-## MCP tools (2026-07-04)
+## MCP tools (2026-07-08)
 
-Exposed at `POST https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp` (MCP Streamable HTTP; requires `Accept: application/json, text/event-stream`). All tools are **read-only, no auth**, restricted to `is_active=true` rows.
+Exposed at `POST https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp` (MCP Streamable HTTP; requires `Accept: application/json, text/event-stream`). **OAuth 2.1 protected** — callers sign in via Supabase Auth (dynamic client registration enabled). Consent page: `/.lovable/oauth/consent`. Issuer: `https://fhlaqgzensagjangkpop.supabase.co/auth/v1`, accepted audience: `authenticated`. All tools are **read-only** and restricted to `is_active=true` rows.
 
 | Tool | Input | Returns |
 |---|---|---|
