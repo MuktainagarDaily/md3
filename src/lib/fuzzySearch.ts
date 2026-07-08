@@ -14,6 +14,7 @@
  */
 import Fuse, { type IFuseOptions } from 'fuse.js';
 import type { ShopTranslation, CategoryTranslation } from '@/hooks/useTranslationsCache';
+import { synonymTokensFor } from './searchSynonyms';
 
 export interface SearchableShop {
   id: string;
@@ -140,17 +141,26 @@ export function fuzzySearchShops(
   }
 
   const qLower = q.toLowerCase();
+  const synonymTokens = synonymTokensFor(q);
   const indexed: IndexedShop[] = (fuse as any).__indexed || [];
 
   // 1) Collect tiered exact/substring hits across all indexed shops.
   const byId = new Map<string, { item: IndexedShop; tier: number; score: number }>();
   indexed.forEach((item) => {
-    const tier = tierFor(item, qLower);
+    let tier = tierFor(item, qLower);
+    if (tier === 5 && synonymTokens.length) {
+      // Synonym-driven category/keyword hit → tier 3 (same as direct category match).
+      const hit = synonymTokens.some(
+        (t) => item._categoriesAll.includes(t) || item._keywordsAll.includes(t),
+      );
+      if (hit) tier = 3;
+    }
     if (tier < 5) byId.set(item.shop.id, { item, tier, score: 0 });
   });
 
-  // 2) Add fuzzy hits (only those not already matched literally).
-  const fuseResults = fuse.search(q);
+  // 2) Add fuzzy hits (original query + synonym-expanded query) for typo tolerance.
+  const fuseQuery = synonymTokens.length ? `${q} ${synonymTokens.join(' ')}` : q;
+  const fuseResults = fuse.search(fuseQuery);
   fuseResults.forEach((r) => {
     if (!byId.has(r.item.shop.id)) {
       byId.set(r.item.shop.id, { item: r.item, tier: 5, score: r.score ?? 1 });

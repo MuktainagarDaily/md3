@@ -128,3 +128,20 @@ volume trigger fires.
 public buckets in Workspace Settings → Privacy & Security, then create
 the two buckets via the Storage API and apply the SQL patch above.
 
+## 2026-07-08 — Natural-language search synonyms (no LLM)
+
+Added `src/lib/searchSynonyms.ts` — a curated dictionary of category / brand /
+action phrases (EN + Hinglish + Marathi) that expand a raw query into
+category-oriented tokens before it reaches `fuzzySearchShops`. Examples:
+`cake → bakery`, `medicine → medical/pharmacy`, `दूध → dairy`,
+`phone repair → mobile/repair`, `crocin → medical`.
+
+Wired inside `src/lib/fuzzySearch.ts`:
+
+- Synonym tokens are checked against the pre-indexed `_categoriesAll` and
+  `_keywordsAll` strings. A synonym-driven category hit is ranked at tier 3
+  (same as a direct category match), so exact name / prefix matches still win.
+- The synonym-expanded query is also passed to Fuse for typo tolerance.
+- Zero backend change, zero LLM cost, works offline. Extend by editing the
+  three maps in `searchSynonyms.ts`.
+
