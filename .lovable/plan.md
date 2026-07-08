@@ -1,91 +1,779 @@
-# Phase 4 — Complete `docs/FORGE_RECOMMENDATIONS.md`
+## Goal
 
-Phase 4 = Recommendation **#1 Entity Framework**, proven by shipping **Schools** as the first entity that has no bespoke legacy code. Then re-classify **#13 Universal Search**, **#14 `search_shops` RPC**, and **#15 Bucket split** against their named trigger conditions and update the doc.
+Make the existing shop search understand common natural-language phrases (e.g. "cake" → Bakery, "medicine" → Medical, "phone repair" → Electronics + Repair) without any LLM call. Purely a client-side synonym map that expands the query before it hits the existing fuzzy search.
 
-I'll do this in **5 small steps**, checking with you after each destructive one. Nothing touches Sentinel Business Critical surfaces (Shops, Requests, RequestListingModal, ShopCard).
+## Approach
 
----
+Add a small synonym dictionary and expand the raw query into an OR-tokenized query, then feed it to the current `fuzzySearchShops` pipeline. Zero backend changes, zero LLM cost, works offline, bilingual (EN + MR).
 
-## Step 1 — DB migration (needs your approval before I run it)
+## Changes
 
-New table `public.schools`, RLS + grants + `set_updated_at` trigger, matching the conventions in existing patches.
+### 1. New file: `src/lib/searchSynonyms.ts`
 
-```text
-schools
-├── id uuid pk
-├── name text            (required)
-├── name_mr text
-├── school_type text     ('primary' | 'secondary' | 'higher-secondary' | 'college' | 'other')
-├── medium text          ('marathi' | 'english' | 'semi-english' | 'other')
-├── area text
-├── sub_area text
-├── address text
-├── phone text
-├── email text
-├── website text
-├── description text
-├── image_url text
-├── latitude / longitude numeric
-├── is_active bool default true
-├── created_at / updated_at timestamptz
+- Export `SYNONYM_MAP: Record<string, string[]>` — user phrase → target category/keyword tokens. Bilingual entries, e.g.:
+  - `cake, birthday cake, pastry, केक` → `bakery, cake, bread`
+  - `medicine, tablet, dawa, दवा, औषध` → `medical, pharmacy, chemist`
+  - `phone repair, mobile repair` → `electronics, mobile, repair`
+  - `haircut, shave` → `salon, saloon`
+  - `sabji, vegetables, भाजी` → `vegetable, fruit`
+  - `milk, दूध` → `dairy, milk`
+  - ~25–35 curated entries mirroring the keywords already in `CategoryIcon`'s `KEYWORD_MAP` so coverage matches existing categories.
+- Export `expandQuery(query: string): string` that:
+  1. Lowercases the query.
+  2. For each synonym key that matches as a whole-word / substring, appends its target tokens.
+  3. Returns the original query + space-joined expansions (dedup'd). Original text is preserved so name matches still win via the existing tiered ranking.
+- Export `hasSynonymHit(query): boolean` for optional UI badge ("Showing results for: cake → bakery") later — not wired yet, kept as a hook.
+
+### 2. `src/lib/fuzzySearch.ts`
+
+- In `fuzzySearchShops`, call `expandQuery(q)` once and use the expanded string for the Fuse `search()` call and for the substring tier check against `_categoriesAll` / `_keywordsAll` (loop over expansion tokens; original `q` still used for name-tier checks so exact name matches keep priority).
+- Numeric phone-only branch untouched.
+
+### 3. `src/hooks/useFuzzySearch.ts`
+
+- No API change. Behaviour improves automatically for Home/Shops consumers.
+
+### 4. `docs/FORGE_RECOMMENDATIONS.md`
+
+- Add a short "Natural-language synonyms (2026-07-08)" note describing the additive layer and how to extend the dictionary.
+
+## some data for synomy map 
+
+# Bakery
+
 ```
 
-- RLS: public `SELECT` where `is_active = true`; admin full access via `has_role(auth.uid(),'admin')`.
-- Grants per project rules: `SELECT` to `anon`+`authenticated` (active-only via policy), `ALL` to `service_role`, `INSERT/UPDATE/DELETE` to `authenticated` (gated by admin policy).
-- SQL patch file saved as `docs/patches/2026-07-03_schools.sql`.
+```
 
-## Step 2 — Domain layer (Entity Framework wiring, no UI yet)
+```
+cake
+birthday cake
+pastry
+pastries
+bread
+bun
+cookies
+biscuit
+toast
+cupcake
+muffin
+bakery
+bake shop
+cream roll
+khari
+rusk
+puff
+pizza base
+donut
+doughnut
+sweet bread
+```
 
-- `src/lib/repos/schoolsRepo.ts` — list/get/insert/update/delete + `SCHOOL_LIST_SELECT`, following the shape of `shopsRepo`.
-- `src/lib/entities/schoolEntity.ts` — `EntityDef<SchoolRow>` with columns (Name, Type, Area, Status) — pure config, no bespoke tab code needed.
-- `updateSchoolWithConcurrency` via the generic helper in `src/lib/concurrency.ts` (proves rec #9 covers new entities).
-- Barrel exports updated (`src/lib/repos/index.ts`).
+Marathi / Hinglish
 
-## Step 3 — Admin section (uses `<EntityTab/>` + `<EntityForm/>`, zero bespoke framework code)
+```
 
-- `src/components/admin/SchoolsTab.tsx` — thin adopter of `<EntityTab entity={SchoolEntity}/>` with row actions (edit / toggle active / delete confirm) — mirrors `CategoriesTab` shape.
-- `src/components/admin/SchoolModal.tsx` — built on `<EntityForm/>` using declarative `FieldDef<SchoolRow>[]` (text, textarea, select, mr-mirror, image, location picker). This is the first form entirely authored on the framework and validates rec #6 end-to-end.
-- Register into `src/pages/admin/SectionDetail.tsx` `SECTION_COMPONENTS`.
-- Flip `schools` leaf status `'soon' → 'live'` in `src/components/admin/layout/adminNav.ts`.
+```
 
-## Step 4 — Public page (uses `<EntityCard/>` — no bespoke card)
-
-- `src/pages/Schools.tsx` — list + search + type/area filters + skeleton + empty state, using `<EntityCard/>` (rec #10) with a `schoolToCardProps` mapper. Uses `useFuzzySearch` + `useUrlFilters` (rec #5). Public reads active-only rows.
-- Route wired in `src/App.tsx` (`/schools`) as a lazy chunk; existing `/sections/schools` coming-soon page removed for the schools key only (other sections remain).
-- i18n keys added to `en.json` + `mr.json` (`sections.schools.*`).
-
-Home page "Browse by section" already links to `/sections/schools`; I'll update the mapping so it points to `/schools` when schools ships.
-
-## Step 5 — Doc updates & trigger review
-
-Update `docs/FORGE_RECOMMENDATIONS.md`:
-
-- Mark **#1** and **#10** as **Implemented — 2026-07-03** (Schools end-to-end proves both).
-- Mark **#6 (EntityForm)** and **#9 (generic concurrency)** as *Implemented for a new entity* — first non-shop adopter.
-- **#13 Universal Search** — trigger was "2nd non-Shop section ships". Bus + Schools now qualifies. Promote status to **Approved (next-quarter)** with a note; do NOT build it in this phase.
-- **#14 `search_shops` RPC** — check trigger (`>500 shops` or `>1.5s first paint on 3G`). Record current numbers; keep **Proposed** unless the trigger is met. I'll check shop count via the current cached query and note it.
-- **#15 Bucket split** — trigger "a 4th content type OR after Storage Service lands". School photos = 4th content type (shops/banners/requests/schools). Promote to **Approved (next session)** with a note that Schools writes into a `school-images/` prefix in the existing bucket for now, and the split becomes a rename-only migration when done.
-- Sentinel cross-references section updated for #1/#10 (SchoolCard = thin wrapper around EntityCard).
-- **Architecture Evolution Score** bumped to ~90 with justification.
-
----
-
-## Technical details
-
-- **Image storage:** `school-images/<uuid>-<slug>.jpg` inside the existing `shop-images` bucket — path convention preserved so rec #15 stays a rename-only migration later. Uses `compressAndUploadShopImage` from `imageService` with a small path-strategy addition.
-- **Storage cleanup:** re-uses `pendingImageDeletionsRef` pattern already proven in `MyShop`, invoked via `useImageUpload`.
-- **Search:** `useFuzzySearch` with keys `['name','name_mr','area','address']`.
-- **Realtime:** none in this phase — admin edits invalidate the query, matching the Categories pattern. Rec #8 hook is available if we later want live updates.
-- **Sentinel:** zero changes to Business Critical files (Shops, Requests, RequestListingModal, ShopCard, ClaimShopModal, MyShop, BookmarkButton). Only additive files + one nav-status flip + one route addition + one Home section-link mapping.
-- **Rollback:** each step is a discrete commit; step 1 is the only one requiring a DB change and has a `DROP TABLE schools` counter-patch documented in the patch file header.
-
-## What I'm NOT doing
-
-- Not touching Shops/Requests/RequestListingModal (Sentinel).
-- Not migrating other bespoke modals to EntityForm in this phase (that's the outstanding Phase 3 tail).
-- Not implementing #13/#14/#15 code — only re-classifying them per their named triggers.
-- No `.env` changes, no new secrets.
+```
+cake
+kek
+bekari
+bakery
+bread
+bun
+pav
+khari
+toast
+pastry
+```
 
 ---
 
-**Ask:** confirm I can proceed with **Step 1 (DB patch)**. Once you say go, I'll ship steps 1→5 in order, pausing only if something surprises me. If you'd rather skip the DB piece and have me stage steps 2–4 against a mock repo first, say so.
+# Medical Shop
+
+```
+
+```
+
+```
+medicine
+tablet
+capsule
+doctor medicine
+drug
+drugs
+pharmacy
+chemist
+medical
+medicine shop
+painkiller
+paracetamol
+crocin
+ointment
+bandage
+first aid
+thermometer
+syrup
+vitamin
+injection
+```
+
+Hinglish
+
+```
+
+```
+
+```
+dawai
+davai
+medicine
+tablet
+medical
+chemist
+pharmacy
+```
+
+Marathi
+
+```
+
+```
+
+```
+औषध
+गोळी
+दवाखाना
+औषध दुकान
+```
+
+---
+
+# Grocery / Kirana
+
+```
+
+```
+
+```
+grocery
+groceries
+kirana
+general store
+ration
+rice
+wheat
+atta
+flour
+dal
+oil
+sugar
+salt
+tea
+coffee
+soap
+shampoo
+detergent
+masala
+spices
+```
+
+Hinglish
+
+```
+
+```
+
+```
+kirana
+rashan
+atta
+tel
+chini
+dal
+masala
+```
+
+---
+
+# Hardware
+
+```
+
+```
+
+```
+cement
+paint
+pipe
+pipes
+nut
+bolt
+screw
+hammer
+drill
+hardware
+tool
+tools
+PVC
+tap
+plumbing
+electric wire
+tiles
+construction
+```
+
+Hinglish
+
+```
+
+```
+
+```
+cement
+pipe
+hardware
+rang
+paint
+tool
+```
+
+---
+
+# Mobile Shop
+
+```
+
+```
+
+```
+mobile
+phone
+smartphone
+iphone
+android
+charger
+charging cable
+usb cable
+cover
+screen guard
+tempered glass
+headphone
+earphones
+bluetooth
+sim card
+recharge
+repair
+mobile repair
+display
+battery
+```
+
+Hinglish
+
+```
+
+```
+
+```
+mobile
+phone
+charger
+cover
+glass
+repair
+screen
+battery
+```
+
+---
+
+# Electronics
+
+```
+
+```
+
+```
+tv
+television
+fridge
+refrigerator
+cooler
+washing machine
+mixer
+grinder
+fan
+led
+ac
+air conditioner
+electronic
+electronics
+```
+
+---
+
+# Clothing
+
+```
+
+```
+
+```
+shirt
+tshirt
+jeans
+pant
+kurta
+dress
+saree
+blouse
+kids wear
+clothes
+garments
+fashion
+uniform
+tailor
+```
+
+Hinglish
+
+```
+
+```
+
+```
+kapde
+shirt
+pant
+dress
+saree
+```
+
+---
+
+# Footwear
+
+```
+
+```
+
+```
+shoe
+shoes
+slipper
+sandals
+chappal
+boot
+footwear
+sports shoes
+```
+
+---
+
+# Restaurant
+
+```
+
+```
+
+```
+restaurant
+hotel
+food
+meal
+lunch
+dinner
+thali
+veg
+non veg
+breakfast
+family restaurant
+```
+
+Hinglish
+
+```
+
+```
+
+```
+khana
+hotel
+restaurant
+meal
+thali
+```
+
+---
+
+# Tea Stall
+
+```
+
+```
+
+```
+tea
+chai
+coffee
+tapri
+tea stall
+tea shop
+cutting chai
+```
+
+---
+
+# Fast Food
+
+```
+
+```
+
+```
+pizza
+burger
+sandwich
+fries
+roll
+momos
+pasta
+noodles
+chaat
+vadapav
+pav bhaji
+```
+
+---
+
+# Sweet Shop
+
+```
+
+```
+
+```
+sweet
+mithai
+laddu
+barfi
+pedha
+jalebi
+rasgulla
+gulab jamun
+kaju katli
+```
+
+---
+
+# Stationery
+
+```
+
+```
+
+```
+pen
+pencil
+book
+notebook
+xerox
+photocopy
+print
+printing
+spiral
+lamination
+school items
+```
+
+---
+
+# Salon
+
+```
+
+```
+
+```
+hair cut
+haircut
+salon
+beauty parlour
+barber
+shaving
+facial
+spa
+hair styling
+```
+
+---
+
+# Gym
+
+```
+
+```
+
+```
+gym
+fitness
+exercise
+workout
+bodybuilding
+cardio
+weight loss
+```
+
+---
+
+# Hospital / Clinic
+
+```
+
+```
+
+```
+hospital
+doctor
+clinic
+physician
+dentist
+eye doctor
+child specialist
+ENT
+orthopedic
+```
+
+---
+
+# Agriculture
+
+```
+
+```
+
+```
+fertilizer
+seed
+seeds
+pesticide
+tractor parts
+farm
+agriculture
+crop
+```
+
+---
+
+# Electrical
+
+```
+
+```
+
+```
+wire
+switch
+bulb
+led
+electrician
+electrical
+socket
+MCB
+```
+
+---
+
+# Automobile
+
+```
+
+```
+
+```
+bike
+car
+mechanic
+garage
+tyre
+battery
+engine oil
+puncture
+service
+```
+
+---
+
+# Gas Agency
+
+```
+
+```
+
+```
+gas
+LPG
+cylinder
+bharat gas
+hp gas
+indane
+```
+
+---
+
+# ATM / Bank
+
+```
+
+```
+
+```
+atm
+cash
+withdraw
+deposit
+bank
+loan
+passbook
+account
+```
+
+---
+
+# Courier
+
+```
+
+```
+
+```
+courier
+parcel
+speed post
+delivery
+post office
+shipping
+```
+
+---
+
+# Search normalization
+
+Normalize user input before matching:
+
+```
+
+```
+
+```
+cake shop
+cake store
+birthday cake
+birthday cakes
+cakes
+```
+
+↓
+
+```
+
+```
+
+```
+cake
+```
+
+↓
+
+Lookup
+
+```
+
+```
+
+```
+cake → Bakery
+```
+
+---
+
+Likewise:
+
+```
+
+```
+
+```
+medicine shop
+medical store
+chemist
+pharmacy
+```
+
+↓
+
+```
+
+```
+
+```
+medical
+```
+
+↓
+
+Category
+
+```
+
+```
+
+```
+Medical Shop
+```
+
+---
+
+# Store this as JSON
+
+A scalable structure is:
+
+```
+
+```
+
+```
+{
+  "Bakery": ["cake", "pastry", "bread", "bun", "bakery", "khari", "rusk"],
+  "Medical": ["medicine", "tablet", "chemist", "pharmacy", "dawai"],
+  "Grocery": ["kirana", "grocery", "ration", "atta", "dal", "rice"],
+  "Hardware": ["cement", "paint", "pipe", "tool", "hardware"],
+  "Mobile Shop": ["mobile", "phone", "charger", "repair", "screen guard"]
+}
+```
+
+## Senior developer tip
+
+Don't stop at category synonyms. Maintain **three dictionaries**:
+
+1. **Category synonyms** (cake → Bakery, medicine → Medical)  
+
+2. **Brand/Product synonyms** (Crocin → Medical, Asian Paints → Hardware, Amul → Grocery)  
+
+3. **Action synonyms** (repair, buy, recharge, print, photocopy, laminate, order, deliver)  
+
+
+Combining these gives users a much more natural search experience while remaining fast and essentially free to run
+
+## Out of scope
+
+- No LLM, no edge function, no DB migration.
+- No admin UI to edit synonyms (dictionary lives in source; easy to extend).
+- MCP `search_shops` tool unchanged.
+
+## Verification
+
+- `bunx tsgo --noEmit` clean.
+- Manual: on Home, typing "cake" surfaces bakery shops; "medicine" surfaces medical/pharmacy; "दूध" surfaces dairy.
