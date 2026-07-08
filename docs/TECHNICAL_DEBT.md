@@ -59,10 +59,13 @@
 
 ## Risk Areas
 
-### Single bucket for shops + banners + requests
-- **What:** All images live in `shop-images` bucket, distinguished only by path prefix (`/`, `banners/`, `request-`).
-- **Risk:** Storage policies depend on filename prefix matching (`ILIKE 'request-%'`). A code path that writes a non-prefixed request image silently bypasses moderation; a code path that writes `request-` for a non-request file pollutes the namespace.
-- **Recommendation:** Split into `shop-images`, `banner-images`, `request-images` buckets with policy per bucket.
+### ~~Single bucket for shops + banners + requests~~ — RESOLVED 2026-07-05
+- **Resolution:** Storage bucket split shipped (patch `2026-07-05_bucket_split.sql`). Four buckets: `shop-images` (shops + banners + `claims/<user>/…` proofs), `school-images` (admin-only write), `request-images` (public "list a shop" uploads), `banner-images` (private). All runtime paths flow through `src/lib/storageNaming.ts`.
+
+### `shop_engagement.event_type` naming drift (added 2026-07-08)
+- **What:** `src/lib/engagement.ts > logShopEngagement()` writes `event_type: 'directions'` for map-open events; every prior doc + `AnalyticsTab` filter assumes `'maps'`. The RLS INSERT policy has no CHECK, so both values are silently accepted.
+- **Risk:** Split analytics buckets — top-shops-by-directions won't match top-shops-by-maps; CSV exports look like two different streams for the same action.
+- **Recommendation:** Pick one canonical spelling (recommend `'maps'` for backward compat), backfill via `UPDATE shop_engagement SET event_type='maps' WHERE event_type='directions'`, add a CHECK constraint.
 
 ### `MasterImport` boolean/array coercion
 - **What:** Coerces CSV strings into booleans, numbers, and arrays heuristically.

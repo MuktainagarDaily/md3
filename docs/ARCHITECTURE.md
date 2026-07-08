@@ -42,6 +42,7 @@
 | `/my-shop` | `MyShop` | authenticated | yes |
 | `/saved-shops` | `SavedShops` | authenticated | yes |
 | `/error/:code` | `ErrorRoute` | public | yes |
+| `/.lovable/oauth/consent` (+ `/oauth/consent`, `/~oauth/consent` aliases) | `OAuthConsent` | public | yes |
 | `*` | `NotFound` | public | no |
 
 **Admin nested routes** (2026-07-05, driven by `src/components/admin/layout/adminNav.ts`):
@@ -125,7 +126,11 @@ User taps Call button (ShopDetail.tsx)
 | `banners/store.ts` | Banner CRUD, upload, dedup, RPC view/click tracking |
 | `shopConcurrency.ts` | Optimistic lock; `OWNER_EDITABLE_FIELDS` whitelist |
 | `shopUtils.ts` | Open/closed computation from `opening_time`/`closing_time` text |
-| `fuzzySearch.ts` | Fuse.js wrapper for shops (EN + MR) |
+| `fuzzySearch.ts` | Fuse.js wrapper for shops (EN + MR); consumes `searchSynonyms.ts` for natural-language expansion |
+| `searchSynonyms.ts` (2026-07-08) | Curated EN/Hinglish/MR phrase → category-token dictionary; used by `fuzzySearch.ts` |
+| `concurrency.ts` (2026-07-01) | Generic `updateWithConcurrency<T>` — `shopConcurrency.updateShopWithConcurrency` delegates here |
+| `engagement.ts` | Fire-and-forget `logShopEngagement()` + `canDialTel()`. **Writes `event_type: 'directions'`** — see `DATABASE_REFERENCE.md` naming-drift note |
+| `forms/EntityForm.tsx` + `forms/types.ts` (Forge #6) | Declarative form runner used by `SchoolModal` |
 | `translateApi.ts` | MyMemory client + 3-tier cache |
 | `imageUtils.ts` | Canvas WebP compression |
 | `storageNaming.ts` | Storage path conventions, public URL helpers |

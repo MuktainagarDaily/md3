@@ -13,8 +13,8 @@
 
 ### Shop listing (`src/pages/Shops.tsx`)
 - **Purpose:** Full paginated shop browser with URL-persistent filters.
-- **Workflow:** Load all active shops → client-side fuzzy filter + chip filters (Open Now / Verified / top-3 categories) + drawer filters → 10/page → auto-refresh open/closed every 60 s.
-- **Dependencies:** `Fuse.js`, `useInterval`, Radix `Drawer`.
+- **Workflow:** Load all active shops → client-side fuzzy filter (with **natural-language synonym expansion** — `cake→bakery`, `medicine→medical`, `phone repair→mobile+repair`, `दूध→dairy`, via `src/lib/searchSynonyms.ts`) + chip filters (Open Now / Verified / top-3 categories) + drawer filters → 10/page → auto-refresh open/closed every 60 s.
+- **Dependencies:** `Fuse.js`, `searchSynonyms.ts`, `useInterval`, Radix `Drawer`.
 - **Status:** Active.
 
 ### Shop detail (`src/pages/ShopDetail.tsx`)
