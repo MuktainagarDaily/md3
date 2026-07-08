@@ -202,8 +202,12 @@ All runtime code writes/reads storage through `src/lib/storageNaming.ts` so a fu
 | 2026-06-29 | Image verification persistence | Adds `shops.image_checked_at` + `shops.image_broken_at` (idempotent); partial index `idx_shops_image_broken_at` for the No-image admin filter. No new RLS — covered by existing admin UPDATE policy on `shops`. |
 | 2026-07-03 | Schools table | `public.schools` + 4 indexes, grants (anon SELECT, authenticated CRUD, service_role ALL), RLS (public read of active rows, admin-only writes via `has_role`), `set_updated_at` trigger. Backs the `/schools` public page and admin `SchoolsTab`. |
 | 2026-07-05 | Storage bucket split | Adds `school-images` (admin-only write) + `request-images` (public write). Both public read. Bucket rows created via Storage API; RLS block ships in the patch. `shop-images` retains shops + banners + `claims/…` proofs. |
+| 2026-07-05 | Security hardening fix | (a) URL scheme CHECK on `shop_requests.maps_link` + `banners.target_url` (rejects non-`http(s)://`). (b) Column-level UPDATE lock on `translation_cache` — anon/authenticated can only bump `hit_count` + `last_used_at`. (c) `shop_engagement_rate_limit_check` trigger — anon capped at 20 events/(shop, event_type)/min. (d) `shop_requests_rate_limit_check` trigger — anon capped at 10 public submissions/hour. (e) REVOKE PUBLIC+anon EXECUTE on `approve_shop_claim`, `reject_shop_claim`, `assign_shop_owner`, `revoke_shop_owner`, `reorder_banners`, `refresh_engagement_stats`; re-GRANT to `authenticated` only. |
 
-Total: **38 migration files** + **18 patch files**.
+Total: **38 migration files** + **20 patch files**.
+
+> **Engagement event-type drift (2026-07-08):** `src/lib/engagement.ts > logShopEngagement()` writes `event_type: 'directions'` for map-open events; historical docs list `'call' | 'whatsapp' | 'maps'`. Both spellings are accepted by RLS (no CHECK). Analytics readers should tolerate both until a canonical spelling is chosen and backfilled.
+
 
 ---
 
