@@ -28,7 +28,8 @@ export function useAllBanners(): Banner[] {
   const { data } = useQuery({
     queryKey: ['banners', 'all'],
     queryFn: fetchAllBanners,
-    staleTime: 30_000,
+    // MPULSE Rec #3 — unified 2m staleTime for long-lived reads.
+    staleTime: 120_000,
   });
   return data ?? EMPTY;
 }
@@ -41,7 +42,8 @@ export function useBannersForPlacement(p: BannerPlacement): Banner[] {
   const { data } = useQuery({
     queryKey: ['banners', 'live'],
     queryFn: fetchLiveBanners,
-    staleTime: 60_000,
+    // MPULSE Rec #3 — unified 2m staleTime for long-lived reads.
+    staleTime: 120_000,
     enabled: adsEnabled(),
   });
   return useMemo(

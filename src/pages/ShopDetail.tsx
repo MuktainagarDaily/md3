@@ -21,15 +21,12 @@ import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
 import { BannerSlot } from '@/components/banners/BannerSlot';
 import { Skeleton } from '@/components/ui/skeleton';
+import { logShopEngagement } from '@/lib/engagement';
 
-/** Fire-and-forget engagement log — never blocks the UI */
-async function logEngagement(shopId: string, eventType: 'call' | 'whatsapp') {
-  try {
-    await supabase.from('shop_engagement').insert({ shop_id: shopId, event_type: eventType });
-  } catch {
-    // non-blocking — silently ignore errors
-  }
-}
+/** Fire-and-forget engagement log — routed through the shared helper so the
+ *  500ms dedupe (MPULSE Rec #5) applies here too. */
+const logEngagement = (shopId: string, eventType: 'call' | 'whatsapp') =>
+  logShopEngagement(shopId, eventType);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

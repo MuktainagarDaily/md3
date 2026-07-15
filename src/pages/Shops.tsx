@@ -176,12 +176,13 @@ export default function Shops() {
     queryKey: ['shops', 'all'],
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
-      // Fetch all active shops once; fuzzy search runs client-side so we get
-      // typo tolerance + Marathi matching without extra round-trips.
+      // MPULSE Rec #2 — slim initial projection; keywords/description/
+      // latitude/longitude live in the sidecar query below and are only
+      // fetched when the user actually engages with search.
       const { data, error } = await (supabase as any)
         .from('shops_with_claim')
         .select(
-          'id, name, slug, area, sub_area, address, description, keywords, image_url, phone, whatsapp, opening_time, closing_time, is_open, is_verified, is_claimed, latitude, longitude, shop_categories(category_id, categories(name, icon, is_active))'
+          'id, name, slug, area, sub_area, address, image_url, phone, whatsapp, opening_time, closing_time, is_open, is_verified, is_claimed, shop_categories(category_id, categories(name, icon, is_active))'
         )
         .eq('is_active', true)
         .order('name');
@@ -194,15 +195,38 @@ export default function Shops() {
   const { data: shopTrMap } = useShopTranslations();
   const { data: catTrMap } = useCategoryTranslations();
 
+  // MPULSE Rec #2 — search-index sidecar. Enabled only when the user has
+  // focused the search input or typed something.
+  const enableSearchIndex = searchFocused || debouncedSearch.trim().length > 0;
+  const { data: searchFieldsMap } = useQuery({
+    queryKey: ['shops', 'search-index'],
+    enabled: enableSearchIndex,
+    staleTime: 120_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from('shops_search_public')
+        .select('id, keywords, description, latitude, longitude');
+      if (error) throw error;
+      const map = new Map<string, any>();
+      (data ?? []).forEach((r: any) => map.set(r.id, r));
+      return map;
+    },
+  });
+
+  const shopsForSearch = useMemo(() => {
+    if (!searchFieldsMap) return shops as any[];
+    return (shops as any[]).map((s) => ({ ...s, ...(searchFieldsMap.get(s.id) || {}) }));
+  }, [shops, searchFieldsMap]);
+
   const fuse = useMemo(
-    () => buildShopFuse((shops as any[]) ?? [], shopTrMap, catTrMap),
-    [shops, shopTrMap, catTrMap],
+    () => buildShopFuse(shopsForSearch, shopTrMap, catTrMap),
+    [shopsForSearch, shopTrMap, catTrMap],
   );
 
   const searchedShops = useMemo(() => {
     if (!debouncedSearch.trim()) return shops as any[];
-    return fuzzySearchShops(fuse, shops as any[], debouncedSearch, shopTrMap, catTrMap);
-  }, [fuse, shops, debouncedSearch, shopTrMap, catTrMap]);
+    return fuzzySearchShops(fuse, shopsForSearch, debouncedSearch, shopTrMap, catTrMap);
+  }, [fuse, shops, shopsForSearch, debouncedSearch, shopTrMap, catTrMap]);
 
   // Derive sorted unique areas
   const areaOptions = useMemo(() => {

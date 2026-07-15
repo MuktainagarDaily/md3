@@ -2,6 +2,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { persistQueryClient } from "@tanstack/react-query-persist-client";
+import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useRef, lazy, Suspense } from "react";
 import { IN_APP_HISTORY_FLAG } from "@/hooks/useSmartBack";
@@ -53,13 +55,40 @@ const RouteFallback = () => null;
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30_000,       // 30s — don't re-fetch if data is fresh
+      // MPULSE Rec #3 — align long-lived read staleTime to 2 min across
+      // categories / shops / banners. Individual queries can still override.
+      staleTime: 120_000,      // 2 min — don't re-fetch if data is fresh
       gcTime: 300_000,         // 5min — keep in cache after unmount
       retry: 1,                // only one retry on failure (helps on slow networks)
       refetchOnWindowFocus: false, // prevent jarring re-fetches when switching tabs
     },
   },
 });
+
+// MPULSE Rec #3 / Cache #B — persist the small, long-lived `categories`
+// query to localStorage so anonymous visitors on repeat visits skip the
+// round-trip. Other query keys are excluded to keep the cache bounded and
+// avoid persisting anything user-scoped.
+if (typeof window !== 'undefined') {
+  try {
+    const persister = createSyncStoragePersister({
+      storage: window.localStorage,
+      key: 'md-rq-cache',
+      throttleTime: 1_000,
+    });
+    persistQueryClient({
+      queryClient: queryClient as any,
+      persister,
+      maxAge: 24 * 60 * 60 * 1000, // 24h
+      dehydrateOptions: {
+        shouldDehydrateQuery: (q) => {
+          const k = q.queryKey?.[0];
+          return k === 'categories';
+        },
+      },
+    });
+  } catch { /* localStorage blocked (private mode) — silently continue */ }
+}
 
 function ProtectedRoute({
   children,
