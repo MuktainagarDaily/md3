@@ -1,18 +1,21 @@
 /**
- * SchoolModal — Forge Phase 4. Admin create/edit form for schools.
- *
- * Deliberately hand-rolled (not built on a not-yet-existing EntityForm)
- * but mirrors the CategoryModal / ShopModal conventions so future
- * migration to Forge rec #6 will be mechanical.
+ * SchoolModal — Forge Phase 3+4. First real adopter of `<EntityForm/>`
+ * (rec #6). The dialog chrome stays bespoke (positioning, sticky header,
+ * close button); every field, validation, and the submit row are owned
+ * by the framework. Photo upload is a `custom` field so the pending-blob
+ * / preview lifecycle stays in the component and image side-effects
+ * (upload, path cleanup on failure, old-image delete on success) run
+ * inside `formDef.onSubmit`.
  */
-import { useState } from 'react';
-import { X, Loader2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { toast } from 'sonner';
-import { inputCls } from '@/lib/utils';
 import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
 import { uploadShopImage, removeShopImageQuiet } from '@/lib/storageNaming';
 import { extractStoragePath } from '@/components/admin/adminHelpers';
 import { schoolsRepo, type SchoolRow, type SchoolType, type SchoolMedium } from '@/lib/repos/schoolsRepo';
+import { EntityForm } from '@/lib/forms/EntityForm';
+import type { FormDef } from '@/lib/forms/types';
 
 interface Props {
   school: Partial<SchoolRow> & { id?: string };
@@ -20,7 +23,25 @@ interface Props {
   onSaved: () => void;
 }
 
-const TYPES: { value: SchoolType; label: string }[] = [
+interface SchoolFormValues {
+  name: string;
+  name_mr: string;
+  school_type: SchoolType;
+  medium: SchoolMedium | '';
+  area: string;
+  sub_area: string;
+  address: string;
+  phone: string;
+  email: string;
+  website: string;
+  description: string;
+  image_url: string;
+  latitude: string;
+  longitude: string;
+  is_active: boolean;
+}
+
+const TYPE_OPTIONS = [
   { value: 'primary', label: 'Primary' },
   { value: 'secondary', label: 'Secondary' },
   { value: 'higher-secondary', label: 'Higher Secondary' },
@@ -28,7 +49,7 @@ const TYPES: { value: SchoolType; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
-const MEDIUMS: { value: SchoolMedium; label: string }[] = [
+const MEDIUM_OPTIONS = [
   { value: 'marathi', label: 'Marathi' },
   { value: 'english', label: 'English' },
   { value: 'semi-english', label: 'Semi-English' },
@@ -38,7 +59,132 @@ const MEDIUMS: { value: SchoolMedium; label: string }[] = [
 export function SchoolModal({ school, onClose, onSaved }: Props) {
   const isEdit = !!school.id;
 
-  const [form, setForm] = useState({
+  // Image lifecycle is orthogonal to form state — keep it here so
+  // EntityForm's generic value map stays clean.
+  const pendingBlobRef = useRef<Blob | null>(null);
+  const [pendingPreview, setPendingPreview] = useState<string | null>(null);
+
+  const formDef: FormDef<SchoolFormValues> = useMemo(() => ({
+    key: 'school',
+    // Title rendered by outer chrome; keep the framework header empty.
+    createTitle: '',
+    editTitle: '',
+    defaults: () => ({
+      name: '',
+      name_mr: '',
+      school_type: 'other',
+      medium: '',
+      area: '',
+      sub_area: '',
+      address: '',
+      phone: '',
+      email: '',
+      website: '',
+      description: '',
+      image_url: '',
+      latitude: '',
+      longitude: '',
+      is_active: true,
+    }),
+    fields: [
+      {
+        name: 'image_url',
+        label: 'Photo',
+        kind: 'custom',
+        render: ({ values, setField, disabled }) => (
+          <>
+            <label className="block text-sm font-semibold text-foreground mb-1.5">Photo</label>
+            <ImageCropPicker
+              previewUrl={pendingPreview ?? values.image_url ?? undefined}
+              onCropComplete={(blob, dataUrl) => {
+                pendingBlobRef.current = blob;
+                setPendingPreview(dataUrl);
+              }}
+              onClear={() => {
+                pendingBlobRef.current = null;
+                setPendingPreview(null);
+                setField('image_url', '');
+              }}
+              maxMB={10}
+            />
+            {disabled && null}
+          </>
+        ),
+      },
+      { name: 'name', label: 'Name', required: true, maxLength: 120, placeholder: 'e.g. Zilla Parishad Primary School', colSpan: 6 },
+      { name: 'name_mr', label: 'Name (मराठी)', maxLength: 120, placeholder: 'उदा. जिल्हा परिषद प्राथमिक शाळा', colSpan: 6 },
+      { name: 'school_type', label: 'Type', kind: 'select', required: true, options: TYPE_OPTIONS, colSpan: 6 },
+      { name: 'medium', label: 'Medium', kind: 'select', options: MEDIUM_OPTIONS, colSpan: 6 },
+      { name: 'area', label: 'Area', placeholder: 'e.g. Muktainagar', colSpan: 6 },
+      { name: 'sub_area', label: 'Sub-area', placeholder: 'Optional', colSpan: 6 },
+      { name: 'address', label: 'Address', placeholder: 'Full street address' },
+      { name: 'phone', label: 'Phone', kind: 'tel', placeholder: '10-digit number', colSpan: 6 },
+      { name: 'email', label: 'Email', kind: 'email', placeholder: 'school@example.com', colSpan: 6 },
+      { name: 'website', label: 'Website', kind: 'url', placeholder: 'https://…' },
+      { name: 'description', label: 'Description', kind: 'textarea', maxLength: 800, placeholder: 'Brief description of the school' },
+      { name: 'latitude', label: 'Latitude', placeholder: 'e.g. 21.0', colSpan: 6 },
+      { name: 'longitude', label: 'Longitude', placeholder: 'e.g. 75.9', colSpan: 6 },
+      { name: 'is_active', label: 'Active (visible to the public)', kind: 'checkbox' },
+    ],
+    onSubmit: async (values) => {
+      const name = values.name.trim();
+      if (!name) { toast.error('Name is required'); throw new Error('validation'); }
+
+      // Upload the pending blob (if any) before we touch the DB.
+      let finalImageUrl = values.image_url;
+      let oldPathToDelete: string | null = null;
+      const pendingBlob = pendingBlobRef.current;
+      if (pendingBlob) {
+        try {
+          const { publicUrl } = await uploadShopImage(pendingBlob, name, { prefix: 'school' });
+          if (isEdit && values.image_url) oldPathToDelete = extractStoragePath(values.image_url);
+          finalImageUrl = publicUrl;
+        } catch (err: any) {
+          toast.error(`Image upload failed: ${err.message ?? 'unknown error'}`);
+          throw err;
+        }
+      }
+
+      const payload = {
+        name,
+        name_mr: values.name_mr.trim() || null,
+        school_type: values.school_type,
+        medium: (values.medium || null) as SchoolMedium | null,
+        area: values.area.trim() || null,
+        sub_area: values.sub_area.trim() || null,
+        address: values.address.trim() || null,
+        phone: values.phone.trim() || null,
+        email: values.email.trim() || null,
+        website: values.website.trim() || null,
+        description: values.description.trim() || null,
+        image_url: finalImageUrl || null,
+        latitude: values.latitude.trim() ? Number(values.latitude) : null,
+        longitude: values.longitude.trim() ? Number(values.longitude) : null,
+        is_active: values.is_active,
+      };
+
+      const result = isEdit
+        ? await schoolsRepo.updateWithConcurrency(school.id!, school.updated_at, payload)
+        : await schoolsRepo.insert(payload);
+
+      if (!result.ok) {
+        const msg = 'error' in result ? result.error : 'Save conflict — please reload.';
+        toast.error(`Failed to save: ${msg}`);
+        // Row save failed after a fresh upload — clean the orphan up.
+        if (pendingBlob && finalImageUrl !== values.image_url) {
+          await removeShopImageQuiet(extractStoragePath(finalImageUrl));
+        }
+        throw new Error(msg);
+      }
+
+      if (oldPathToDelete) await removeShopImageQuiet(oldPathToDelete);
+      toast.success(isEdit ? 'School updated' : 'School added');
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [isEdit, school.id, school.updated_at, pendingPreview]);
+
+  const initial: Partial<SchoolFormValues> = {
+    ...(school.id ? { id: school.id as any } : {}),
     name: school.name ?? '',
     name_mr: school.name_mr ?? '',
     school_type: (school.school_type ?? 'other') as SchoolType,
@@ -54,80 +200,6 @@ export function SchoolModal({ school, onClose, onSaved }: Props) {
     latitude: school.latitude?.toString() ?? '',
     longitude: school.longitude?.toString() ?? '',
     is_active: school.is_active ?? true,
-  });
-
-  // Pending image upload — only committed to storage on submit.
-  const [pendingBlob, setPendingBlob] = useState<Blob | null>(null);
-  const [pendingPreview, setPendingPreview] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const update = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
-    setForm((f) => ({ ...f, [k]: v }));
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = form.name.trim();
-    if (!name) { toast.error('Name is required'); return; }
-
-    setSaving(true);
-
-    // Upload image if one was cropped this session (school-<slug>.webp prefix).
-    let finalImageUrl = form.image_url;
-    let oldPathToDelete: string | null = null;
-    if (pendingBlob) {
-      try {
-        const { publicUrl } = await uploadShopImage(pendingBlob, name, { prefix: 'school' });
-        if (isEdit && form.image_url) oldPathToDelete = extractStoragePath(form.image_url);
-        finalImageUrl = publicUrl;
-      } catch (err: any) {
-        toast.error(`Image upload failed: ${err.message ?? 'unknown error'}`);
-        setSaving(false);
-        return;
-      }
-    }
-
-    const payload = {
-      name,
-      name_mr: form.name_mr.trim() || null,
-      school_type: form.school_type,
-      medium: form.medium || null,
-      area: form.area.trim() || null,
-      sub_area: form.sub_area.trim() || null,
-      address: form.address.trim() || null,
-      phone: form.phone.trim() || null,
-      email: form.email.trim() || null,
-      website: form.website.trim() || null,
-      description: form.description.trim() || null,
-      image_url: finalImageUrl || null,
-      latitude: form.latitude.trim() ? Number(form.latitude) : null,
-      longitude: form.longitude.trim() ? Number(form.longitude) : null,
-      is_active: form.is_active,
-    };
-
-    let result;
-    if (isEdit) {
-      result = await schoolsRepo.updateWithConcurrency(school.id!, school.updated_at, payload);
-    } else {
-      result = await schoolsRepo.insert(payload);
-    }
-
-    if (!result.ok) {
-      const msg = 'error' in result ? result.error : 'Save conflict — please reload.';
-      toast.error(`Failed to save: ${msg}`);
-      // If we uploaded a new image but the row save failed, clean it up.
-      if (pendingBlob && finalImageUrl !== form.image_url) {
-        await removeShopImageQuiet(extractStoragePath(finalImageUrl));
-      }
-      setSaving(false);
-      return;
-    }
-
-    // Row saved — safe to delete the old image now.
-    if (oldPathToDelete) await removeShopImageQuiet(oldPathToDelete);
-
-    toast.success(isEdit ? 'School updated' : 'School added');
-    setSaving(false);
-    onSaved();
   };
 
   return (
@@ -145,213 +217,15 @@ export function SchoolModal({ school, onClose, onSaved }: Props) {
             <X className="w-5 h-5" />
           </button>
         </div>
-
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* Photo */}
-          <div>
-            <label className="block text-sm font-semibold text-foreground mb-1.5">Photo</label>
-            <ImageCropPicker
-              previewUrl={pendingPreview ?? form.image_url ?? undefined}
-              onCropComplete={(blob, dataUrl) => {
-                setPendingBlob(blob);
-                setPendingPreview(dataUrl);
-              }}
-              onClear={() => {
-                setPendingBlob(null);
-                setPendingPreview(null);
-                update('image_url', '');
-              }}
-              maxMB={10}
-            />
-          </div>
-
-          {/* Name (EN + MR) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Name *</label>
-              <input
-                required
-                value={form.name}
-                onChange={(e) => update('name', e.target.value)}
-                className={inputCls}
-                maxLength={120}
-                placeholder="e.g. Zilla Parishad Primary School"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Name (मराठी)</label>
-              <input
-                value={form.name_mr}
-                onChange={(e) => update('name_mr', e.target.value)}
-                className={inputCls}
-                lang="mr"
-                maxLength={120}
-                placeholder="उदा. जिल्हा परिषद प्राथमिक शाळा"
-              />
-            </div>
-          </div>
-
-          {/* Type + Medium */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Type *</label>
-              <select
-                value={form.school_type}
-                onChange={(e) => update('school_type', e.target.value as SchoolType)}
-                className={inputCls}
-              >
-                {TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Medium</label>
-              <select
-                value={form.medium}
-                onChange={(e) => update('medium', e.target.value as SchoolMedium | '')}
-                className={inputCls}
-              >
-                <option value="">— Not specified —</option>
-                {MEDIUMS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Location */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Area</label>
-              <input
-                value={form.area}
-                onChange={(e) => update('area', e.target.value)}
-                className={inputCls}
-                placeholder="e.g. Muktainagar"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Sub-area</label>
-              <input
-                value={form.sub_area}
-                onChange={(e) => update('sub_area', e.target.value)}
-                className={inputCls}
-                placeholder="Optional"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-foreground mb-1.5">Address</label>
-            <input
-              value={form.address}
-              onChange={(e) => update('address', e.target.value)}
-              className={inputCls}
-              placeholder="Full street address"
-            />
-          </div>
-
-          {/* Contact */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Phone</label>
-              <input
-                type="tel"
-                value={form.phone}
-                onChange={(e) => update('phone', e.target.value)}
-                className={inputCls}
-                placeholder="10-digit number"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Email</label>
-              <input
-                type="email"
-                value={form.email}
-                onChange={(e) => update('email', e.target.value)}
-                className={inputCls}
-                placeholder="school@example.com"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-foreground mb-1.5">Website</label>
-            <input
-              type="url"
-              value={form.website}
-              onChange={(e) => update('website', e.target.value)}
-              className={inputCls}
-              placeholder="https://…"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-foreground mb-1.5">Description</label>
-            <textarea
-              value={form.description}
-              onChange={(e) => update('description', e.target.value)}
-              className={inputCls + ' min-h-[80px]'}
-              maxLength={800}
-              placeholder="Brief description of the school"
-            />
-          </div>
-
-          {/* Coordinates */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Latitude</label>
-              <input
-                value={form.latitude}
-                onChange={(e) => update('latitude', e.target.value)}
-                className={inputCls}
-                inputMode="decimal"
-                placeholder="e.g. 21.0"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-foreground mb-1.5">Longitude</label>
-              <input
-                value={form.longitude}
-                onChange={(e) => update('longitude', e.target.value)}
-                className={inputCls}
-                inputMode="decimal"
-                placeholder="e.g. 75.9"
-              />
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => update('is_active', e.target.checked)}
-              className="w-4 h-4 accent-primary"
-            />
-            <span className="text-sm font-medium text-foreground">Active (visible to the public)</span>
-          </label>
-
-          <div className="flex gap-3 pt-2 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="flex-1 py-3 border border-border rounded-xl font-semibold text-foreground hover:bg-muted transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex-1 py-3 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90 disabled:opacity-60 flex items-center justify-center gap-2"
-            >
-              {saving ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</>
-              ) : isEdit ? 'Update School' : 'Add School'}
-            </button>
-          </div>
-        </form>
+        <div className="p-5">
+          <EntityForm<SchoolFormValues>
+            formDef={formDef}
+            initialValues={initial}
+            onCancel={onClose}
+            onSaved={onSaved}
+            submitLabel={isEdit ? 'Update School' : 'Add School'}
+          />
+        </div>
       </div>
     </div>
   );
