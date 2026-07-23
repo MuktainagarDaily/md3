@@ -89,7 +89,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
   const rating = getMockShopRating(shop.id);
 
   const badges =
-    (shop as any).is_verified || shop.is_claimed || (rating && !showImage) ? (
+    (shop as any).is_verified || shop.is_claimed ? (
       <>
         {(shop as any).is_verified && (
           <span
@@ -101,9 +101,6 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
           </span>
         )}
         {shop.is_claimed && <ClaimedBadge size="sm" />}
-        {rating && !showImage && (
-          <RatingBadge value={rating.average} count={rating.count} variant="inline" size="sm" />
-        )}
       </>
     ) : null;
 
@@ -211,17 +208,19 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
           : undefined
       }
       imageOverlay={showImage ? <StatusChip shop={shop} variant="overlay" size="sm" /> : undefined}
-      imageOverlayBottomLeft={
-        showImage && rating ? (
-          <RatingBadge value={rating.average} count={rating.count} variant="overlay" size="sm" />
-        ) : undefined
-      }
       title={shop.name}
       titleIcon={titleIcon}
       badges={badges}
       meta={metaRows}
       chips={chips}
-      rightAdornment={!showImage ? <StatusChip shop={shop} variant="inline" size="sm" /> : undefined}
+      rightAdornment={
+        <div className="flex flex-col items-end gap-1">
+          {!showImage && <StatusChip shop={shop} variant="inline" size="sm" />}
+          {rating && (
+            <RatingBadge value={rating.average} count={rating.count} variant="inline" size="sm" />
+          )}
+        </div>
+      }
       actions={actions}
     />
   );
