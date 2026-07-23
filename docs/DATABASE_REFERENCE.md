@@ -3,7 +3,7 @@
 > Authoritative source: `supabase/master_schema.sql` + `supabase/migrations/*.sql` + `docs/patches/*.sql`.
 > The Lovable-generated `src/integrations/supabase/types.ts` describes a **different scaffold schema** that the app does not use; see `TECHNICAL_DEBT.md`.
 
-## Tables — 15 live + 1 materialized view + 2 views
+## Tables — 15 live + 2 materialized views + 4 views
 
 ### Core directory
 
@@ -55,6 +55,9 @@
 | `shops_with_claim` | Shops + `is_claimed` flag | `security_invoker = on` (caller's RLS) |
 | `profiles_public` | Safe `(id, full_name)` projection for anon reads | — |
 | `shop_engagement_stats` | **Materialized view** — calls/WA/total per shop over last 30 days | Locked from public API; refreshed by `refresh_engagement_stats()` |
+| `shops_list_public` (2026-07-15, m-Pulse #2) | Slim projection of `is_active` shops for initial Home/Shops render (drops description/keywords/lat/lng/etc.). Adds derived `is_claimed`. | `security_invoker = on`; SELECT granted to `anon`, `authenticated` |
+| `shops_search_public` (2026-07-15, m-Pulse #2) | Search-only sidecar view (fetched lazily on search focus). Wide text columns used by Fuse.js. | `security_invoker = on`; SELECT granted to `anon`, `authenticated` |
+| `category_shop_counts` (2026-07-15, m-Pulse #3) | **Materialized view** — `(category_id, shop_count)` for `is_active` shops. Refreshed by triggers on `shops` + `shop_categories`. | Not reachable via Data API; exposed only through `get_category_shop_counts()` RPC |
 
 ## Triggers
 
@@ -93,6 +96,10 @@
 | `increment_banner_view(id)` / `increment_banner_click(id)` | SECURITY DEFINER RPC | Anon-safe counter increments |
 | `username_available(text)` | SECURITY DEFINER (added 2026-06-27) | Case-insensitive availability check on `profiles.full_name`, excludes caller. EXECUTE granted to `authenticated` only; revoked from `anon` and `PUBLIC`. |
 | `profiles_lock_username()` | trigger fn (added 2026-06-27) | Backs `trg_profiles_lock_username` (one-time username edit rule). |
+| `get_shops_page(q, category_id, area, page_size, page)` | SECURITY INVOKER RPC (added 2026-07-15, m-Pulse #4) | Server-side paginated + filterable shops feed. ILIKE search over name/keywords/address/description (backed by trigram GIN indexes). Anon-safe (RLS enforced). Not yet consumed by client — see `TECHNICAL_DEBT.md`. |
+| `get_category_shop_counts()` | SECURITY INVOKER RPC (added 2026-07-15, m-Pulse #3) | Read-only accessor for the `category_shop_counts` materialized view. |
+| `refresh_category_shop_counts()` + `trg_refresh_category_shop_counts()` | Admin-only fn + trigger fn (added 2026-07-15) | Refreshes `category_shop_counts` on writes to `shops` or `shop_categories`. |
+| `reprocess_shop_image(shop_id)` | Admin-only RPC (added 2026-07-15, m-Pulse #1 hook) | Marker RPC used by the future image-compression backfill tool. EXECUTE revoked from anon/public; re-granted to `authenticated` and gated internally by `has_role('admin')`. |
 
 
 ## RLS Policy Summary
@@ -203,8 +210,9 @@ All runtime code writes/reads storage through `src/lib/storageNaming.ts` so a fu
 | 2026-07-03 | Schools table | `public.schools` + 4 indexes, grants (anon SELECT, authenticated CRUD, service_role ALL), RLS (public read of active rows, admin-only writes via `has_role`), `set_updated_at` trigger. Backs the `/schools` public page and admin `SchoolsTab`. |
 | 2026-07-05 | Storage bucket split | Adds `school-images` (admin-only write) + `request-images` (public write). Both public read. Bucket rows created via Storage API; RLS block ships in the patch. `shop-images` retains shops + banners + `claims/…` proofs. |
 | 2026-07-05 | Security hardening fix | (a) URL scheme CHECK on `shop_requests.maps_link` + `banners.target_url` (rejects non-`http(s)://`). (b) Column-level UPDATE lock on `translation_cache` — anon/authenticated can only bump `hit_count` + `last_used_at`. (c) `shop_engagement_rate_limit_check` trigger — anon capped at 20 events/(shop, event_type)/min. (d) `shop_requests_rate_limit_check` trigger — anon capped at 10 public submissions/hour. (e) REVOKE PUBLIC+anon EXECUTE on `approve_shop_claim`, `reject_shop_claim`, `assign_shop_owner`, `revoke_shop_owner`, `reorder_banners`, `refresh_engagement_stats`; re-GRANT to `authenticated` only. |
+| 2026-07-15 | m-Pulse DB optimizations | Trigram GIN on `shops.description`; slim `shops_list_public` + `shops_search_public` views (security_invoker); materialized `category_shop_counts` refreshed by triggers on `shops`/`shop_categories`; `get_shops_page(...)` server-side paginated RPC; `get_category_shop_counts()` accessor RPC; admin-only `reprocess_shop_image(shop_id)` marker RPC. Idempotent; rollback block documented at the top of the patch. |
 
-Total: **38 migration files** + **20 patch files**.
+Total: **38 migration files** + **21 patch files**.
 
 > **Engagement event-type drift (2026-07-08):** `src/lib/engagement.ts > logShopEngagement()` writes `event_type: 'directions'` for map-open events; historical docs list `'call' | 'whatsapp' | 'maps'`. Both spellings are accepted by RLS (no CHECK). Analytics readers should tolerate both until a canonical spelling is chosen and backfilled.
 

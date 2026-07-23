@@ -119,3 +119,10 @@
 - **What:** `vite build` regenerates `supabase/functions/mcp/index.ts`, but nothing deploys it. Live endpoint reflects a change only after `supabase functions deploy mcp --no-verify-jwt --project-ref fhlaqgzensagjangkpop`.
 - **Risk:** MCP clients silently see stale tool surface after an authoring change.
 - **Recommendation:** Wire deploy into CI (or a pre-publish hook) once MCP surface stabilises.
+
+## m-Pulse DB optimizations landed, client not migrated (added 2026-07-15)
+
+- **What:** `docs/patches/2026-07-15_mpulse_db_optimizations.sql` shipped the slim `shops_list_public` + `shops_search_public` views, the materialized `category_shop_counts` (refreshed by triggers), and the `get_shops_page(...)` / `get_category_shop_counts()` RPCs — but `src/pages/Home.tsx`, `src/pages/Shops.tsx`, and `src/lib/repos/shopsRepo.ts` still read `shops_with_claim` with the full column projection.
+- **Risk:** Bandwidth + client CPU cost documented in `MPULSE_REPORT.md` (Recs #2/#3/#4) remains until callers migrate. Also: two projections of "list of shops" now coexist, and future column additions must be reflected in the views or they will silently drop from the slim path.
+- **Recommendation:** File-by-file adoption — Home first (biggest visitor payload), then Shops list, then the category-count chip on `CategoryGrid`. Keep `shops_with_claim` as the write/detail path; the new views are read-only projections.
+- **Also pending:** `reprocess_shop_image(shop_id)` is a marker RPC only — the backfill tool that calls it (m-Pulse Rec #1, image compression pipeline) is not yet built.

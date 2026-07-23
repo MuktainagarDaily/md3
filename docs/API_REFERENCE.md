@@ -11,7 +11,7 @@
 | `storage.from('bucket')` | Storage REST API |
 | `auth.*` | Supabase Auth REST + JWT mgmt |
 
-## RPC Endpoints (10 distinct, callable from `src/`)
+## RPC Endpoints (13 distinct in DB; 10 called from `src/`)
 
 | RPC | Args | Returns | Auth requirement | Called from |
 |---|---|---|---|---|
@@ -27,6 +27,9 @@
 | `search_shops` | `q text, lim int` | rows | public (SECURITY INVOKER, RLS-safe) | *(present in DB; not called from client — Fuse.js used instead)* |
 | `get_trending_shops` | `lim int` | rows | public (SECURITY DEFINER) | *(present in DB; not called from client)* |
 | `refresh_engagement_stats` | none | void | admin | *(present in DB; admin-callable via SQL editor)* |
+| `get_shops_page` (2026-07-15) | `q text, category_id uuid, area text, page_size int, page int` | slim shop rows | public (SECURITY INVOKER; RLS enforced) | *(present in DB; not yet consumed by client — see `TECHNICAL_DEBT.md > m-Pulse rollout`)* |
+| `get_category_shop_counts` (2026-07-15) | none | `(category_id, shop_count)` rows | public (SECURITY INVOKER; reads materialized `category_shop_counts`) | *(present in DB; not yet consumed by client)* |
+| `reprocess_shop_image` (2026-07-15) | `shop_id uuid` | void | admin (EXECUTE granted to `authenticated`; body checks `has_role('admin')`) | *(marker RPC for the pending image-compression backfill tool)* |
 
 ## Tables Accessed via `.from()` (frequency-ranked)
 

@@ -387,3 +387,59 @@ None (MCP tools read the existing `shops`, `shop_categories`, `categories`, `bus
 1. Screenshot walkthrough for connecting Muktainagar Daily MCP from ChatGPT.
 2. Track repo-layer adoption per-file so migration progress is visible.
 3. Once a second entity uses `EntityCard` (BusRow / SchoolCard), promote it from "Forge #10" to a documented primitive in `COMPONENT_CATALOG.md`.
+
+---
+
+## 2026-07-23 — Archivist run: m-Pulse DB landed, review CTA i18n fix
+
+### Features
+- **Reviews section jump-CTA label restored (`src/i18n/{en,mr}.json`).** `src/pages/ShopDetail.tsx:486` renders `t('reviews.jumpCta')` next to the inline rating on the shop header. The key was missing from both locale bundles, so the raw string `reviews.jumpCta` was leaking to the UI (visible on `/shop/samarth-digital-photo-studio` and every other shop page). Added `"See reviews"` (EN) and `"पुनरावलोकने पहा"` (MR). No component change — the fallback `|| 'See reviews'` in the JSX never triggered because `t()` returns the key itself, which is truthy.
+
+### Platform / Architecture
+- **m-Pulse database optimizations applied (`docs/patches/2026-07-15_mpulse_db_optimizations.sql`).** Idempotent DB-only patch, safe to re-run, rollback block documented at top of file. Adds:
+  - Trigram GIN index on `shops.description` (name/keywords/address already had one) — completes the ILIKE search index set that the new paginated RPC needs.
+  - `shops_list_public` — slim `security_invoker` view over `is_active` shops (drops description/keywords/lat/lng/etc., adds derived `is_claimed`). Intended for initial Home/Shops render.
+  - `shops_search_public` — wider search-only sidecar view, intended to be fetched lazily on search focus.
+  - `category_shop_counts` — materialized view of `(category_id, shop_count)` for active shops, refreshed by triggers on `shops` and `shop_categories`. Not reachable via the Data API; exposed through `get_category_shop_counts()`.
+  - `get_shops_page(q, category_id, area, page_size, page)` — server-side paginated + filterable shops RPC (SECURITY INVOKER; RLS enforced).
+  - `reprocess_shop_image(shop_id)` — admin-only marker RPC used by the future image-compression backfill tool (m-Pulse Rec #1). EXECUTE revoked from anon/public; body gated by `has_role('admin')`.
+- **`src/integrations/supabase/types.ts` regenerated** to reflect the two new views (`shops_list_public`, `shops_search_public`) as relations. Materialized view + RPCs land in the generated `Functions`/`Views` maps.
+- **Client not migrated yet.** `Home.tsx`, `Shops.tsx`, and `shopsRepo` still read the wider `shops_with_claim`. Rollout tracked in `TECHNICAL_DEBT.md > m-Pulse DB optimizations landed, client not migrated`.
+
+### Modified Features
+- None (visitor and admin behaviour unchanged in this run outside the i18n fix).
+
+### Removed Features
+- None.
+
+### Database Changes
+- 1 new patch file (`2026-07-15_mpulse_db_optimizations.sql`) → **21 patch files** total.
+- 2 new views, 1 new materialized view, 4 new functions (see `DATABASE_REFERENCE.md > Views` and `API_REFERENCE.md > RPC Endpoints`).
+
+### Architecture Changes
+- New read paths exist in the DB but are not yet on the runtime hot path. Once Home/Shops migrate, `shops_with_claim` will become the write/detail-only path; the new views become the visitor-list projection.
+
+### Documentation Health Score (this run)
+
+| Category | Coverage |
+|---|---|
+| Architecture | 95 % |
+| Database | 100 % (views + RPCs registered same-run as patch application) |
+| Features | 96 % |
+| Workflows | 90 % |
+| Admin | 100 % |
+| API | 100 % (13 RPCs — 10 client-called, 3 DB-only) |
+| Components | 96 % |
+
+**Composite: 96 / 100** — unchanged. DB drift closed; client-side drift ("new views exist, no caller uses them") tracked in `TECHNICAL_DEBT.md` instead of the health score so the number doesn't hide the migration work.
+
+### Stale Documentation
+- None re-introduced this run.
+
+### Missing Documentation
+- No end-to-end write-up of the projected m-Pulse rollout order (Home → Shops → CategoryGrid) beyond the tech-debt entry. Add once the first caller migrates so the doc can quote a real diff instead of a plan.
+
+### Recommended Next Documentation Tasks
+1. When `Home.tsx` migrates to `shops_list_public`, update `FEATURES.md > Shop directory` and `ARCHITECTURE.md > Data-flow` to show the split (list view for render, `shops_with_claim` for detail).
+2. When the image-compression backfill tool lands, promote `reprocess_shop_image` from "marker RPC" to a documented admin action in `ADMIN_SYSTEM.md`.
+3. Add a short `MPULSE_REPORT.md` cross-link from `TECHNICAL_DEBT.md` and `ARCHITECTURE.md` so the report is discoverable from the doc set (currently only linked from itself).
