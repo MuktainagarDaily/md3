@@ -597,15 +597,32 @@ export default function ShopDetail() {
           )}
         </div>
 
-        
+
         {!isOwner && !isAdmin && !isClaimed && (
-          <button
-            onClick={() => setShowClaim(true)}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 text-primary font-semibold text-sm hover:bg-primary/10 active:scale-[0.99] transition-all"
-          >
-            <BadgePlus className="w-4 h-4" />
-            Is this your shop? Claim it
-          </button>
+          <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-accent/5 to-primary/10 p-4 shadow-soft">
+            <div className="pointer-events-none absolute -top-8 -right-8 w-32 h-32 rounded-full bg-accent/20 blur-2xl" />
+            <div className="pointer-events-none absolute -bottom-10 -left-10 w-32 h-32 rounded-full bg-primary/20 blur-2xl" />
+            <div className="relative flex items-center gap-3">
+              <div className="shrink-0 w-11 h-11 rounded-xl bg-gradient-to-br from-primary to-primary/70 text-primary-foreground flex items-center justify-center shadow-md shadow-primary/20">
+                <BadgePlus className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-display font-bold text-sm text-foreground leading-tight">
+                  Is this your shop?
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
+                  Claim it to manage details, hours &amp; photos
+                </p>
+              </div>
+              <button
+                onClick={() => setShowClaim(true)}
+                className="shrink-0 inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-primary text-primary-foreground text-xs font-bold shadow-md shadow-primary/30 hover:shadow-lg hover:shadow-primary/40 active:scale-95 transition-all"
+              >
+                Claim
+                <ShieldCheck className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         )}
         {isOwner && (
           <button
