@@ -15,6 +15,8 @@ import { useT } from '@/i18n';
 import { useLocalizedShop } from '@/hooks/useTranslationsCache';
 import { cn } from '@/lib/utils';
 import { logShopEngagement } from '@/lib/engagement';
+import { RatingBadge } from '@/components/shared/rating/RatingBadge';
+import { getMockShopRating } from '@/lib/mockReviews';
 
 export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any; priority?: boolean }) {
   const navigate = useNavigate();
@@ -108,20 +110,25 @@ export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any
             <span className="truncate">{shop.area}</span>
           </p>
         )}
-        {(shop.is_verified || shop.is_claimed) && (
-          <div className="flex items-center flex-wrap gap-1">
-            {shop.is_verified && (
-              <span
-                className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none w-fit"
-                style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
-              >
-                <ShieldCheck className="w-2.5 h-2.5" />
-                Verified
-              </span>
-            )}
-            {shop.is_claimed && <ClaimedBadge size="sm" />}
-          </div>
-        )}
+        {(() => {
+          const rating = getMockShopRating(shop.id);
+          if (!shop.is_verified && !shop.is_claimed && !rating) return null;
+          return (
+            <div className="flex items-center flex-wrap gap-1">
+              {shop.is_verified && (
+                <span
+                  className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none w-fit"
+                  style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
+                >
+                  <ShieldCheck className="w-2.5 h-2.5" />
+                  Verified
+                </span>
+              )}
+              {shop.is_claimed && <ClaimedBadge size="sm" />}
+              {rating && <RatingBadge value={rating.average} count={rating.count} variant="inline" size="sm" />}
+            </div>
+          );
+        })()}
         <div className="flex gap-1.5 w-full mt-auto pt-1.5">
           {shop.phone && (
             <a

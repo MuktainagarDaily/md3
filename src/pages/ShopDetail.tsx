@@ -22,6 +22,9 @@ import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslatio
 import { BannerSlot } from '@/components/banners/BannerSlot';
 import { Skeleton } from '@/components/ui/skeleton';
 import { logShopEngagement } from '@/lib/engagement';
+import { RatingStars } from '@/components/shared/rating/RatingStars';
+import { ReviewsSection } from '@/components/reviews/ReviewsSection';
+import { getMockShopRating } from '@/lib/mockReviews';
 
 /** Fire-and-forget engagement log — routed through the shared helper so the
  *  500ms dedupe (MPULSE Rec #5) applies here too. */
@@ -465,6 +468,25 @@ export default function ShopDetail() {
                 {isClaimed && <ClaimedBadge size="md" />}
               </div>
 
+              {/* Rating summary — tap to jump to reviews */}
+              {(() => {
+                const r = getMockShopRating(shop.id);
+                if (!r) return null;
+                return (
+                  <a
+                    href="#reviews"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="mt-1.5 inline-flex items-center gap-2 rounded-full py-1 pr-2 -ml-0.5 hover:bg-muted/60 transition-colors"
+                    aria-label={`Rated ${r.average.toFixed(1)} out of 5, ${r.count} reviews`}
+                  >
+                    <RatingStars value={r.average} size="sm" showValue count={r.count} />
+                  </a>
+                );
+              })()}
+
               {/* Clickable category chips */}
               {allCats.length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-2">
@@ -633,6 +655,9 @@ export default function ShopDetail() {
             You own this shop — Manage
           </button>
         )}
+
+        {/* ── Ratings & Reviews (UI-only, backend pending) ── */}
+        <ReviewsSection shopId={shop.id} shopName={shop.name} />
 
         {/* ── Related Shops (same-category horizontal strip) ── */}
         {(relatedLoading || relatedShops.length > 0) && (

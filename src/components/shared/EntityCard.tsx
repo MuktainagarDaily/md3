@@ -49,6 +49,8 @@ export interface EntityCardProps {
   image?: EntityCardImage;
   /** Node rendered absolutely at the image top-right (e.g. StatusChip overlay). */
   imageOverlay?: ReactNode;
+  /** Node rendered absolutely at the image bottom-left (e.g. rating badge). */
+  imageOverlayBottomLeft?: ReactNode;
 
   /** Title text. */
   title: ReactNode;
@@ -88,6 +90,7 @@ const DEFAULT_ACTION_CLASS =
 export function EntityCard({
   image,
   imageOverlay,
+  imageOverlayBottomLeft,
   title,
   titleIcon,
   badges,
@@ -127,6 +130,9 @@ export function EntityCard({
             style={{ background: 'linear-gradient(to top, hsl(var(--card) / 0.7), transparent)' }}
           />
           {imageOverlay && <div className="absolute top-2 right-2">{imageOverlay}</div>}
+          {imageOverlayBottomLeft && (
+            <div className="absolute bottom-2 left-2">{imageOverlayBottomLeft}</div>
+          )}
         </div>
       )}
 

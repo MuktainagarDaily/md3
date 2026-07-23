@@ -9,6 +9,8 @@ import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { EntityCard, type EntityAction } from '@/components/shared/EntityCard';
 import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
+import { RatingBadge } from '@/components/shared/rating/RatingBadge';
+import { getMockShopRating } from '@/lib/mockReviews';
 
 /**
  * ShopCard — thin wrapper over `<EntityCard/>` (Forge Recommendation #10).
@@ -84,8 +86,10 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
     <CategoryIcon key={i} name={c.name} className="w-4 h-4 shrink-0 text-primary" />
   ));
 
+  const rating = getMockShopRating(shop.id);
+
   const badges =
-    (shop as any).is_verified || shop.is_claimed ? (
+    (shop as any).is_verified || shop.is_claimed || (rating && !showImage) ? (
       <>
         {(shop as any).is_verified && (
           <span
@@ -97,6 +101,9 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
           </span>
         )}
         {shop.is_claimed && <ClaimedBadge size="sm" />}
+        {rating && !showImage && (
+          <RatingBadge value={rating.average} count={rating.count} variant="inline" size="sm" />
+        )}
       </>
     ) : null;
 
@@ -204,6 +211,11 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
           : undefined
       }
       imageOverlay={showImage ? <StatusChip shop={shop} variant="overlay" size="sm" /> : undefined}
+      imageOverlayBottomLeft={
+        showImage && rating ? (
+          <RatingBadge value={rating.average} count={rating.count} variant="overlay" size="sm" />
+        ) : undefined
+      }
       title={shop.name}
       titleIcon={titleIcon}
       badges={badges}
