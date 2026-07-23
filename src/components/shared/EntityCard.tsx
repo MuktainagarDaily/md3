@@ -83,7 +83,7 @@ const DEFAULT_CARD_CLASS =
   'bg-card rounded-xl border border-border hover:shadow-md transition-all cursor-pointer active:scale-[0.99] overflow-hidden';
 
 const DEFAULT_ACTION_CLASS =
-  'flex-1 flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold active:scale-95 transition-all';
+  'flex-1 min-w-0 flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 min-h-[44px] rounded-lg text-[11px] sm:text-sm font-semibold active:scale-95 transition-all whitespace-nowrap overflow-hidden';
 
 export function EntityCard({
   image,
