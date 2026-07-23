@@ -38,11 +38,11 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
   if (!open) return null;
 
   const label =
-    rating >= 4.5 ? t('reviews.label.excellent')
-    : rating >= 3.5 ? t('reviews.label.great')
-    : rating >= 2.5 ? t('reviews.label.okay')
-    : rating >= 1.5 ? t('reviews.label.poor')
-    : rating > 0 ? t('reviews.label.terrible')
+    rating >= 5 ? t('reviews.label.excellent')
+    : rating === 4 ? t('reviews.label.great')
+    : rating === 3 ? t('reviews.label.okay')
+    : rating === 2 ? t('reviews.label.poor')
+    : rating === 1 ? t('reviews.label.terrible')
     : t('reviews.tapAStar');
 
   return (
@@ -76,12 +76,12 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
         </div>
 
         <div className="px-5 pt-6 pb-3 flex flex-col items-center">
-          <RatingInput value={rating} onChange={setRating} size={42} />
+          <RatingInput value={rating} onChange={setRating} size={40} />
           <p
             className="mt-3 text-sm font-semibold"
             style={{ color: rating > 0 ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))' }}
           >
-            {rating > 0 ? `${rating.toFixed(1)} · ${label}` : label}
+            {rating > 0 ? `${rating} / 5 · ${label}` : label}
           </p>
         </div>
 
@@ -107,6 +107,10 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
           <p>{t('reviews.tip')}</p>
         </div>
 
+        <div className="mx-5 mb-3 text-[11px] text-muted-foreground bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
+          {t('reviews.betaNotice')}
+        </div>
+
         <div className="sticky bottom-0 bg-card border-t border-border px-5 py-3 flex items-center gap-2">
           <button
             type="button"
@@ -118,7 +122,8 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
           <button
             type="button"
             disabled
-            title={t('reviews.comingSoon')}
+            aria-disabled="true"
+            title={t('reviews.betaNotice')}
             className="flex-1 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-bold opacity-60 cursor-not-allowed"
           >
             {t('reviews.comingSoon')}

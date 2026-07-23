@@ -54,21 +54,29 @@ export function ReviewCard({ review }: { review: MockReview }) {
         </div>
       </header>
 
-      <p
-        className={`mt-3 text-sm text-foreground leading-relaxed break-words whitespace-pre-line ${
-          longBody && !expanded ? 'line-clamp-2' : ''
-        }`}
-      >
-        {review.body}
-      </p>
-      {longBody && (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="mt-1 text-xs font-semibold text-primary hover:underline"
-        >
-          {expanded ? t('reviews.readLess') : t('reviews.readMore')}
-        </button>
+      {review.body.trim() ? (
+        <>
+          <p
+            className={`mt-3 text-sm text-foreground leading-relaxed break-words whitespace-pre-line ${
+              longBody && !expanded ? 'line-clamp-2' : ''
+            }`}
+          >
+            {review.body}
+          </p>
+          {longBody && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="mt-1 text-xs font-semibold text-primary hover:underline"
+            >
+              {expanded ? t('reviews.readLess') : t('reviews.readMore')}
+            </button>
+          )}
+        </>
+      ) : (
+        <p className="mt-3 text-xs italic text-muted-foreground">
+          {t('reviews.ratingOnly')}
+        </p>
       )}
 
       <div className="mt-3 flex items-center gap-3">

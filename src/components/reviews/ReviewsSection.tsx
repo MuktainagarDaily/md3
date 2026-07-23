@@ -117,8 +117,15 @@ export function ReviewsSection({ shopId, shopName }: Props) {
           </div>
 
           {filtered.length === 0 ? (
-            <div className="text-center py-8 text-sm text-muted-foreground bg-card rounded-xl border border-dashed border-border">
-              {t('reviews.noMatch')}
+            <div className="text-center py-8 px-4 bg-card rounded-xl border border-dashed border-border">
+              <p className="text-sm text-muted-foreground">{t('reviews.noMatch')}</p>
+              <button
+                type="button"
+                onClick={() => { setFilter('all'); setVisible(5); }}
+                className="mt-3 inline-flex items-center px-4 h-9 rounded-full text-xs font-semibold border border-border bg-background text-foreground hover:bg-muted"
+              >
+                {t('reviews.clearFilter')}
+              </button>
             </div>
           ) : (
             <div className="space-y-3">

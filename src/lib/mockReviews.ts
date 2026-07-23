@@ -119,9 +119,7 @@ export function getMockReviews(shopId: string): MockReview[] {
   for (let i = 0; i < target && buckets.length > 0; i++) {
     const idx = Math.floor(rng() * buckets.length);
     const star = buckets.splice(idx, 1)[0];
-    // occasionally use half-star for realism
-    const half = rng() < 0.25 ? -0.5 : 0;
-    const rating = Math.max(0.5, Math.min(5, star + half));
+    const rating = Math.max(1, Math.min(5, star));
     const body =
       rating >= 4 ? pick(rng, BODIES_POSITIVE)
       : rating >= 3 ? pick(rng, BODIES_NEUTRAL)
