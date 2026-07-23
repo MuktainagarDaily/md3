@@ -16,7 +16,7 @@ import { useLocalizedShop } from '@/hooks/useTranslationsCache';
 import { cn } from '@/lib/utils';
 import { logShopEngagement } from '@/lib/engagement';
 import { RatingInline } from '@/components/shared/rating/RatingInline';
-import { getMockShopRating } from '@/lib/mockReviews';
+import { useShopRating } from '@/lib/reviewsApi';
 
 
 export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any; priority?: boolean }) {
@@ -105,10 +105,8 @@ export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any
       )}
       <div className="flex flex-col gap-1.5 p-3 pt-2 flex-1 min-h-0">
         <p className={cn("font-bold text-foreground leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-sm" : "text-xs")}>{shop.name}</p>
-        {(() => {
-          const rating = getMockShopRating(shop.id);
-          return rating ? <RatingInline value={rating.average} count={rating.count} size="sm" /> : null;
-        })()}
+        <RatingInlineForShop shopId={shop.id} />
+
         {shop.area && (
           <p className="text-[10px] text-muted-foreground leading-tight flex items-center gap-1">
             <MapPin className="w-2.5 h-2.5 shrink-0" />
@@ -158,3 +156,10 @@ export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any
     </button>
   );
 }
+
+function RatingInlineForShop({ shopId }: { shopId: string }) {
+  const { data: rating } = useShopRating(shopId);
+  if (!rating) return null;
+  return <RatingInline value={rating.average} count={rating.count} size="sm" />;
+}
+

@@ -1,25 +1,31 @@
 import { useState, useEffect } from 'react';
-import { X, Sparkles } from 'lucide-react';
+import { X, Sparkles, Trash2 } from 'lucide-react';
 import { RatingInput } from '@/components/shared/rating/RatingInput';
+import { useUpsertReview, useDeleteReview, type ShopReview } from '@/lib/reviewsApi';
 import { useT } from '@/i18n';
+import { toast } from 'sonner';
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  shopId: string;
   shopName: string;
+  existing?: ShopReview;
 }
 
-export function WriteReviewSheet({ open, onClose, shopName }: Props) {
+export function WriteReviewSheet({ open, onClose, shopId, shopName, existing }: Props) {
   const { t } = useT();
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState('');
+  const upsert = useUpsertReview(shopId);
+  const del = useDeleteReview(shopId);
 
   useEffect(() => {
     if (open) {
-      setRating(0);
-      setBody('');
+      setRating(existing?.rating ?? 0);
+      setBody(existing?.body ?? '');
     }
-  }, [open]);
+  }, [open, existing]);
 
   useEffect(() => {
     if (!open) return;
@@ -45,6 +51,31 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
     : rating === 1 ? t('reviews.label.terrible')
     : t('reviews.tapAStar');
 
+  const isEdit = !!existing;
+  const submitDisabled = rating < 1 || upsert.isPending;
+
+  const submit = async () => {
+    try {
+      await upsert.mutateAsync({ rating, body });
+      toast.success(isEdit ? t('reviews.updated') : t('reviews.submitted'));
+      onClose();
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not save review');
+    }
+  };
+
+  const remove = async () => {
+    if (!existing) return;
+    if (!confirm(t('reviews.confirmDelete'))) return;
+    try {
+      await del.mutateAsync(existing.id);
+      toast.success(t('reviews.deleted'));
+      onClose();
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not delete');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
       <div
@@ -61,7 +92,7 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
         <div className="flex items-center justify-between px-5 pt-5">
           <div className="min-w-0">
             <h2 id="write-review-title" className="font-bold text-foreground text-lg leading-tight">
-              {t('reviews.writeCta')}
+              {isEdit ? t('reviews.editYours') : t('reviews.writeCta')}
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5 truncate">{shopName}</p>
           </div>
@@ -92,13 +123,13 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
           <textarea
             id="review-body"
             value={body}
-            onChange={(e) => setBody(e.target.value.slice(0, 500))}
+            onChange={(e) => setBody(e.target.value.slice(0, 2000))}
             rows={4}
             placeholder={t('reviews.placeholder')}
             className="w-full rounded-xl border border-border bg-background text-sm p-3 focus:outline-none focus:ring-2 focus:ring-primary resize-none"
           />
           <div className="text-[11px] text-muted-foreground text-right mt-1 tabular-nums">
-            {body.length}/500
+            {body.length}/2000
           </div>
         </div>
 
@@ -107,11 +138,18 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
           <p>{t('reviews.tip')}</p>
         </div>
 
-        <div className="mx-5 mb-3 text-[11px] text-muted-foreground bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
-          {t('reviews.betaNotice')}
-        </div>
-
         <div className="sticky bottom-0 bg-card border-t border-border px-5 py-3 flex items-center gap-2">
+          {isEdit && (
+            <button
+              type="button"
+              onClick={remove}
+              disabled={del.isPending}
+              aria-label={t('reviews.confirmDelete')}
+              className="min-h-[44px] px-3 rounded-xl border border-border text-sm font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -121,12 +159,13 @@ export function WriteReviewSheet({ open, onClose, shopName }: Props) {
           </button>
           <button
             type="button"
-            disabled
-            aria-disabled="true"
-            title={t('reviews.betaNotice')}
-            className="flex-1 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-bold opacity-60 cursor-not-allowed"
+            onClick={submit}
+            disabled={submitDisabled}
+            className="flex-1 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-bold disabled:opacity-50"
           >
-            {t('reviews.comingSoon')}
+            {upsert.isPending
+              ? t('common.saving')
+              : isEdit ? t('reviews.saveChanges') : t('reviews.submit')}
           </button>
         </div>
       </div>

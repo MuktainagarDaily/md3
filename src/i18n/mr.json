@@ -779,5 +779,18 @@
   "reviews.label.okay": "ठीक",
   "reviews.label.poor": "कमी",
   "reviews.label.terrible": "खूप वाईट",
-  "rating.outOf5": "{value} पैकी ५"
+  "rating.outOf5": "{value} पैकी ५",
+  "reviews.editYours": "तुमचे पुनरावलोकन संपादित करा",
+  "reviews.saveChanges": "बदल जतन करा",
+  "reviews.submit": "पुनरावलोकन पोस्ट करा",
+  "reviews.submitted": "पुनरावलोकन पोस्ट झाले",
+  "reviews.updated": "पुनरावलोकन अद्ययावत झाले",
+  "reviews.deleted": "पुनरावलोकन काढून टाकले",
+  "reviews.confirmDelete": "तुमचे पुनरावलोकन हटवायचे? हे परत मिळणार नाही.",
+  "reviews.yours": "तुमचे पुनरावलोकन",
+  "reviews.edited": "संपादित",
+  "reviews.anonymous": "मुक्ताईनगर ग्राहक",
+  "reviews.signInToReview": "पुनरावलोकनासाठी साइन इन करा",
+  "reviews.signInToHelp": "उपयुक्त म्हणून चिन्हांकित करण्यासाठी साइन इन करा",
+  "reviews.cantHelpOwn": "तुम्ही तुमचेच पुनरावलोकन उपयुक्त म्हणून चिन्हांकित करू शकत नाही"
 }

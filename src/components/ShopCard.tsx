@@ -10,7 +10,7 @@ import { EntityCard, type EntityAction } from '@/components/shared/EntityCard';
 import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
 import { RatingInline } from '@/components/shared/rating/RatingInline';
-import { getMockShopRating } from '@/lib/mockReviews';
+import { useShopRating } from '@/lib/reviewsApi';
 
 
 /**
@@ -87,7 +87,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
     <CategoryIcon key={i} name={c.name} className="w-4 h-4 shrink-0 text-primary" />
   ));
 
-  const rating = getMockShopRating(shop.id);
+  const { data: rating } = useShopRating(shop.id);
 
   const badges =
     (shop as any).is_verified || shop.is_claimed ? (

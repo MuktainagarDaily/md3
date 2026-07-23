@@ -779,5 +779,18 @@
   "reviews.label.okay": "Okay",
   "reviews.label.poor": "Poor",
   "reviews.label.terrible": "Terrible",
+  "reviews.editYours": "Edit your review",
+  "reviews.saveChanges": "Save changes",
+  "reviews.submit": "Post review",
+  "reviews.submitted": "Review posted",
+  "reviews.updated": "Review updated",
+  "reviews.deleted": "Review removed",
+  "reviews.confirmDelete": "Delete your review? This cannot be undone.",
+  "reviews.yours": "Your review",
+  "reviews.edited": "edited",
+  "reviews.anonymous": "Muktainagar customer",
+  "reviews.signInToReview": "Sign in to review",
+  "reviews.signInToHelp": "Sign in to mark reviews as helpful",
+  "reviews.cantHelpOwn": "You can't mark your own review as helpful",
   "rating.outOf5": "{value} out of 5"
 }

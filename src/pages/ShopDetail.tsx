@@ -24,7 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { logShopEngagement } from '@/lib/engagement';
 import { RatingStars } from '@/components/shared/rating/RatingStars';
 import { ReviewsSection } from '@/components/reviews/ReviewsSection';
-import { getMockShopRating } from '@/lib/mockReviews';
+import { useShopRating } from '@/lib/reviewsApi';
 
 /** Fire-and-forget engagement log — routed through the shared helper so the
  *  500ms dedupe (MPULSE Rec #5) applies here too. */
@@ -468,27 +468,8 @@ export default function ShopDetail() {
                 {isClaimed && <ClaimedBadge size="md" />}
               </div>
 
-              {(() => {
-                const r = getMockShopRating(shop.id);
-                if (!r) return null;
-                return (
-                  <a
-                    href="#reviews"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    className="mt-1.5 group inline-flex items-center gap-2 rounded-full py-1 pl-0.5 pr-1.5 -ml-0.5 hover:bg-muted/60 active:bg-muted transition-colors"
-                    aria-label={`Rated ${r.average.toFixed(1)} out of 5, ${r.count} reviews — jump to reviews`}
-                  >
-                    <RatingStars value={r.average} size="sm" showValue count={r.count} />
-                    <span className="text-[11px] font-semibold text-primary inline-flex items-center gap-0.5">
-                      {t('reviews.jumpCta') || 'See reviews'}
-                      <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                    </span>
-                  </a>
-                );
-              })()}
+              <ShopRatingJump shopId={shop.id} label={t('reviews.jumpCta') || 'See reviews'} />
+
 
 
               {/* Clickable category chips */}
@@ -773,3 +754,26 @@ function DetailRow({ icon, label, value }: { icon: React.ReactNode; label: strin
     </div>
   );
 }
+
+function ShopRatingJump({ shopId, label }: { shopId: string; label: string }) {
+  const { data: r } = useShopRating(shopId);
+  if (!r) return null;
+  return (
+    <a
+      href="#reviews"
+      onClick={(e) => {
+        e.preventDefault();
+        document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }}
+      className="mt-1.5 group inline-flex items-center gap-2 rounded-full py-1 pl-0.5 pr-1.5 -ml-0.5 hover:bg-muted/60 active:bg-muted transition-colors"
+      aria-label={`Rated ${r.average.toFixed(1)} out of 5, ${r.count} reviews — jump to reviews`}
+    >
+      <RatingStars value={r.average} size="sm" showValue count={r.count} />
+      <span className="text-[11px] font-semibold text-primary inline-flex items-center gap-0.5">
+        {label}
+        <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+      </span>
+    </a>
+  );
+}
+
