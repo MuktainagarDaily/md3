@@ -182,7 +182,7 @@ export function EntityCard({
               return (
                 <button key={a.key} type="button" onClick={a.onClick} {...commonProps}>
                   {a.icon}
-                  {a.label}
+                  <span className="truncate">{a.label}</span>
                 </button>
               );
             })}
