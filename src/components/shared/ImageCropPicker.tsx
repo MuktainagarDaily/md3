@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import { useT } from '@/i18n';
+import { MAX_UPLOAD_BYTES } from '@/lib/images/imageService';
 
 interface Props {
   onCropComplete: (blob: Blob, previewUrl: string) => void;
@@ -87,11 +88,22 @@ async function cropImageToBlob(
 }
 
 export function ImageCropPicker({
-  onCropComplete, onClear, previewUrl, uploading, maxMB = 5, defaultAspect = 16 / 9,
+  // Default raised from 5 → 15 MB to match the hard app-wide cap enforced by
+  // `imageService.MAX_UPLOAD_BYTES`. Callers can still pass a smaller `maxMB`
+  // for context-specific limits (e.g. claim proofs). The picker will always
+  // additionally clamp to the service-level cap so users see the same 15 MB
+  // limit surfaced inline instead of receiving an async toast from the
+  // uploader.
+  onCropComplete, onClear, previewUrl, uploading, maxMB, defaultAspect = 16 / 9,
 }: Props) {
   const { t } = useT();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [srcUrl, setSrcUrl] = useState<string | null>(null);
+
+  // MPULSE Phase 3 — align picker limit with `MAX_UPLOAD_BYTES` (15 MB) so
+  // the 15 MB error message is shown inline before the upload starts.
+  const HARD_CAP_MB = Math.floor(MAX_UPLOAD_BYTES / (1024 * 1024));
+  const effectiveMaxMB = Math.min(maxMB ?? HARD_CAP_MB, HARD_CAP_MB);
 
   // Aspect is locked to 16:9 to match shop card + shop detail across all devices.
   const [aspectKey, setAspectKey] = useState<AspectKey>('card');
@@ -121,7 +133,13 @@ export function ImageCropPicker({
     setError(null);
     if (!file.type.startsWith('image/')) { setError(t('imageCrop.error.notImage')); return; }
     const mb = file.size / (1024 * 1024);
-    if (mb > maxMB) { setError(t('imageCrop.error.tooLarge', { sizeMB: mb.toFixed(1), maxMB })); return; }
+    if (mb > effectiveMaxMB) {
+      // Inline error mirrors the wording from `imageService.assertUnderCap`
+      // so users see the same "max 15 MB" message before the upload path,
+      // not as an async toast after clicking Save.
+      setError(t('imageCrop.error.tooLarge', { sizeMB: mb.toFixed(1), maxMB: effectiveMaxMB }));
+      return;
+    }
     if (srcUrl) URL.revokeObjectURL(srcUrl);
     const url = URL.createObjectURL(file);
     setSrcUrl(url);

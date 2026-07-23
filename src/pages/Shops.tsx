@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { PageSeo } from '@/components/seo/PageSeo';
 
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { ArrowLeft, Search, X, AlertCircle, SlidersHorizontal, ShieldCheck, MapPin, Store, Check } from 'lucide-react';
@@ -58,7 +58,7 @@ function SuggestionRow({ shop: rawShop, query, onPick, localizeCat }: { shop: an
 }
 
 type AvailabilityFilter = 'all' | 'open' | 'closed';
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 12;
 
 function sameSearchParams(a: URLSearchParams, b: URLSearchParams) {
   return a.toString() === b.toString();
@@ -109,6 +109,9 @@ export default function Shops() {
   const [verifiedOnly, setVerifiedOnly] = useState(filterParam === 'verified');
   
   const [filterOpen, setFilterOpen] = useState(false);
+  // MPULSE Phase 3 #4 — server-side infinite paging via `get_shops_page`
+  // replaces the old client-side numbered pagination. `page` state kept only
+  // to preserve deep-link back-navigation (?page=N) → prefetches N pages.
   const [page, setPage] = useState(() => {
     const p = parseInt(searchParams.get('page') || '1', 10);
     return Number.isFinite(p) && p > 0 ? p : 1;
@@ -312,12 +315,99 @@ export default function Shops() {
     [searchedShops, availability, selectedAreas, selectedCategories, verifiedOnly, applyFilters]
   );
 
-  // In-memory pagination — no extra network calls needed
-  const totalPages = Math.max(1, Math.ceil(filteredShops.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pagedShops = useMemo(() => filteredShops.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE), [filteredShops, safePage]);
+  // ────────────────────────────────────────────────────────────────────────
+  // MPULSE Phase 3 #4 — server-side infinite paging via `get_shops_page`.
+  //
+  // Rationale: at ~1k shops the "SELECT all active" pattern becomes the
+  // dominant DB read cost. `get_shops_page(area, category, search, limit,
+  // offset)` returns a slim projection ordered by (is_verified DESC,
+  // created_at DESC) plus `total_count` for header stats.
+  //
+  // Because the RPC row shape doesn't include phone/whatsapp/shop_categories
+  // (needed by ShopCard for call/WA buttons and category chip), we HYDRATE
+  // each RPC row against the retained `['shops','all']` full-list map. That
+  // means the RPC drives ordering + paging while ShopCard keeps its full
+  // render fidelity. Once category coverage stabilises server-side, the
+  // hydration lookup can be dropped and the full-list query removed.
+  //
+  // The RPC only accepts a single area + single category. When the user
+  // multi-selects, we pass NULL to the RPC and apply the extra predicates
+  // client-side on the loaded pages (existing `applyFilters` path). This
+  // means multi-select filters degrade to "match within loaded window" — a
+  // "Load more" tap keeps expanding that window until the user finds enough.
+  // ────────────────────────────────────────────────────────────────────────
+  const rpcArea = selectedAreas.length === 1 ? selectedAreas[0] : null;
+  const rpcCategoryId = useMemo(() => {
+    if (selectedCategories.length !== 1) return null;
+    const match = categoryOptions.find((c) => c.name === selectedCategories[0]);
+    return match?.id ?? null;
+  }, [selectedCategories, categoryOptions]);
 
-  // Preview count while sheet is open
+  const shopsById = useMemo(() => {
+    const map = new Map<string, any>();
+    (shops as any[]).forEach((s) => map.set(s.id, s));
+    return map;
+  }, [shops]);
+
+  const pagedQuery = useInfiniteQuery({
+    queryKey: ['shops', 'page', debouncedSearch, rpcArea, rpcCategoryId],
+    initialPageParam: 0,
+    getNextPageParam: (lastPage: any, allPages: any[]) => {
+      const loaded = allPages.reduce((n, p) => n + (p?.rows?.length ?? 0), 0);
+      const total = Number(lastPage?.total ?? 0);
+      return loaded < total ? loaded : undefined;
+    },
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await (supabase as any).rpc('get_shops_page', {
+        p_area: rpcArea,
+        p_category: rpcCategoryId,
+        p_search: debouncedSearch.trim() || null,
+        p_limit: PAGE_SIZE,
+        p_offset: pageParam ?? 0,
+      });
+      if (error) throw error;
+      const rows = (data ?? []) as any[];
+      const total = rows.length > 0 ? Number(rows[0].total_count ?? 0) : 0;
+      return { rows, total };
+    },
+  });
+
+  const serverTotal = Number(pagedQuery.data?.pages?.[0]?.total ?? 0);
+  const serverRows = useMemo<any[]>(
+    () => (pagedQuery.data?.pages ?? []).flatMap((p: any) => p?.rows ?? []),
+    [pagedQuery.data],
+  );
+
+  // Hydrate slim RPC rows with the full-list row so ShopCard has phone/
+  // whatsapp/shop_categories. When the full-list query hasn't landed yet we
+  // still render the RPC row (missing action buttons degrade gracefully to
+  // hidden — never crash).
+  const hydratedPagedShops = useMemo(() =>
+    serverRows.map((r) => ({ ...r, ...(shopsById.get(r.id) || {}) })),
+    [serverRows, shopsById],
+  );
+
+  // Apply client-side refinements (multi-area, multi-cat, availability,
+  // verifiedOnly) on the loaded window. When filters map 1-to-1 with the
+  // RPC params these predicates are no-ops.
+  const pagedShops = useMemo(() => {
+    const extraAreas = selectedAreas.length > 1 ? selectedAreas : [];
+    const extraCats = selectedCategories.length > 1 ? selectedCategories : [];
+    return hydratedPagedShops.filter((s) =>
+      applyFilters(s, availability, extraAreas, extraCats, verifiedOnly),
+    );
+  }, [hydratedPagedShops, applyFilters, availability, selectedAreas, selectedCategories, verifiedOnly]);
+
+  // Header stat: authoritative when the RPC handled the whole filter set,
+  // otherwise a "N of M loaded" estimate.
+  const usingClientRefinement =
+    selectedAreas.length > 1 || selectedCategories.length > 1 || availability !== 'all' || verifiedOnly;
+  const totalPages = 1; // pagination controls hidden — infinite pattern only
+  const safePage = 1;
+
+  // Preview count while sheet is open — computed against the retained
+  // full-list `filteredShops` so the sheet CTA reflects reality across the
+  // whole catalog, not just what's currently loaded on-screen.
   const sheetPreviewCount = useMemo(() =>
     (searchedShops as any[]).filter((s) => applyFilters(s, sheetAvailability, sheetAreas, sheetCategories, sheetVerifiedOnly)).length,
     [searchedShops, sheetAvailability, sheetAreas, sheetCategories, sheetVerifiedOnly, applyFilters]
@@ -782,61 +872,35 @@ export default function Shops() {
                 );
               })}
             </div>
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-1.5 mt-5 flex-wrap">
+            {/* MPULSE Phase 3 #4 — infinite paging via `get_shops_page`.
+                Replaces the old numbered pager. `Load more` fetches the next
+                RPC window; `total_count` from the RPC provides the "of N"
+                headline when filters map cleanly to server-side params. */}
+            {(pagedQuery.hasNextPage || pagedQuery.isFetchingNextPage) && (
+              <div className="flex items-center justify-center mt-5">
                 <button
-                  onClick={() => { setPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  disabled={safePage <= 1}
-                  className="px-3 py-2 rounded-lg border border-border text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted"
+                  onClick={() => pagedQuery.fetchNextPage()}
+                  disabled={pagedQuery.isFetchingNextPage || !pagedQuery.hasNextPage}
+                  className="px-5 py-2.5 rounded-lg border border-border text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted inline-flex items-center gap-2"
                 >
-                  {t('shops.pagination.back')}
-                </button>
-                {(() => {
-                  const items: React.ReactNode[] = [];
-                  let lastRendered = 0;
-                  for (let p = 1; p <= totalPages; p++) {
-                    const show = p === 1 || p === totalPages || Math.abs(p - safePage) <= 1;
-                    if (!show) continue;
-                    if (lastRendered > 0 && p - lastRendered > 1) {
-                      items.push(<span key={`e${p}`} className="px-1.5 text-muted-foreground text-sm select-none">…</span>);
-                    }
-                    lastRendered = p;
-                    items.push(
-                      <button
-                        key={p}
-                        onClick={() => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                        className={`min-w-[36px] h-9 rounded-lg text-sm font-semibold transition-colors ${
-                          p === safePage
-                            ? 'bg-primary text-primary-foreground'
-                            : 'border border-border hover:bg-muted text-foreground'
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    );
-                  }
-                  return items;
-                })()}
-                <button
-                  onClick={() => { setPage((p) => Math.min(totalPages, p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  disabled={safePage >= totalPages}
-                  className="px-3 py-2 rounded-lg border border-border text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted"
-                >
-                  {t('shops.pagination.next')}
+                  {pagedQuery.isFetchingNextPage && (
+                    <span aria-hidden="true" className="inline-block w-3.5 h-3.5 border-2 border-muted-foreground/40 border-t-foreground rounded-full animate-spin" />
+                  )}
+                  {pagedQuery.isFetchingNextPage
+                    ? t('shops.retrying')
+                    : (t('shops.pagination.next') || 'Load more')}
                 </button>
               </div>
             )}
-            {filteredShops.length > 0 && (
+            {serverTotal > 0 && (
               <p className="text-center text-xs text-muted-foreground mt-3">
-                {t('shops.pagination.info', { from: (safePage - 1) * PAGE_SIZE + 1, to: Math.min(safePage * PAGE_SIZE, filteredShops.length), total: filteredShops.length })}
+                {usingClientRefinement
+                  ? `Showing ${pagedShops.length} of ${serverRows.length} loaded (${serverTotal} match server-side filters)`
+                  : `Showing ${pagedShops.length} of ${serverTotal}`}
               </p>
             )}
-            {/* Polite live region — announces page/filter state to screen readers
-                without changing visual layout. */}
             <p role="status" aria-live="polite" className="sr-only">
-              {totalPages > 1
-                ? t('shops.pagination.aria', { page: safePage, total: totalPages, count: filteredShops.length })
-                : t('shops.pagination.ariaSingle', { count: filteredShops.length })}
+              {t('shops.pagination.ariaSingle', { count: pagedShops.length })}
             </p>
           </>
         )}

@@ -1,4 +1,5 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import { initWebVitals } from '@/lib/perf/webVitals';
 import { PageSeo } from '@/components/seo/PageSeo';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -62,6 +63,11 @@ export default function Home() {
   const localizeCat = useLocalizeCategoryName();
   const searchRef = useRef<HTMLInputElement>(null);
   const categorySectionRef = useRef<HTMLElement>(null);
+
+  // MPULSE Phase 3 #4 — capture LCP/FCP/INP/CLS on Home so the ShopList
+  // ("Recently Added") image priority + compression changes can be regression-
+  // checked. Logs to console; sinks can be plugged in later.
+  useEffect(() => { initWebVitals(); }, []);
 
   const { data: categories = [], isLoading: catsLoading } = useQuery({
     queryKey: ['categories'],
