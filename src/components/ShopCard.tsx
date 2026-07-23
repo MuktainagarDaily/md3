@@ -143,7 +143,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
     actions.push({
       key: 'call',
       label: t('shop.call'),
-      icon: <Phone className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
+      icon: <Phone className="w-3.5 h-3.5 shrink-0" />,
       href: `tel:${shop.phone}`,
       ariaLabel: `${t('shop.call')} ${shop.name} ${shop.phone}`,
       style: { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' },
@@ -161,7 +161,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
     actions.push({
       key: 'whatsapp',
       label: t('shop.whatsapp'),
-      icon: <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
+      icon: <MessageCircle className="w-3.5 h-3.5 shrink-0" />,
       href: `https://wa.me/${waNumber}`,
       external: true,
       ariaLabel: `${t('shop.whatsapp')} ${shop.name}`,
@@ -177,7 +177,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
     actions.push({
       key: 'maps',
       label: t('shop.maps'),
-      icon: <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
+      icon: <MapPin className="w-3.5 h-3.5 shrink-0" />,
       href: mapsUrl,
       external: true,
       ariaLabel: `${t('shop.directions')} ${shop.name}`,
