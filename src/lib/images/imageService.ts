@@ -22,12 +22,23 @@ import {
 } from '@/lib/storageNaming';
 import { supabase } from '@/integrations/supabase/client';
 
-// Defaults chosen to match every current call site so behaviour is unchanged
-// when a site migrates to this service.
-export const DEFAULT_SHOP_MAX_WIDTH = 800;
-export const DEFAULT_SHOP_QUALITY = 0.75;
+// MPULSE Phase 2 #1 — raised defaults so hero images stay sharp on retina
+// while still landing well under 200 KB WebP. Any upload larger than
+// MAX_UPLOAD_BYTES is rejected up front to keep the browser encode step
+// (and mobile memory) sane.
+export const DEFAULT_SHOP_MAX_WIDTH = 1600;
+export const DEFAULT_SHOP_QUALITY = 0.80;
 export const DEFAULT_CLAIM_MAX_WIDTH = 1600;
 export const DEFAULT_CLAIM_QUALITY = 0.82;
+export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB — hard cap before compression
+
+function assertUnderCap(file: File | Blob) {
+  const size = (file as File).size ?? (file as Blob).size ?? 0;
+  if (size > MAX_UPLOAD_BYTES) {
+    const mb = (size / (1024 * 1024)).toFixed(1);
+    throw new Error(`Image too large (${mb} MB). Max ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`);
+  }
+}
 
 export interface UploadShopImageOptions {
   /** Prefix passed to `uploadShopImage`; use `'request'` for pre-approval flows. */
@@ -54,6 +65,7 @@ export async function compressAndUploadShopImage(
   shopName: string,
   opts: UploadShopImageOptions = {},
 ): Promise<UploadedImage> {
+  assertUnderCap(file);
   const compressed = await compressImage(
     file as File,
     opts.maxWidth ?? DEFAULT_SHOP_MAX_WIDTH,
@@ -73,6 +85,7 @@ export async function uploadClaimProofImage(
   file: File | Blob,
   userId: string,
 ): Promise<UploadedImage> {
+  assertUnderCap(file);
   const blob = await compressImage(
     file as File,
     DEFAULT_CLAIM_MAX_WIDTH,

@@ -17,7 +17,7 @@ import { uploadShopImage, removeShopImageQuiet } from '@/lib/storageNaming';
 import { extractStoragePath } from '@/components/admin/adminHelpers';
 import { isValidIndianPhone } from '@/lib/utils';
 import { updateShopWithConcurrency, pickOwnerEditable } from '@/lib/shopConcurrency';
-import { useRealtimeRow, useRealtimeChannel } from '@/hooks/useRealtime';
+import { useRealtimeChannel } from '@/hooks/useRealtime';
 
 import { useT } from '@/i18n';
 
@@ -63,48 +63,37 @@ export default function MyShop() {
   const selectedId = params.get('id') || ownedShops?.[0]?.id || null;
   const shop = useMemo(() => ownedShops?.find((s: any) => s.id === selectedId), [ownedShops, selectedId]);
 
-  // Realtime: refresh owned shop data when the row changes (e.g. admin edits, multi-device).
-  // Merges the fresh row into cache instead of refetching — keeps UI instant.
-  useRealtimeRow<any>(
-    {
-      channelName: `my-shop-${selectedId}-${user?.id}`,
-      table: 'shops',
-      event: 'UPDATE',
-      filter: selectedId ? `id=eq.${selectedId}` : undefined,
-      enabled: !!selectedId && !!user?.id,
-      onChange: (payload) => {
-        const fresh = payload.new as any;
-        if (!fresh || !user?.id) return;
-        qc.setQueryData(['my-shops', user.id], (old: any[] | undefined) =>
-          old ? old.map((s) => (s.id === fresh.id ? { ...s, ...fresh } : s)) : old
-        );
-      },
-    },
-    [selectedId, user?.id],
-  );
-
-  // Realtime: keep the requests list fresh when admins approve/reject.
-  useRealtimeRow(
-    {
-      channelName: `my-requests-${user?.id}`,
-      table: 'shop_requests',
-      filter: user?.id ? `submitter_user_id=eq.${user.id}` : undefined,
-      enabled: !!user?.id,
-      onChange: () => {
-        if (user?.id) qc.invalidateQueries({ queryKey: ['my-requests', user.id] });
-      },
-    },
-    [user?.id],
-  );
-
-  // Realtime: notify the user when an admin revokes their ownership
-  // or assigns a new shop to them. One channel, two subscriptions — the
-  // Sentinel-protected ownership-revoke toast message routing is preserved
-  // one-for-one (shop_owners must keep REPLICA IDENTITY FULL for this).
+  // MPULSE Phase 2 #10 — collapse all three postgres_changes subscriptions
+  // (shops UPDATE, shop_requests INSERT/UPDATE, shop_owners INSERT/DELETE)
+  // onto ONE multiplexed channel per user. Cuts realtime socket cost 3× on
+  // this page and removes the ordering ambiguity of three separate channel
+  // lifecycles fighting during route changes.
+  //
+  // Sentinel note: shop_owners still requires REPLICA IDENTITY FULL for the
+  // ownership-revoke toast filter to see `user_id`. Payload shape is unchanged.
   useRealtimeChannel(
-    `my-ownership-${user?.id}`,
+    `my-shop-multiplex-${user?.id}-${selectedId ?? 'none'}`,
     user?.id
       ? [
+          {
+            table: 'shops',
+            event: 'UPDATE',
+            filter: selectedId ? `id=eq.${selectedId}` : undefined,
+            onChange: (payload) => {
+              const fresh = (payload as any).new;
+              if (!fresh || !user?.id) return;
+              qc.setQueryData(['my-shops', user.id], (old: any[] | undefined) =>
+                old ? old.map((s) => (s.id === fresh.id ? { ...s, ...fresh } : s)) : old
+              );
+            },
+          },
+          {
+            table: 'shop_requests',
+            filter: `submitter_user_id=eq.${user.id}`,
+            onChange: () => {
+              qc.invalidateQueries({ queryKey: ['my-requests', user.id] });
+            },
+          },
           {
             table: 'shop_owners',
             event: 'DELETE',
@@ -129,8 +118,9 @@ export default function MyShop() {
         ]
       : [],
     { enabled: !!user?.id },
-    [user?.id],
+    [user?.id, selectedId],
   );
+
 
 
   if (loading) return <Centered>{t('common.loading')}</Centered>;

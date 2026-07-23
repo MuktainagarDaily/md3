@@ -1,19 +1,20 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { PageSeo } from '@/components/seo/PageSeo';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, MapPin, TrendingUp, Store, ShieldCheck, SlidersHorizontal, X, ChevronRight, Sparkles, Check, Phone, MessageCircle } from 'lucide-react';
+import { Search, TrendingUp, Store, ShieldCheck, ChevronRight, Check } from 'lucide-react';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { isShopOpen } from '@/lib/shopUtils';
-import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { SectionIcon, type SectionKey } from '@/components/shared/SectionIcon';
-import { ShopImage } from '@/components/shared/ShopImage';
 import { BannerPopup } from '@/components/banners/BannerPopup';
 import { BannerSlot } from '@/components/banners/BannerSlot';
+import { HomeSearch } from '@/components/home/HomeSearch';
+import { CategoryGrid } from '@/components/home/CategoryGrid';
+import { ShopList } from '@/components/home/ShopList';
 import logoIcon from '@/assets/logo-icon.png';
 import {
   Drawer,
@@ -23,195 +24,16 @@ import {
   DrawerDescription,
 } from '@/components/ui/drawer';
 import { useT } from '@/i18n';
-import { useLocalizeCategoryName, useLocalizedShop, useShopTranslations, useCategoryTranslations } from '@/hooks/useTranslationsCache';
+import { useLocalizeCategoryName, useShopTranslations, useCategoryTranslations } from '@/hooks/useTranslationsCache';
 import { buildShopFuse, fuzzySearchShops } from '@/lib/fuzzySearch';
-import { HighlightedText } from '@/components/shared/HighlightedText';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { logShopEngagement } from '@/lib/engagement';
 
-function HomeSuggestionRow({ shop: rawShop, query, onPick, localizeCat }: { shop: any; query: string; onPick: (path: string) => void; localizeCat: (id: string | null | undefined, fallback: string) => string }) {
-  const shop = useLocalizedShop(rawShop) || rawShop;
-  const sc = rawShop.shop_categories?.[0];
-  const catLabel = sc?.categories?.name ? localizeCat(sc.category_id, sc.categories.name) : null;
-  const shopPath = shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`;
-  const areaLine = [shop.area, shop.sub_area].filter(Boolean).join(', ');
-  return (
-    <div
-      onMouseDown={() => onPick(shopPath)}
-      className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-accent/50 transition-colors border-b border-border/50 last:border-b-0"
-    >
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-foreground truncate">
-          <HighlightedText text={shop.name} query={query} />
-        </p>
-        {areaLine && (
-          <p className="text-xs text-muted-foreground truncate">
-            <HighlightedText text={areaLine} query={query} />
-          </p>
-        )}
-      </div>
-      {catLabel && (
-        <span className="shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-          <HighlightedText text={catLabel} query={query} />
-        </span>
-      )}
-    </div>
-  );
-}
 
 type AvailabilityFilter = 'all' | 'open' | 'closed';
 
-function CategorySkeleton() {
-  return (
-    <div className="grid grid-cols-3 gap-2.5">
-      {[1, 2, 3, 4, 5, 6].map((i) => (
-        <div key={i} className="rounded-xl p-3 border border-border skeleton-shimmer h-[88px]" />
-      ))}
-    </div>
-  );
-}
 
-/** Compact card used in horizontal scroll rows */
-function CompactShopCard({ shop: rawShop, priority = false }: { shop: any; priority?: boolean }) {
-  const navigate = useNavigate();
-  const shop = useLocalizedShop(rawShop) || rawShop;
-  const open = isShopOpen(shop);
-  const [imgError, setImgError] = useState(false);
-  const shopPath = shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`;
-  const { locale } = useT();
-
-  const logEngagement = (type: 'call' | 'whatsapp') => {
-    // Routed through the shared helper so MPULSE Rec #5's 500ms dedupe applies.
-    logShopEngagement(shop.id, type);
-  };
-
-  const waNumber = useMemo(() => {
-    const raw = (shop.whatsapp || shop.phone || '').replace(/\D/g, '');
-    if (raw.length === 10) return `91${raw}`;
-    if (raw.length === 11 && raw.startsWith('0')) return `91${raw.slice(1)}`;
-    if (raw.startsWith('91') && raw.length === 12) return raw;
-    return raw;
-  }, [shop.whatsapp, shop.phone]);
-
-  const allCats = useMemo(() => {
-    const from_sc = (shop.shop_categories || [])
-      .map((sc: any) => sc.categories)
-      .filter(Boolean);
-    if (from_sc.length > 0) return from_sc;
-    if (shop.categories) return [shop.categories];
-    return [];
-  }, [shop]);
-
-  const primaryCatName = allCats[0]?.name as string | undefined;
-
-  return (
-    <button
-      onClick={() => navigate(shopPath)}
-      className="flex flex-col bg-card rounded-xl border border-border hover:border-primary/60 shadow-sm hover:shadow-lg transition-all duration-200 active:scale-[0.97] w-[185px] h-[260px] shrink-0 text-left overflow-hidden group"
-    >
-      {/* Image thumbnail if available */}
-      {shop.image_url && !imgError ? (
-        <div className="relative w-full overflow-hidden" style={{ aspectRatio: '16/9' }}>
-          <ShopImage
-            src={shop.image_url}
-            alt={shop.name}
-            targetWidth={200}
-            loading={priority ? 'eager' : 'lazy'}
-            fetchPriority={priority ? 'high' : undefined}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            onError={() => setImgError(true)}
-          />
-          <div
-            className="absolute inset-x-0 bottom-0 h-12 pointer-events-none"
-            style={{ background: 'linear-gradient(to top, hsl(var(--card)), hsl(var(--card) / 0.4), transparent)' }}
-          />
-          <span
-            role="img"
-            aria-label={open ? 'Open now' : 'Closed'}
-            title={open ? 'Open now' : 'Closed'}
-            className={`group/dot absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full ring-2 ring-card transition-all ${open ? 'animate-pulse-open' : 'opacity-70'}`}
-            style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--muted-foreground))' }}
-          >
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" />
-            <span
-              className="hidden group-hover/dot:inline pr-1.5 text-[9px] font-bold leading-none text-white whitespace-nowrap"
-            >
-              {open ? 'Open' : 'Closed'}
-            </span>
-          </span>
-        </div>
-      ) : (
-        <div
-          className="relative w-full flex items-center justify-center py-4"
-          style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.06), hsl(var(--primary) / 0.02))' }}
-        >
-          <CategoryIcon name={primaryCatName} className="w-8 h-8 text-primary/80" />
-          <span
-            role="img"
-            aria-label={open ? 'Open now' : 'Closed'}
-            title={open ? 'Open now' : 'Closed'}
-            className={`group/dot absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full transition-all ${open ? 'animate-pulse-open' : 'opacity-60'}`}
-            style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--muted-foreground))' }}
-          >
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" />
-            <span className="hidden group-hover/dot:inline pr-1.5 text-[9px] font-bold leading-none text-white whitespace-nowrap">
-              {open ? 'Open' : 'Closed'}
-            </span>
-          </span>
-        </div>
-      )}
-      <div className="flex flex-col gap-1.5 p-3 pt-2 flex-1 min-h-0">
-        <p className={cn("font-bold text-foreground leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-sm" : "text-xs")}>{shop.name}</p>
-        {shop.area && (
-          <p className="text-[10px] text-muted-foreground leading-tight flex items-center gap-1">
-            <MapPin className="w-2.5 h-2.5 shrink-0" />
-            <span className="truncate">{shop.area}</span>
-          </p>
-        )}
-        {(shop.is_verified || shop.is_claimed) && (
-          <div className="flex items-center flex-wrap gap-1">
-            {shop.is_verified && (
-              <span
-                className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none w-fit"
-                style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
-              >
-                <ShieldCheck className="w-2.5 h-2.5" />
-                Verified
-              </span>
-            )}
-            {shop.is_claimed && <ClaimedBadge size="sm" />}
-          </div>
-        )}
-        <div className="flex gap-1.5 w-full mt-auto pt-1.5">
-          {shop.phone && (
-            <a
-              href={`tel:${shop.phone}`}
-              onClick={(e) => { e.stopPropagation(); logEngagement('call'); }}
-              className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
-              style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
-            >
-              <Phone className="w-3 h-3" /> Call
-            </a>
-          )}
-          {(shop.whatsapp || shop.phone) && (
-            <a
-              href={`https://wa.me/${waNumber}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => { e.stopPropagation(); logEngagement('whatsapp'); }}
-              className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-semibold transition-colors hover:opacity-80"
-              style={{ background: 'hsl(var(--whatsapp-soft))', color: 'hsl(var(--whatsapp))' }}
-            >
-              <MessageCircle className="w-3 h-3" /> WhatsApp
-            </a>
-          )}
-        </div>
-      </div>
-    </button>
-  );
-}
 
 
 export default function Home() {
@@ -240,8 +62,6 @@ export default function Home() {
   const localizeCat = useLocalizeCategoryName();
   const searchRef = useRef<HTMLInputElement>(null);
   const categorySectionRef = useRef<HTMLElement>(null);
-  // Track scroll animation frame so rapid toggles don't stack competing scrolls
-  const scrollRafRef = useRef<number | null>(null);
 
   const { data: categories = [], isLoading: catsLoading } = useQuery({
     queryKey: ['categories'],
@@ -631,50 +451,22 @@ export default function Home() {
           </p>
 
           {/* Search Bar */}
-          <form onSubmit={handleSearch} className="relative mb-3">
-            <Search
-              className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none transition-colors ${
-                searchFocused ? 'text-primary' : 'text-muted-foreground'
-              }`}
-            />
-            <input
-              ref={searchRef}
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
-              placeholder={t('home.search.placeholder')}
-              className="w-full pl-10 pr-[88px] py-3.5 rounded-xl text-foreground bg-card text-sm shadow-xl focus:outline-none focus:ring-2 focus:ring-primary/50 transition-shadow"
-              autoComplete="off"
-            />
-            <button
-              type="submit"
-              aria-label={t('shops.searchSubmit')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 font-semibold text-xs sm:text-sm px-3 py-2 rounded-lg transition-colors active:scale-95 whitespace-nowrap"
-              style={{ background: 'hsl(var(--secondary))', color: 'hsl(var(--secondary-foreground))' }}
-            >
-              {t('shops.searchSubmit')}
-            </button>
+          <HomeSearch
+            ref={searchRef}
+            search={search}
+            onSearchChange={setSearch}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+            onSubmit={handleSearch}
+            searchFocused={searchFocused}
+            suggestions={searchSuggestions}
+            localizeCat={localizeCat}
+            onPickSuggestion={(shop, p) => {
+              toast.message(t('home.openingCategory', { name: shop.name }));
+              navigate(p);
+            }}
+          />
 
-            {/* Autocomplete suggestions dropdown */}
-            {searchFocused && searchSuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 bg-card border border-border rounded-xl shadow-2xl z-[999] overflow-hidden max-h-[320px] overflow-y-auto">
-                {searchSuggestions.map((shop: any) => (
-                  <HomeSuggestionRow
-                    key={shop.id}
-                    shop={shop}
-                    query={search}
-                    localizeCat={localizeCat}
-                    onPick={(p) => {
-                      toast.message(t('home.openingCategory', { name: shop.name }));
-                      navigate(p);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </form>
 
           {/* Compact stats ribbon — single scannable line, tappable */}
           {shops.length > 0 && (
@@ -740,23 +532,8 @@ export default function Home() {
 
 
         {/* Recently Added */}
-        {recentShops.length >= 3 && (
-          <section className="mb-6">
-            <div className="flex items-center gap-2 mb-3">
-              <Sparkles className="w-4 h-4 text-primary shrink-0" />
-              <h2 className="text-base sm:text-lg font-bold text-foreground">{t('home.recentlyAdded')}</h2>
-              <span className="text-[10px] font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{t('home.recentlyAdded.badge')}</span>
-            </div>
-            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none -mx-1 px-1 snap-x snap-mandatory">
-              {recentShops.map((shop, idx) => (
-                <div key={shop.id} className="snap-start">
-                  {/* MPULSE Image #1 — LCP hint on first above-the-fold card. */}
-                  <CompactShopCard shop={shop} priority={idx === 0} />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        <ShopList shops={recentShops} />
+
 
         {/* Browse by Section — hub for all content types (shops, bus, schools, …) */}
         <section className="mb-6">
@@ -805,95 +582,18 @@ export default function Home() {
         </section>
 
         {/* Browse by Shop Category (existing — demoted under the Section hub) */}
-        <section id="category-section" ref={categorySectionRef}>
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">{t('home.browseShopCategory')}</h2>
-            </div>
-            {canExpandCats && (
-              <button
-                onClick={() => {
-                  setShowAllCats((prev) => {
-                    const next = !prev;
-                    if (!next) {
-                      // collapsing — debounce: cancel any in-flight scroll request
-                      if (scrollRafRef.current !== null) {
-                        cancelAnimationFrame(scrollRafRef.current);
-                        scrollRafRef.current = null;
-                      }
-                      // wait for DOM to shrink (double rAF) then scroll precisely
-                      scrollRafRef.current = requestAnimationFrame(() => {
-                        scrollRafRef.current = requestAnimationFrame(() => {
-                          scrollRafRef.current = null;
-                          const el = categorySectionRef.current;
-                          if (el) {
-                            const top = el.getBoundingClientRect().top + window.scrollY - 8;
-                            window.scrollTo({ top, behavior: 'smooth' });
-                          } else {
-                            // fallback: section ref unavailable — locate by id, else top
-                            const fallback = document.getElementById('category-section');
-                            if (fallback) {
-                              const top = fallback.getBoundingClientRect().top + window.scrollY - 8;
-                              window.scrollTo({ top, behavior: 'smooth' });
-                            } else {
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }
-                          }
-                        });
-                      });
-                    }
-                    return next;
-                  });
-                }}
-                className="text-xs font-semibold text-primary hover:underline shrink-0 flex items-center gap-0.5"
-              >
-                {showAllCats ? t('home.showLess') : t('home.viewAll')} <ChevronRight className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+        <CategoryGrid
+          ref={categorySectionRef}
+          categories={categories}
+          visibleCategories={visibleCategories}
+          catShopCounts={catShopCounts}
+          showAllCats={showAllCats}
+          onToggleShowAll={() => setShowAllCats((v) => !v)}
+          canExpand={canExpandCats}
+          loading={catsLoading}
+          localizeCat={localizeCat}
+        />
 
-          {catsLoading ? (
-            <CategorySkeleton />
-          ) : sortedCategories.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground text-sm">{t('home.noCategories')}</div>
-          ) : (
-            <>
-              <div className="grid grid-cols-3 gap-2.5">
-                {visibleCategories.map((cat) => {
-                  const count = catShopCounts[cat.id] || 0;
-                  return (
-                    <button
-                      key={cat.id}
-                      onClick={() => {
-                        toast.message(t('home.openingCategory', { name: cat.name }));
-                        navigate(`/shops?category=${encodeURIComponent(cat.name)}`);
-                      }}
-                      className="group relative flex flex-col items-center gap-1.5 bg-card rounded-xl p-2.5 sm:p-3 border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 active:scale-[0.96]"
-                    >
-                      {count > 0 && (
-                        <span
-                          className="absolute top-1 right-1 text-[9px] sm:text-[10px] font-bold min-w-[18px] text-center px-1 sm:px-1.5 py-0.5 rounded-full leading-none"
-                          style={{ background: 'hsl(var(--secondary))', color: 'hsl(var(--secondary-foreground))' }}
-                        >
-                          {count}
-                        </span>
-                      )}
-                      <div
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform duration-200"
-                        style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.12), hsl(var(--primary) / 0.04))' }}
-                      >
-                        <CategoryIcon name={cat.name} className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
-                      </div>
-                      <span className={cn("font-semibold text-foreground text-center leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs")}>
-                        {localizeCat(cat.id, cat.name)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
 
         {/* All Shops CTA */}
         <section className="mt-5">
