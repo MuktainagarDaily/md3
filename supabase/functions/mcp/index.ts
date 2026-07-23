@@ -120,7 +120,7 @@ var get_bus_timetable_default = defineTool4({
 });
 
 // src/lib/mcp/index.ts
-var projectRef = "fhlaqgzensagjangkpop";
+var projectRef = "jfkrlnenrzwdmghsdswv";
 var mcp_default = defineMcp({
   name: "muktainagar-daily-mcp",
   title: "Muktainagar Daily MCP",

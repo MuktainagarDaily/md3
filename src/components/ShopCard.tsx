@@ -9,8 +9,9 @@ import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { EntityCard, type EntityAction } from '@/components/shared/EntityCard';
 import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
-import { RatingBadge } from '@/components/shared/rating/RatingBadge';
+import { RatingInline } from '@/components/shared/rating/RatingInline';
 import { getMockShopRating } from '@/lib/mockReviews';
+
 
 /**
  * ShopCard — thin wrapper over `<EntityCard/>` (Forge Recommendation #10).
@@ -105,6 +106,13 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
     ) : null;
 
   const metaRows: React.ReactNode[] = [];
+  if (rating) {
+    metaRows.push(
+      <div className="mt-0.5">
+        <RatingInline value={rating.average} count={rating.count} size="sm" />
+      </div>,
+    );
+  }
   if (shop.area) {
     metaRows.push(
       <p className="text-xs text-muted-foreground truncate flex items-center gap-1 mt-0.5">
@@ -120,6 +128,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
       </p>,
     );
   }
+
 
   const chips =
     allCats.length > 0 ? (
@@ -214,13 +223,9 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
       meta={metaRows}
       chips={chips}
       rightAdornment={
-        <div className="flex flex-col items-end gap-1">
-          {!showImage && <StatusChip shop={shop} variant="inline" size="sm" />}
-          {rating && (
-            <RatingBadge value={rating.average} count={rating.count} variant="inline" size="sm" />
-          )}
-        </div>
+        !showImage ? <StatusChip shop={shop} variant="inline" size="sm" /> : undefined
       }
+
       actions={actions}
     />
   );

@@ -15,8 +15,9 @@ import { useT } from '@/i18n';
 import { useLocalizedShop } from '@/hooks/useTranslationsCache';
 import { cn } from '@/lib/utils';
 import { logShopEngagement } from '@/lib/engagement';
-import { RatingBadge } from '@/components/shared/rating/RatingBadge';
+import { RatingInline } from '@/components/shared/rating/RatingInline';
 import { getMockShopRating } from '@/lib/mockReviews';
+
 
 export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any; priority?: boolean }) {
   const navigate = useNavigate();
@@ -104,31 +105,31 @@ export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any
       )}
       <div className="flex flex-col gap-1.5 p-3 pt-2 flex-1 min-h-0">
         <p className={cn("font-bold text-foreground leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-sm" : "text-xs")}>{shop.name}</p>
+        {(() => {
+          const rating = getMockShopRating(shop.id);
+          return rating ? <RatingInline value={rating.average} count={rating.count} size="sm" /> : null;
+        })()}
         {shop.area && (
           <p className="text-[10px] text-muted-foreground leading-tight flex items-center gap-1">
             <MapPin className="w-2.5 h-2.5 shrink-0" />
             <span className="truncate">{shop.area}</span>
           </p>
         )}
-        {(() => {
-          const rating = getMockShopRating(shop.id);
-          if (!shop.is_verified && !shop.is_claimed && !rating) return null;
-          return (
-            <div className="flex items-center flex-wrap gap-1">
-              {shop.is_verified && (
-                <span
-                  className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none w-fit"
-                  style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
-                >
-                  <ShieldCheck className="w-2.5 h-2.5" />
-                  Verified
-                </span>
-              )}
-              {shop.is_claimed && <ClaimedBadge size="sm" />}
-              {rating && <RatingBadge value={rating.average} count={rating.count} variant="inline" size="sm" />}
-            </div>
-          );
-        })()}
+        {(shop.is_verified || shop.is_claimed) && (
+          <div className="flex items-center flex-wrap gap-1">
+            {shop.is_verified && (
+              <span
+                className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none w-fit"
+                style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
+              >
+                <ShieldCheck className="w-2.5 h-2.5" />
+                Verified
+              </span>
+            )}
+            {shop.is_claimed && <ClaimedBadge size="sm" />}
+          </div>
+        )}
+
         <div className="flex gap-1.5 w-full mt-auto pt-1.5">
           {shop.phone && (
             <a

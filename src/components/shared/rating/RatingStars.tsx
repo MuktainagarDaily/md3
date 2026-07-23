@@ -68,9 +68,10 @@ export function RatingStars({
               width={px}
               height={px}
               strokeWidth={1.75}
-              style={{ color: 'hsl(var(--primary))', fill: 'hsl(var(--primary))' }}
+              style={{ color: 'hsl(var(--rating))', fill: 'hsl(var(--rating))' }}
             />
           ))}
+
         </span>
       </span>
       {showValue && (

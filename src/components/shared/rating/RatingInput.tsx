@@ -95,9 +95,10 @@ export function RatingInput({
             width={size}
             height={size}
             strokeWidth={1.5}
-            style={{ color: 'hsl(var(--primary))', fill: 'hsl(var(--primary))' }}
+            style={{ color: 'hsl(var(--rating))', fill: 'hsl(var(--rating))' }}
           />
         ))}
+
       </span>
     </div>
   );

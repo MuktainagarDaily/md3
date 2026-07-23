@@ -36,8 +36,9 @@ export function RatingBreakdown({ average, count, distribution, className = '' }
               <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
                 <div
                   className="h-full rounded-full transition-all"
-                  style={{ width: `${w}%`, background: 'hsl(var(--primary))' }}
+                  style={{ width: `${w}%`, background: 'hsl(var(--rating))' }}
                 />
+
               </div>
               <span className="w-8 text-right text-muted-foreground tabular-nums">{c}</span>
             </div>

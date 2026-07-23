@@ -5,7 +5,7 @@ import { useSmartBack } from '@/hooks/useSmartBack';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Phone, MessageCircle, ArrowLeft, MapPin, Clock, Tag, Share2, ShieldCheck, Navigation, Sparkles, BadgePlus } from 'lucide-react';
+import { Phone, MessageCircle, ArrowLeft, MapPin, Clock, Tag, Share2, ShieldCheck, Navigation, Sparkles, BadgePlus, ChevronRight } from 'lucide-react';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import { ClaimShopModal } from '@/components/ClaimShopModal';
@@ -468,7 +468,6 @@ export default function ShopDetail() {
                 {isClaimed && <ClaimedBadge size="md" />}
               </div>
 
-              {/* Rating summary — tap to jump to reviews */}
               {(() => {
                 const r = getMockShopRating(shop.id);
                 if (!r) return null;
@@ -479,13 +478,18 @@ export default function ShopDetail() {
                       e.preventDefault();
                       document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
-                    className="mt-1.5 inline-flex items-center gap-2 rounded-full py-1 pr-2 -ml-0.5 hover:bg-muted/60 transition-colors"
-                    aria-label={`Rated ${r.average.toFixed(1)} out of 5, ${r.count} reviews`}
+                    className="mt-1.5 group inline-flex items-center gap-2 rounded-full py-1 pl-0.5 pr-1.5 -ml-0.5 hover:bg-muted/60 active:bg-muted transition-colors"
+                    aria-label={`Rated ${r.average.toFixed(1)} out of 5, ${r.count} reviews — jump to reviews`}
                   >
                     <RatingStars value={r.average} size="sm" showValue count={r.count} />
+                    <span className="text-[11px] font-semibold text-primary inline-flex items-center gap-0.5">
+                      {t('reviews.jumpCta') || 'See reviews'}
+                      <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </span>
                   </a>
                 );
               })()}
+
 
               {/* Clickable category chips */}
               {allCats.length > 0 && (
@@ -619,6 +623,10 @@ export default function ShopDetail() {
           )}
         </div>
 
+        {/* ── Ratings & Reviews — promoted above the claim/owner CTAs so the
+             single most decision-driving section on a shop page sits within
+             the first scroll on mobile. ── */}
+        <ReviewsSection shopId={shop.id} shopName={shop.name} />
 
         {!isOwner && !isAdmin && !isClaimed && (
           <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-accent/5 to-primary/10 p-4 shadow-soft">
@@ -656,8 +664,7 @@ export default function ShopDetail() {
           </button>
         )}
 
-        {/* ── Ratings & Reviews (UI-only, backend pending) ── */}
-        <ReviewsSection shopId={shop.id} shopName={shop.name} />
+
 
         {/* ── Related Shops (same-category horizontal strip) ── */}
         {(relatedLoading || relatedShops.length > 0) && (

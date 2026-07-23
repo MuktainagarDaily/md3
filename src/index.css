@@ -43,6 +43,11 @@
     --input: 220 15% 88%;
     --ring: 214 85% 40%;
 
+    /* Rating stars — amber gold, matches the 20-year convention (Google/Amazon/Yelp).
+       Never reuse --primary for ratings; primary is reserved for actions. */
+    --rating: 38 92% 55%;
+
+
 
     --radius: 0.75rem;
 
@@ -94,6 +99,9 @@
     --border: 220 15% 26%;
     --input: 220 15% 26%;
     --ring: 214 90% 60%;
+
+    --rating: 42 100% 62%;
+
 
 
     --sidebar-background: 220 24% 10%;
