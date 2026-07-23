@@ -175,7 +175,7 @@ export function EntityCard({
                     {...commonProps}
                   >
                     {a.icon}
-                    {a.label}
+                    <span className="truncate">{a.label}</span>
                   </a>
                 );
               }
