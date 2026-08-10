@@ -18,6 +18,9 @@ import { extractStoragePath } from '@/components/admin/adminHelpers';
 import { isValidIndianPhone } from '@/lib/utils';
 import { updateShopWithConcurrency, pickOwnerEditable } from '@/lib/shopConcurrency';
 import { useRealtimeChannel } from '@/hooks/useRealtime';
+import { AmenitiesPicker, parseAmenities } from '@/components/shared/AmenitiesPicker';
+import { LocationMapPicker, MUKTAINAGAR_CENTER } from '@/components/shared/LocationMapPicker';
+
 
 import { useT } from '@/i18n';
 
@@ -38,7 +41,7 @@ export default function MyShop() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('shop_owners')
-        .select('shop_id, shops(*)')
+        .select('shop_id, shops(*, shop_categories(category_id))')
         .eq('user_id', user!.id);
       if (error) throw error;
       return (data || []).map((r: any) => r.shops).filter(Boolean);
@@ -265,6 +268,14 @@ function RequestRow({ req }: { req: any }) {
 /* ─── Editor ──────────────────────────────────────────────────────── */
 function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
   const { t } = useT();
+  const initialCategoryIds = useMemo(
+    () =>
+      ((shop.shop_categories || []) as any[])
+        .map((sc) => sc?.category_id)
+        .filter(Boolean)
+        .sort(),
+    [shop],
+  );
   const initial = useMemo(() => ({
     name: shop.name || '',
     description: shop.description || '',
@@ -277,8 +288,28 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
     closing_time: shop.closing_time || '',
     is_open: shop.is_open ?? true,
     image_url: shop.image_url || '',
-  }), [shop]);
+    keywords: shop.keywords || '',
+    amenities: parseAmenities(shop.amenities) as string[],
+    latitude: shop.latitude != null ? String(shop.latitude) : '',
+    longitude: shop.longitude != null ? String(shop.longitude) : '',
+    category_ids: initialCategoryIds as string[],
+  }), [shop, initialCategoryIds]);
   const [form, setForm] = useState(initial);
+
+  // Active categories for the owner picker
+  const { data: allCategories = [] } = useQuery({
+    queryKey: ['active-categories'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('categories')
+        .select('id, name, icon')
+        .eq('is_active', true)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
+  });
+
   const [previewOpen, setPreviewOpen] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
   const [localPreview, setLocalPreview] = useState<string>(''); // data URL flash after crop, until upload returns
@@ -313,10 +344,29 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
   }
 
   // Track dirty so the sticky save bar only appears with pending edits.
+  // Arrays (amenities, category_ids) are compared by value — reference
+  // comparison would report "dirty" on every render.
   const dirty = useMemo(() => {
-    return (Object.keys(initial) as (keyof typeof initial)[])
-      .some((k) => (form as any)[k] !== (initial as any)[k] && k !== 'is_open');
+    return (Object.keys(initial) as (keyof typeof initial)[]).some((k) => {
+      if (k === 'is_open') return false;
+      const a = (form as any)[k];
+      const b = (initial as any)[k];
+      if (Array.isArray(a) || Array.isArray(b)) {
+        return [...(a ?? [])].sort().join('|') !== [...(b ?? [])].sort().join('|');
+      }
+      return a !== b;
+    });
   }, [form, initial]);
+
+  function toggleCategory(id: string) {
+    setForm((f) => ({
+      ...f,
+      category_ids: f.category_ids.includes(id)
+        ? f.category_ids.filter((c) => c !== id)
+        : [...f.category_ids, id],
+    }));
+  }
+
 
   // When realtime/refetch brings fresh shop data and the form has no pending edits,
   // sync the form to the latest values so toggles & external updates appear live.
@@ -403,6 +453,17 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
         toast.error(t('myShop.toast.whatsappInvalid'));
         return;
       }
+      if (form.category_ids.length === 0) {
+        toast.error(t('myShop.toast.categoryRequired'));
+        return;
+      }
+      if (form.latitude || form.longitude) {
+        const la = parseFloat(form.latitude), ln = parseFloat(form.longitude);
+        if (isNaN(la) || isNaN(ln) || la < -90 || la > 90 || ln < -180 || ln > 180) {
+          toast.error(t('myShop.toast.locationInvalid'));
+          return;
+        }
+      }
     }
     const rawPatch = retryPatch ?? {
       name: form.name.trim(),
@@ -416,7 +477,12 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
       closing_time: form.closing_time || null,
       is_open: form.is_open,
       image_url: form.image_url || null,
+      keywords: form.keywords.trim() || null,
+      amenities: form.amenities,
+      latitude: form.latitude ? parseFloat(form.latitude) : null,
+      longitude: form.longitude ? parseFloat(form.longitude) : null,
     };
+
     // Defence in depth: even if a future bug adds an admin-only field to the
     // form, strip it before sending so owners can never overwrite moderation
     // state (is_active / is_verified / slug / categories).
@@ -457,9 +523,45 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
     }
     // Merge fresh row into cache so the next save uses the new updated_at.
     patchCache(result.row);
+
+    // Categories live in the `shop_categories` join table — write the diff
+    // separately (never through the owner-editable shop patch).
+    let catFailed = false;
+    if (!retryPatch) {
+      const added = form.category_ids.filter((id) => !initialCategoryIds.includes(id));
+      const removed = initialCategoryIds.filter((id) => !form.category_ids.includes(id));
+      let catError: string | null = null;
+      if (removed.length) {
+        const { error } = await supabase
+          .from('shop_categories')
+          .delete()
+          .eq('shop_id', shop.id)
+          .in('category_id', removed);
+        if (error) catError = error.message;
+      }
+      if (!catError && added.length) {
+        const { error } = await supabase
+          .from('shop_categories')
+          .insert(added.map((category_id) => ({ shop_id: shop.id, category_id })));
+        if (error) catError = error.message;
+      }
+      if (catError) {
+        catFailed = true;
+        setSaveStatus('error');
+        setSaveErr(catError);
+        toast.error(t('myShop.toast.categorySaveFailed'), { description: catError });
+      } else if (added.length || removed.length) {
+        patchCache({ shop_categories: form.category_ids.map((category_id) => ({ category_id })) });
+      }
+    }
+
     lastFailedSavePatch.current = null;
-    setSaveStatus('saved');
-    toast.success(t('myShop.toast.updated'));
+    if (!catFailed) {
+      setSaveStatus('saved');
+      toast.success(t('myShop.toast.updated'));
+    }
+
+
     // Sync image baseline so future image swaps know what to delete.
     oldImageUrlRef.current = patch.image_url || '';
     // Now that the new image_url is persisted, it's safe to delete the
@@ -690,6 +792,57 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
           <Field label={t('myShop.section.description')}>
             <textarea value={form.description} onChange={(e) => set('description', e.target.value)} rows={3} className={inputCls + ' resize-none'} />
           </Field>
+          <Field label={t('myShop.section.keywords')}>
+            <input
+              value={form.keywords}
+              onChange={(e) => set('keywords', e.target.value)}
+              className={inputCls}
+              maxLength={200}
+              placeholder={t('myShop.keywords.placeholder')}
+            />
+            <p className="text-[11px] text-muted-foreground mt-1">{t('myShop.keywords.help')}</p>
+            {form.keywords.trim() && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {form.keywords.split(',').map((k) => k.trim()).filter(Boolean).map((k, i) => (
+                  <span key={`${k}-${i}`} className="text-[11px] px-2 py-0.5 rounded-full bg-muted border border-border font-medium">
+                    {k}
+                  </span>
+                ))}
+              </div>
+            )}
+          </Field>
+        </Section>
+
+        <Section title={t('myShop.section.categories')}>
+          <div className="flex flex-wrap gap-2">
+            {allCategories.map((c: any) => {
+              const selected = form.category_ids.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggleCategory(c.id)}
+                  aria-pressed={selected}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
+                    selected
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background text-foreground border-border hover:border-primary'
+                  }`}
+                >
+                  <span>{c.icon}</span> {c.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-2">
+            {form.category_ids.length === 0
+              ? t('myShop.categories.none')
+              : t('myShop.categories.help')}
+          </p>
+        </Section>
+
+        <Section title={t('myShop.section.amenities')}>
+          <AmenitiesPicker value={form.amenities} onChange={(next) => set('amenities', next)} />
         </Section>
 
         <Section title={t('myShop.section.contact')}>
@@ -715,6 +868,48 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
           <Field label={t('myShop.section.address')}>
             <input value={form.address} onChange={(e) => set('address', e.target.value)} className={inputCls} />
           </Field>
+
+          <Field label={t('myShop.section.mapPin')}>
+            <LocationMapPicker
+              value={
+                form.latitude && form.longitude
+                  ? { lat: parseFloat(form.latitude), lng: parseFloat(form.longitude) }
+                  : null
+              }
+              initialCenter={MUKTAINAGAR_CENTER}
+              height={220}
+              onChange={(c) =>
+                setForm((f) => ({
+                  ...f,
+                  latitude: c.lat.toFixed(6),
+                  longitude: c.lng.toFixed(6),
+                }))
+              }
+              onGeocode={(g) =>
+                setForm((f) => ({
+                  ...f,
+                  address: f.address.trim() ? f.address : g.address,
+                  area: f.area.trim() ? f.area : g.area,
+                }))
+              }
+            />
+            <div className="flex items-center justify-between gap-2 mt-2">
+              <span className="text-[11px] font-mono text-muted-foreground truncate">
+                {form.latitude && form.longitude
+                  ? `📍 ${form.latitude}, ${form.longitude}`
+                  : t('myShop.map.help')}
+              </span>
+              {form.latitude && form.longitude && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, latitude: '', longitude: '' }))}
+                  className="shrink-0 text-xs text-destructive font-semibold hover:opacity-70"
+                >
+                  {t('myShop.map.clear')}
+                </button>
+              )}
+            </div>
+          </Field>
         </Section>
 
         <Section title={t('myShop.section.hours')}>
@@ -723,6 +918,7 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
             <TimePickerField label={t('myShop.section.closingTime')} optional value={form.closing_time} onChange={(v) => set('closing_time', v)} />
           </div>
         </Section>
+
 
         <p className="text-[11px] text-muted-foreground">
           {t('myShop.adminManaged')}

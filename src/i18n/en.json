@@ -792,5 +792,18 @@
   "reviews.signInToReview": "Sign in to review",
   "reviews.signInToHelp": "Sign in to mark reviews as helpful",
   "reviews.cantHelpOwn": "You can't mark your own review as helpful",
-  "rating.outOf5": "{value} out of 5"
+  "rating.outOf5": "{value} out of 5",
+  "myShop.section.keywords": "Keywords",
+  "myShop.keywords.placeholder": "e.g. grocery, medicines, electronics",
+  "myShop.keywords.help": "Separate keywords with commas — helps customers find you in search.",
+  "myShop.section.categories": "Categories",
+  "myShop.categories.help": "Select all categories that fit your shop.",
+  "myShop.categories.none": "Select at least one category.",
+  "myShop.section.amenities": "Amenities & features",
+  "myShop.section.mapPin": "Pin your shop on the map",
+  "myShop.map.help": "Tap the map or drag the pin to set your exact location.",
+  "myShop.map.clear": "Clear",
+  "myShop.toast.categoryRequired": "Select at least one category.",
+  "myShop.toast.locationInvalid": "Map location is invalid.",
+  "myShop.toast.categorySaveFailed": "Could not save categories"
 }

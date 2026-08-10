@@ -792,5 +792,18 @@
   "reviews.anonymous": "मुक्ताईनगर ग्राहक",
   "reviews.signInToReview": "पुनरावलोकनासाठी साइन इन करा",
   "reviews.signInToHelp": "उपयुक्त म्हणून चिन्हांकित करण्यासाठी साइन इन करा",
-  "reviews.cantHelpOwn": "तुम्ही तुमचेच पुनरावलोकन उपयुक्त म्हणून चिन्हांकित करू शकत नाही"
+  "reviews.cantHelpOwn": "तुम्ही तुमचेच पुनरावलोकन उपयुक्त म्हणून चिन्हांकित करू शकत नाही",
+  "myShop.section.keywords": "कीवर्ड",
+  "myShop.keywords.placeholder": "उदा. किराणा, औषधे, इलेक्ट्रॉनिक्स",
+  "myShop.keywords.help": "कीवर्ड स्वल्पविरामाने वेगळे करा — शोधात ग्राहकांना सापडण्यास मदत होते.",
+  "myShop.section.categories": "श्रेणी",
+  "myShop.categories.help": "तुमच्या दुकानाला लागू होणाऱ्या सर्व श्रेणी निवडा.",
+  "myShop.categories.none": "किमान एक श्रेणी निवडा.",
+  "myShop.section.amenities": "सुविधा व वैशिष्ट्ये",
+  "myShop.section.mapPin": "नकाशावर दुकान पिन करा",
+  "myShop.map.help": "नकाशावर टॅप करा किंवा पिन ड्रॅग करून अचूक स्थान निवडा.",
+  "myShop.map.clear": "काढा",
+  "myShop.toast.categoryRequired": "किमान एक श्रेणी निवडा.",
+  "myShop.toast.locationInvalid": "नकाशावरील स्थान अवैध आहे.",
+  "myShop.toast.categorySaveFailed": "श्रेणी जतन करता आल्या नाहीत"
 }

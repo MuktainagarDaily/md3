@@ -49,6 +49,11 @@ export const OWNER_EDITABLE_FIELDS = [
   'closing_time',
   'is_open',
   'image_url',
+  'amenities',
+  'keywords',
+  'latitude',
+  'longitude',
+
 ] as const;
 
 export type OwnerEditableField = (typeof OWNER_EDITABLE_FIELDS)[number];
