@@ -13,13 +13,11 @@ import { z } from "npm:zod@^3.25.76";
 import { createClient } from "npm:@supabase/supabase-js@^2.110.0";
 var SUPABASE_URL = "https://fhlaqgzensagjangkpop.supabase.co";
 var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobGFxZ3plbnNhZ2phbmdrcG9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIxMzU3NzcsImV4cCI6MjA4NzcxMTc3N30.JoeKwYWsW9LoTya_V8eNpJhqnz0wDHa03bXE1KdlvuQ";
-var cached = null;
+var client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false }
+});
 function getSupabase() {
-  if (cached) return cached;
-  cached = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false }
-  });
-  return cached;
+  return client;
 }
 
 // src/lib/mcp/tools/search-shops.ts
