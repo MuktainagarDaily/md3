@@ -20,31 +20,57 @@ import { ListShopModalHost } from "@/components/ListShopModalHost";
 // Code-split routes that are not on the public hot path. The admin subtree,
 // auth flows, account pages, and rarely-hit error pages all become their
 // own chunks so anonymous visitors don't pay for ~30–60 KB of admin JS.
-const AdminLogin        = lazy(() => import("./pages/AdminLogin"));
-const Auth              = lazy(() => import("./pages/Auth"));
-const ResetPassword     = lazy(() => import("./pages/ResetPassword"));
-const MyShop            = lazy(() => import("./pages/MyShop"));
-const SavedShops        = lazy(() => import("./pages/SavedShops"));
-const ErrorRoute        = lazy(() => import("./pages/ErrorRoute"));
-const BusTimetable      = lazy(() => import("./pages/BusTimetable"));
-const Schools           = lazy(() => import("./pages/Schools"));
-const SectionComingSoon = lazy(() => import("./pages/SectionComingSoon"));
-const OAuthConsent      = lazy(() => import("./pages/OAuthConsent"));
+//
+// lazyWithReload: after a new deploy, an open tab can hold an old index.html
+// whose chunk hashes no longer exist ("Failed to fetch dynamically imported
+// module"). Instead of blanking the screen, reload once to fetch the fresh
+// manifest; the sessionStorage flag prevents a reload loop.
+function lazyWithReload<T extends { default: React.ComponentType<unknown> }>(
+  factory: () => Promise<T>,
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      const key = "md_chunk_reload";
+      const alreadyTried = sessionStorage.getItem(key);
+      if (!alreadyTried) {
+        sessionStorage.setItem(key, "1");
+        window.location.reload();
+        // Keep the suspense boundary pending while the reload happens.
+        return new Promise<T>(() => {});
+      }
+      sessionStorage.removeItem(key);
+      throw err;
+    }
+  });
+}
+
+const AdminLogin        = lazyWithReload(() => import("./pages/AdminLogin"));
+const Auth              = lazyWithReload(() => import("./pages/Auth"));
+const ResetPassword     = lazyWithReload(() => import("./pages/ResetPassword"));
+const MyShop            = lazyWithReload(() => import("./pages/MyShop"));
+const SavedShops        = lazyWithReload(() => import("./pages/SavedShops"));
+const ErrorRoute        = lazyWithReload(() => import("./pages/ErrorRoute"));
+const BusTimetable      = lazyWithReload(() => import("./pages/BusTimetable"));
+const Schools           = lazyWithReload(() => import("./pages/Schools"));
+const SectionComingSoon = lazyWithReload(() => import("./pages/SectionComingSoon"));
+const OAuthConsent      = lazyWithReload(() => import("./pages/OAuthConsent"));
 
 // Admin tree — layout + leaf pages.
-const AdminLayout         = lazy(() => import("./components/admin/layout/AdminLayout").then(m => ({ default: m.AdminLayout })));
-const AdminOverview       = lazy(() => import("./pages/admin/Overview"));
-const DirectoryShops      = lazy(() => import("./pages/admin/DirectoryShops"));
-const DirectoryCategories = lazy(() => import("./pages/admin/DirectoryCategories"));
-const DirectoryInbox      = lazy(() => import("./pages/admin/DirectoryInbox"));
-const DirectoryQuality    = lazy(() => import("./pages/admin/DirectoryQuality"));
-const SectionsHub         = lazy(() => import("./pages/admin/SectionsHub"));
-const SectionDetail       = lazy(() => import("./pages/admin/SectionDetail"));
-const MarketingAds        = lazy(() => import("./pages/admin/MarketingAds"));
-const InsightsAnalytics   = lazy(() => import("./pages/admin/InsightsAnalytics"));
-const SystemData          = lazy(() => import("./pages/admin/SystemData"));
-const SystemMarathi       = lazy(() => import("./pages/admin/SystemMarathi"));
-const SystemMcp           = lazy(() => import("./pages/admin/SystemMcp"));
+const AdminLayout         = lazyWithReload(() => import("./components/admin/layout/AdminLayout").then(m => ({ default: m.AdminLayout })));
+const AdminOverview       = lazyWithReload(() => import("./pages/admin/Overview"));
+const DirectoryShops      = lazyWithReload(() => import("./pages/admin/DirectoryShops"));
+const DirectoryCategories = lazyWithReload(() => import("./pages/admin/DirectoryCategories"));
+const DirectoryInbox      = lazyWithReload(() => import("./pages/admin/DirectoryInbox"));
+const DirectoryQuality    = lazyWithReload(() => import("./pages/admin/DirectoryQuality"));
+const SectionsHub         = lazyWithReload(() => import("./pages/admin/SectionsHub"));
+const SectionDetail       = lazyWithReload(() => import("./pages/admin/SectionDetail"));
+const MarketingAds        = lazyWithReload(() => import("./pages/admin/MarketingAds"));
+const InsightsAnalytics   = lazyWithReload(() => import("./pages/admin/InsightsAnalytics"));
+const SystemData          = lazyWithReload(() => import("./pages/admin/SystemData"));
+const SystemMarathi       = lazyWithReload(() => import("./pages/admin/SystemMarathi"));
+const SystemMcp           = lazyWithReload(() => import("./pages/admin/SystemMcp"));
 
 // Render nothing while the lazy chunk downloads. Each page already shows
 // its own skeleton as soon as it mounts, so an extra centered "Loading…"
