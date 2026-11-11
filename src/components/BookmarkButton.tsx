@@ -1,4 +1,4 @@
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bookmark } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { haptic } from '@/lib/uxUtils';
 import { toast } from 'sonner';
 import { useT } from '@/i18n';
+import { isGuestBookmarked, toggleGuestBookmark } from '@/lib/guestBookmarks';
 
 interface Props {
   shopId: string;
@@ -14,12 +15,28 @@ interface Props {
 
 export function BookmarkButton({ shopId, className }: Props) {
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
   const qc = useQueryClient();
-  const { t } = useT();
+  const { t, locale } = useT();
 
-  const { data: isSaved } = useQuery({
+  // Guest bookmark state
+  const [guestSaved, setGuestSaved] = useState(() => (!user ? isGuestBookmarked(shopId) : false));
+
+  useEffect(() => {
+    if (user) return;
+    setGuestSaved(isGuestBookmarked(shopId));
+
+    const handler = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (customEvent.detail?.cleared || customEvent.detail?.shopId === shopId) {
+        setGuestSaved(isGuestBookmarked(shopId));
+      }
+    };
+    window.addEventListener('guest-bookmarks-changed', handler);
+    return () => window.removeEventListener('guest-bookmarks-changed', handler);
+  }, [user, shopId]);
+
+  // Logged-in user bookmark query
+  const { data: dbSaved } = useQuery({
     queryKey: ['bookmark', shopId, user?.id],
     enabled: !!shopId && !!user?.id,
     queryFn: async () => {
@@ -32,7 +49,9 @@ export function BookmarkButton({ shopId, className }: Props) {
     },
   });
 
-  const toggle = useMutation({
+  const isSaved = user ? !!dbSaved : guestSaved;
+
+  const toggleMutation = useMutation({
     mutationFn: async () => {
       if (!user) throw new Error('not-signed-in');
       if (isSaved) {
@@ -51,9 +70,6 @@ export function BookmarkButton({ shopId, className }: Props) {
         return true;
       }
     },
-    // Optimistic UI: flip the local cache immediately so the icon updates
-    // on tap (mobile networks can take 300–800 ms to round-trip). Roll back
-    // on error.
     onMutate: async () => {
       const key = ['bookmark', shopId, user?.id];
       await qc.cancelQueries({ queryKey: key });
@@ -65,7 +81,7 @@ export function BookmarkButton({ shopId, className }: Props) {
       if (ctx?.prev !== undefined) {
         qc.setQueryData(['bookmark', shopId, user?.id], ctx.prev);
       }
-      if (e?.message !== 'not-signed-in') toast.error(t('bookmark.error'));
+      toast.error(t('bookmark.error'));
     },
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['saved-shops', user?.id] });
@@ -79,11 +95,21 @@ export function BookmarkButton({ shopId, className }: Props) {
   const onClick = () => {
     haptic('press');
     if (!user) {
-      const next = `/auth?next=${encodeURIComponent(location.pathname + location.search)}`;
-      navigate(next);
+      const saved = toggleGuestBookmark(shopId);
+      setGuestSaved(saved);
+      qc.invalidateQueries({ queryKey: ['saved-shops', 'guest'] });
+      if (saved) {
+        toast.success(
+          locale === 'mr'
+            ? 'या फोनमध्ये सेव्ह केले! कधीही पाहण्यासाठी सेव्ह दुकाने उघडा.'
+            : 'Saved to this device! View anytime from Saved Shops.'
+        );
+      } else {
+        toast.info(t('bookmark.removed'));
+      }
       return;
     }
-    toggle.mutate();
+    toggleMutation.mutate();
   };
 
   return (

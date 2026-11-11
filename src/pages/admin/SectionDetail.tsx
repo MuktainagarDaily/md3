@@ -2,12 +2,14 @@ import { useParams, Link } from 'react-router-dom';
 import { ADMIN_NAV } from '@/components/admin/layout/adminNav';
 import { BusTimetableTab } from '@/components/admin/BusTimetableTab';
 import { SchoolsTab } from '@/components/admin/SchoolsTab';
+import { GovernmentServicesTab } from '@/components/admin/GovernmentServicesTab';
 import { Construction, ArrowLeft } from 'lucide-react';
 
 /** Pluggable: register a section here to wire its admin UI. */
 const SECTION_COMPONENTS: Record<string, React.ComponentType> = {
   bus: BusTimetableTab,
   schools: SchoolsTab,
+  gov: GovernmentServicesTab,
 };
 
 export default function SectionDetail() {

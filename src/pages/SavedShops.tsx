@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, Search, X, ChevronDown, CheckSquare, Square, Trash2, Loader2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, Search, X, ChevronDown, CheckSquare, Square, Trash2, Loader2, Sparkles } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { ShopCard } from '@/components/ShopCard';
@@ -10,12 +10,15 @@ import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { PageSeo } from '@/components/seo/PageSeo';
 import { isShopOpen } from '@/lib/shopUtils';
 import { toast } from 'sonner';
+import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
+import { getGuestBookmarks, removeGuestBookmark } from '@/lib/guestBookmarks';
 
 type SortKey = 'recent' | 'name' | 'open';
 
 export default function SavedShops() {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const { currentCity, townBrand } = useCity();
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -26,21 +29,22 @@ export default function SavedShops() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState(false);
 
-  useEffect(() => {
-    if (!loading && !user) navigate('/auth?next=/saved-shops', { replace: true });
-  }, [user, loading, navigate]);
-
   const { data: shops, isLoading } = useQuery({
-    queryKey: ['saved-shops', user?.id],
-    enabled: !!user?.id,
+    queryKey: ['saved-shops', user ? user.id : 'guest'],
     queryFn: async () => {
-      const { data: bookmarks, error } = await supabase
-        .from('shop_bookmarks' as any)
-        .select('shop_id, created_at')
-        .eq('user_id', user!.id)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      const ids = (bookmarks ?? []).map((b: any) => b.shop_id);
+      let ids: string[] = [];
+      if (user) {
+        const { data: bookmarks, error } = await supabase
+          .from('shop_bookmarks' as any)
+          .select('shop_id, created_at')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false });
+        if (error) throw error;
+        ids = (bookmarks ?? []).map((b: any) => b.shop_id);
+      } else {
+        ids = getGuestBookmarks();
+      }
+
       if (ids.length === 0) return [];
       const { data: shopRows, error: e2 } = await supabase
         .from('shops')
@@ -87,53 +91,61 @@ export default function SavedShops() {
   };
 
   async function removeSelected() {
-    if (!user || selected.size === 0) return;
+    if (selected.size === 0) return;
     setRemoving(true);
     const ids = Array.from(selected);
-    // Snapshot the rows we are about to delete so the Undo action can
-    // re-insert them with their original created_at preserved (so the
-    // "recently saved" order doesn't get reshuffled by an undo).
-    const { data: snapshot } = await supabase
-      .from('shop_bookmarks' as any)
-      .select('shop_id, created_at')
-      .eq('user_id', user.id)
-      .in('shop_id', ids);
-    const { error } = await supabase
-      .from('shop_bookmarks' as any)
-      .delete()
-      .eq('user_id', user.id)
-      .in('shop_id', ids);
-    setRemoving(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success(t('saved.removed', { count: ids.length }), {
-      action: {
-        label: t('common.undo'),
-        onClick: async () => {
-          const rows = (snapshot ?? []).length > 0
-            ? snapshot!.map((r: any) => ({ user_id: user.id, shop_id: r.shop_id, created_at: r.created_at }))
-            : ids.map((shop_id) => ({ user_id: user.id, shop_id }));
-          const { error: undoErr } = await supabase
-            .from('shop_bookmarks' as any)
-            .insert(rows as any);
-          if (undoErr) { toast.error(undoErr.message); return; }
-          toast.success(t('saved.undoRestored', { count: ids.length }));
-          qc.invalidateQueries({ queryKey: ['saved-shops', user.id] });
+
+    if (user) {
+      // Snapshot the rows we are about to delete so the Undo action can
+      // re-insert them with their original created_at preserved (so the
+      // "recently saved" order doesn't get reshuffled by an undo).
+      const { data: snapshot } = await supabase
+        .from('shop_bookmarks' as any)
+        .select('shop_id, created_at')
+        .eq('user_id', user.id)
+        .in('shop_id', ids);
+      const { error } = await supabase
+        .from('shop_bookmarks' as any)
+        .delete()
+        .eq('user_id', user.id)
+        .in('shop_id', ids);
+      setRemoving(false);
+      if (error) { toast.error(error.message); return; }
+      toast.success(t('saved.removed', { count: ids.length }), {
+        action: {
+          label: t('common.undo'),
+          onClick: async () => {
+            const rows = (snapshot ?? []).length > 0
+              ? snapshot!.map((r: any) => ({ user_id: user.id, shop_id: r.shop_id, created_at: r.created_at }))
+              : ids.map((shop_id) => ({ user_id: user.id, shop_id }));
+            const { error: undoErr } = await supabase
+              .from('shop_bookmarks' as any)
+              .insert(rows as any);
+            if (undoErr) { toast.error(undoErr.message); return; }
+            toast.success(t('saved.undoRestored', { count: ids.length }));
+            qc.invalidateQueries({ queryKey: ['saved-shops', user.id] });
+          },
         },
-      },
-      duration: 7000,
-    });
-    qc.invalidateQueries({ queryKey: ['saved-shops', user.id] });
+        duration: 7000,
+      });
+      qc.invalidateQueries({ queryKey: ['saved-shops', user.id] });
+    } else {
+      ids.forEach((id) => removeGuestBookmark(id));
+      setRemoving(false);
+      toast.success(t('saved.removed', { count: ids.length }));
+      qc.invalidateQueries({ queryKey: ['saved-shops', 'guest'] });
+    }
     exitSelect();
   }
 
   return (
     <div className="min-h-screen bg-background">
-      <PageSeo title="Saved Shops — Muktainagar Daily" path="/saved-shops" noindex />
+      <PageSeo title={`Saved Shops — ${townBrand}`} path="/saved-shops" noindex />
 
-      <header className="bg-primary text-primary-foreground px-4 py-3 sticky top-0 z-10 shadow-md">
+      <header className="bg-primary text-primary-foreground px-4 py-3 sticky top-0 z-40 shadow-md">
         <div className="max-w-lg mx-auto flex items-center gap-3">
           <button
-            onClick={() => (selectMode ? exitSelect() : navigate('/'))}
+            onClick={() => (selectMode ? exitSelect() : navigate(`/${currentCity.slug}`))}
             className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors shrink-0"
             aria-label={selectMode ? t('saved.cancelSelection') : t('common.back')}
           >
@@ -207,6 +219,28 @@ export default function SavedShops() {
       )}
 
       <main className="max-w-lg mx-auto px-4 py-4 pb-32 space-y-3">
+        {!user && (
+          <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-primary font-bold text-xs">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>{locale === 'mr' ? 'या डिव्हाइसवर सेव्ह केलेली दुकाने' : 'Saved on this device'}</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
+                {locale === 'mr'
+                  ? 'सर्व डिव्हाइसवर सिंक करण्यासाठी व कधीही न गमावण्यासाठी साइन इन करा.'
+                  : 'Sign in to sync your bookmarks across all your devices.'}
+              </p>
+            </div>
+            <button
+              onClick={() => navigate('/auth?next=/saved-shops')}
+              className="shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-xs"
+            >
+              {locale === 'mr' ? 'साइन इन' : 'Sign in'}
+            </button>
+          </div>
+        )}
+
         {isLoading || loading ? (
           <p className="text-sm text-muted-foreground text-center py-8">{t('common.loading')}</p>
         ) : !shops || shops.length === 0 ? (

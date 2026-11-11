@@ -44,6 +44,15 @@
 | `SpeedShopModal.tsx` | Rapid field-capture multi-shop draft tool | `onClose`, `onDone` | `AdminDashboard` |
 | `adminHelpers.ts` | Shared utils (`inputCls`, `normalizeWhatsApp`, `isValidPhone`, `extractStoragePath`) | – | Most admin modals |
 
+### `src/components/admin/layout/`
+
+| File | Purpose | Key props | Used by |
+|---|---|---|---|
+| `AdminLayout.tsx` | Main responsive admin layout shell with header, sidebar trigger, and outlet | – | `/admin/*` route tree |
+| `AdminSidebar.tsx` | Collapsible sidebar navigation grouped by functional hubs | – | `AdminLayout` |
+| `BranchTabs.tsx` | Secondary horizontal sub-tab bar for leaves within an active hub | – | `AdminLayout` |
+| `adminNav.ts` | Single source of truth defining hubs, sections, routes, and badge counters | – | `AdminLayout`, `AdminSidebar`, `BranchTabs` |
+
 ### `src/components/admin/_shared/`
 
 | File | Purpose | Used by |
@@ -92,13 +101,37 @@
 | `StatusChip.tsx` | Open/closed chip with "Closes in N min" | `shop`, `variant?`, `size?` | `ShopCard` |
 | `TimePickerField.tsx` | HH:MM input + 15-min preset buttons | `label`, `value`, `onChange`, `id?` | All shop forms, `MyShop` |
 | `TranslateAllButton.tsx` | Batch EN→MR translate with progress (module-level state broadcast) | `pairs`, `className?` | `RequestListingModal`, `ShopModal`, `SpeedShopModal` |
+| `Footer.tsx` | Responsive, theme-tailored footer with localized copyright and Vibe Forge credit ([https://vibe-forge.in/](https://vibe-forge.in/)) | `className?`, `hideBorder?` | `Home`, `Shops`, `BusTimetable`, `Schools`, `Mess`, `PG` |
+| `MultiImageCropPicker.tsx` | Multi-photo crop and upload component with primary cover tag and deletion | `photos`, `onChange`, `entityType?` | `RequestListingModal`, `ShopModal`, `SchoolModal` |
+| `LocationPill.tsx` | Interactive town/village header chip displaying active location context | `className?` | `Home`, header bars |
+| `CityPickerModal.tsx` | Modal dialog for town and village selection with search, district chips, and GPS locator | `open`, `onClose` | `Home`, `LocationPill`, `UserMenuDrawer`, `Mess`, `PG` |
+| `EntityCard.tsx` | Slot-based shared card primitive for shops, schools, and future verticals | `image?`, `title`, `titleIcon?`, `meta?`, `chips?`, `actions?` | `ShopCard`, `Schools` |
+| `SectionIcon.tsx` | Inline SVG icon mapping for sections | `name`, `className?` | `Home`, `SectionsHub` |
+
+## `src/components/reviews/`
+
+| File | Purpose | Key props | Used by |
+|---|---|---|---|
+| `ShopReviewsSection.tsx` | Comprehensive reviews widget on shop detail with rating breakdown and list | `shopId`, `shopName` | `ShopDetail.tsx` |
+| `WriteReviewModal.tsx` | Review and rating submission dialog with 5-star picker and validation | `shopId`, `shopName`, `open`, `onOpenChange`, `onSuccess` | `ShopReviewsSection.tsx` |
+
+## `src/components/shared/rating/`
+
+| File | Purpose | Key props |
+|---|---|---|
+| `RatingBadge.tsx` | Compact numeric score badge with star icon | `rating`, `size?` |
+| `RatingBreakdown.tsx` | 5-star bar distribution widget | `breakdown`, `totalReviews` |
+| `RatingInline.tsx` | Inline star display with review count | `rating`, `reviewCount`, `size?` |
+| `RatingInput.tsx` | Interactive clickable 1-5 star input | `value`, `onChange` |
+| `RatingStars.tsx` | Read-only SVG stars with fractional fill support | `rating`, `size?`, `className?` |
 
 ## Hooks (`src/hooks/`)
 
 | Hook | Purpose |
 |---|---|
 | `useAuth` (`useAuth.tsx`) | AuthProvider context; exposes `user`, `roles`, `isAdmin`, `isShopkeeper`, `loading`, `rolesLoading`, plus `signIn`/`signUp`/`signOut`/`resetPassword`/`updatePassword`/`refreshRoles` |
-| `useBanners` (`useBanners.ts`) | Live banner query per placement; respects ads-enabled flag chain |
+| `useCity` (`useCity.tsx`) | CityProvider context; manages active town (`currentCity`), satellite village (`currentVillage`), dynamic branding (`townBrand`), title generator, and location switcher |
+| `useBanners` (`useBanners.ts`) | Live banner query per placement; respects ads-enabled flag chain and city targeting |
 | `useDebouncedValue` | Generic debounce |
 | `useFuzzySearch` (Phase 1, Forge #5) | Wraps `buildShopFuse` + `fuzzySearchShops` + debounce |
 | `useUrlFilters` (Phase 1, Forge #5) | Typed helpers on `useSearchParams` — `get`, `getAll`, `patch`, `toggle`, `clear` |

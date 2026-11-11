@@ -9,7 +9,7 @@
  *      users/devices. First user to translate a phrase pays the MyMemory
  *      call; everyone after that gets it free. RLS lets anon+auth read,
  *      insert, and bump hit_count.
- *   4. **MyMemory API** — last resort.
+ *   4. **MyMemory API** — last resort (50,000 chars/day tier unlocked via &de=).
  *
  * Pending-promise dedupe prevents duplicate concurrent requests for the
  * same phrase within a single tab.
@@ -24,6 +24,34 @@ type Direction = 'en|mr' | 'mr|en';
 
 let memCache: Map<string, string> | null = null;
 const pending = new Map<string, Promise<string>>();
+let quotaExceededFlag = false;
+
+/** Check if MyMemory API reported a quota or rate limit during this session. */
+export function isQuotaExceeded(): boolean {
+  return quotaExceededFlag;
+}
+
+/** Reset quota exceeded state (e.g. before starting a fresh backfill run). */
+export function resetQuotaExceeded(): void {
+  quotaExceededFlag = false;
+}
+
+/** Clear in-memory and pending caches (useful for testing or cache reset). */
+export function clearMemoryCache(): void {
+  if (memCache) memCache.clear();
+  pending.clear();
+}
+
+/** Check if a text is a corrupt API warning or quota exceeded message. */
+export function isWarningText(text: string): boolean {
+  if (!text) return false;
+  return (
+    /^MYMEMORY WARNING/i.test(text) ||
+    /LIMIT EXCEEDED/i.test(text) ||
+    /FREE TRANSLATIONS/i.test(text) ||
+    /INVALID EMAIL/i.test(text)
+  );
+}
 
 function normalize(s: string): string {
   return s.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -42,7 +70,11 @@ function loadCache(): Map<string, string> {
     const raw = localStorage.getItem(CACHE_KEY);
     if (raw) {
       const obj = JSON.parse(raw) as Record<string, string>;
-      Object.entries(obj).forEach(([k, v]) => memCache!.set(k, v));
+      Object.entries(obj).forEach(([k, v]) => {
+        if (v && !isWarningText(v)) {
+          memCache!.set(k, v);
+        }
+      });
     }
   } catch {
     /* corrupt cache — ignore */
@@ -67,6 +99,7 @@ function persistCache() {
 }
 
 function storeLocal(k: string, value: string) {
+  if (!value || isWarningText(value)) return;
   const cache = loadCache();
   cache.set(k, value);
   persistCache();
@@ -75,17 +108,24 @@ function storeLocal(k: string, value: string) {
 function decodeEntities(s: string): string {
   return s
     .replace(/&#39;/g, "'")
+    .replace(/&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ');
 }
 
 /** Synchronous cache check (no network). Returns null on miss. */
 export function getCachedTranslation(text: string, dir: Direction = 'en|mr'): string | null {
   const k = cacheKey(text, dir);
   if (!k.endsWith('::') && k.split('::')[1]) {
-    return loadCache().get(k) ?? null;
+    const hit = loadCache().get(k) ?? null;
+    if (hit && isWarningText(hit)) {
+      loadCache().delete(k);
+      return null;
+    }
+    return hit;
   }
   return null;
 }
@@ -101,6 +141,7 @@ async function fetchSharedCache(srcNorm: string, dir: Direction): Promise<string
       .maybeSingle();
     if (error || !data) return null;
     const row = data as unknown as { id: string; translated: string; hit_count: number };
+    if (!row.translated || isWarningText(row.translated)) return null;
     // Best-effort bump; don't block on it.
     void supabase
       .from('translation_cache' as any)
@@ -114,6 +155,7 @@ async function fetchSharedCache(srcNorm: string, dir: Direction): Promise<string
 
 /** Write to the shared DB cache. Fire-and-forget. */
 async function writeSharedCache(srcNorm: string, dir: Direction, translated: string) {
+  if (!translated || isWarningText(translated)) return;
   try {
     await supabase
       .from('translation_cache' as any)
@@ -131,32 +173,57 @@ export async function translate(text: string, dir: Direction = 'en|mr'): Promise
   const k = cacheKey(src, dir);
   const cache = loadCache();
   const hit = cache.get(k);
-  if (hit) return hit;
+  if (hit) {
+    if (isWarningText(hit)) {
+      cache.delete(k);
+    } else {
+      return hit;
+    }
+  }
   if (pending.has(k)) return pending.get(k)!;
 
   const promise = (async () => {
     // Layer 3: shared DB cache
     const shared = await fetchSharedCache(srcNorm, dir);
-    if (shared) {
+    if (shared && !isWarningText(shared)) {
       storeLocal(k, shared);
       return shared;
     }
 
-    // Layer 4: MyMemory API
-    const url = `${ENDPOINT}?q=${encodeURIComponent(src)}&langpair=${dir}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`MyMemory ${res.status}`);
-    const json = (await res.json()) as {
-      responseData?: { translatedText?: string; match?: number };
-      responseStatus?: number;
-    };
-    const raw = json?.responseData?.translatedText || '';
-    const out = decodeEntities(raw);
-    if (out && json?.responseStatus !== 403 && !/^MYMEMORY WARNING/i.test(out)) {
+    // Layer 4: MyMemory API (with &de= to unlock 50,000 characters/day free tier)
+    try {
+      const url = `${ENDPOINT}?q=${encodeURIComponent(src)}&langpair=${dir}&de=admin@muktainagardaily.com`;
+      const res = await fetch(url);
+      if (!res.ok || res.status !== 200) {
+        if (res.status === 403 || res.status === 429) {
+          quotaExceededFlag = true;
+        }
+        return '';
+      }
+      const json = (await res.json()) as {
+        responseData?: { translatedText?: string; match?: number };
+        responseStatus?: number;
+      };
+      if (json?.responseStatus !== 200) {
+        if (json?.responseStatus === 403 || json?.responseStatus === 429) {
+          quotaExceededFlag = true;
+        }
+        return '';
+      }
+      const raw = json?.responseData?.translatedText || '';
+      const out = decodeEntities(raw).trim();
+      if (!out || isWarningText(out)) {
+        if (isWarningText(out)) {
+          quotaExceededFlag = true;
+        }
+        return '';
+      }
       storeLocal(k, out);
       void writeSharedCache(srcNorm, dir, out);
+      return out;
+    } catch {
+      return '';
     }
-    return out;
   })().finally(() => pending.delete(k));
 
   pending.set(k, promise);

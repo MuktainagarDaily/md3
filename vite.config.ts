@@ -34,8 +34,9 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         // Precache the built app shell.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webp,woff2}"],
-        // Don't precache giant prerendered shop HTMLs (we runtime-cache them).
-        globIgnores: ["**/shop/**/index.html"],
+        // Don't precache giant prerendered shop HTMLs (we runtime-cache them),
+        // or social share previews (og-image.png is 1.65 MB and only for external crawlers).
+        globIgnores: ["**/shop/**/index.html", "og-image.png"],
         navigateFallback: "/index.html",
         // Auth/OAuth and admin must always hit the network — never serve stale.
         navigateFallbackDenylist: [
@@ -79,10 +80,11 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
-            // Shop images from Supabase storage.
+            // Shop & banner images from Supabase storage (both raw and transformed).
             urlPattern: ({ url }) =>
               url.hostname.endsWith(".supabase.co") &&
-              url.pathname.includes("/storage/v1/object/public/shop-images/"),
+              (url.pathname.includes("/storage/v1/object/public/shop-images/") ||
+                url.pathname.includes("/storage/v1/render/image/public/shop-images/")),
             handler: "CacheFirst",
             options: {
               cacheName: "shop-images",

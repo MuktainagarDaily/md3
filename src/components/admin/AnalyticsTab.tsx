@@ -1,9 +1,10 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { TrendingUp, Phone, MessageCircle, Download, Upload } from 'lucide-react';
+import { TrendingUp, Phone, MessageCircle, Download, Upload, MapPin } from 'lucide-react';
 import { AnalyticsCsvImportModal } from './AnalyticsCsvImportModal';
 import { downloadCsv } from '@/lib/csvUtils';
+import { useCity } from '@/hooks/useCity';
 
 type DateRange = '7d' | '30d' | 'all';
 const DATE_RANGE_OPTIONS: { label: string; value: DateRange }[] = [
@@ -15,6 +16,8 @@ const DATE_RANGE_OPTIONS: { label: string; value: DateRange }[] = [
 type ShopSort = 'total' | 'call' | 'whatsapp';
 
 export function AnalyticsTab() {
+  const { currentCity, allCities } = useCity();
+  const [selectedCityId, setSelectedCityId] = useState<string>('all');
   const [dateRange, setDateRange] = useState<DateRange>('30d');
   const [shopSort, setShopSort] = useState<ShopSort>('total');
   const [showAnalyticsImport, setShowAnalyticsImport] = useState(false);
@@ -52,18 +55,19 @@ export function AnalyticsTab() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('shops')
-        .select('id, name, area, shop_categories(categories(id, name, icon))');
+        .select('id, name, area, city_id, shop_categories(categories(id, name, icon))');
       if (error) throw error;
       const map = new Map<string, {
         name: string;
         area: string | null;
+        city_id: string | null;
         categories: { id: string; name: string; icon: string }[];
       }>();
       (data || []).forEach((s: any) => {
         const cats = (s.shop_categories || [])
           .map((sc: any) => sc.categories)
           .filter(Boolean) as { id: string; name: string; icon: string }[];
-        map.set(s.id, { name: s.name, area: s.area, categories: cats });
+        map.set(s.id, { name: s.name, area: s.area, city_id: s.city_id, categories: cats });
       });
       return map;
     },
@@ -72,9 +76,17 @@ export function AnalyticsTab() {
 
   const isLoading = rowsLoading || shopsLoading;
 
+  const filteredRows = useMemo(() => {
+    if (selectedCityId === 'all') return rows;
+    return rows.filter((r) => {
+      const shop = shopLookup.get(r.shop_id);
+      return shop && shop.city_id === selectedCityId;
+    });
+  }, [rows, selectedCityId, shopLookup]);
+
   const aggregated = useMemo(() => {
     const map = new Map<string, { name: string; area: string | null; call: number; whatsapp: number; total: number }>();
-    rows.forEach((r) => {
+    filteredRows.forEach((r) => {
       const shop = shopLookup.get(r.shop_id);
       if (!map.has(r.shop_id)) {
         map.set(r.shop_id, { name: shop?.name ?? r.shop_id, area: shop?.area ?? null, call: 0, whatsapp: 0, total: 0 });
@@ -85,7 +97,7 @@ export function AnalyticsTab() {
       e.total += 1;
     });
     return Array.from(map.values());
-  }, [rows, shopLookup]);
+  }, [filteredRows, shopLookup]);
 
   const sortedShops = useMemo(() =>
     [...aggregated].sort((a, b) => b[shopSort] - a[shopSort]),
@@ -94,7 +106,7 @@ export function AnalyticsTab() {
 
   const aggregatedCategories = useMemo(() => {
     const map = new Map<string, { id: string; name: string; icon: string; total: number; call: number; whatsapp: number }>();
-    rows.forEach((r) => {
+    filteredRows.forEach((r) => {
       const cats = shopLookup.get(r.shop_id)?.categories ?? [];
       cats.forEach((cat) => {
         if (!map.has(cat.id)) map.set(cat.id, { id: cat.id, name: cat.name, icon: cat.icon, total: 0, call: 0, whatsapp: 0 });
@@ -105,60 +117,79 @@ export function AnalyticsTab() {
       });
     });
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
-  }, [rows, shopLookup]);
+  }, [filteredRows, shopLookup]);
 
   const { totalCalls, totalWhatsApp } = useMemo(() => {
     let call = 0, wa = 0;
-    for (const r of rows) {
+    for (const r of filteredRows) {
       if (r.event_type === 'call') call++;
       else if (r.event_type === 'whatsapp') wa++;
     }
     return { totalCalls: call, totalWhatsApp: wa };
-  }, [rows]);
+  }, [filteredRows]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-foreground">Engagement Analytics</h2>
-        <div className="flex items-center gap-1.5 bg-card border border-border rounded-lg p-1">
-          {DATE_RANGE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              onClick={() => setDateRange(opt.value)}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                dateRange === opt.value ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        {sortedShops.length > 0 && (
-          <button
-            onClick={() => {
-              const headers = ['Shop Name', 'Area', 'Calls', 'WhatsApp', 'Total'];
-              const csvRows = sortedShops.map((r) => [r.name, r.area ?? '', r.call, r.whatsapp, r.total]);
-              downloadCsv('muktainagar-analytics', headers, csvRows);
-            }}
-            className="flex items-center gap-2 bg-card border border-border text-foreground px-4 py-2 rounded-lg font-semibold text-sm hover:bg-muted transition-colors shrink-0"
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Town scope filter */}
+          <select
+            value={selectedCityId}
+            onChange={(e) => setSelectedCityId(e.target.value)}
+            className="bg-card border border-border rounded-lg text-xs font-semibold px-2.5 py-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
           >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Export CSV</span>
+            <option value="all">🌐 All Towns</option>
+            {allCities.map((c) => (
+              <option key={c.id} value={c.id}>
+                📍 {c.name} {c.name_mr ? `(${c.name_mr})` : ''}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1.5 bg-card border border-border rounded-lg p-1">
+            {DATE_RANGE_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => setDateRange(opt.value)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  dateRange === opt.value ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {sortedShops.length > 0 && (
+            <button
+              onClick={() => {
+                const headers = ['Shop Name', 'Area', 'Calls', 'WhatsApp', 'Total'];
+                const csvRows = sortedShops.map((r) => [r.name, r.area ?? '', r.call, r.whatsapp, r.total]);
+                const filename = `${selectedCityId === 'all' ? 'all-towns' : (allCities.find(c => c.id === selectedCityId)?.slug || 'town')}-analytics`;
+                downloadCsv(filename, headers, csvRows);
+              }}
+              className="flex items-center gap-2 bg-card border border-border text-foreground px-3.5 py-1.5 rounded-lg font-semibold text-xs hover:bg-muted transition-colors shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowAnalyticsImport(true)}
+            className="flex items-center gap-2 bg-card border border-border text-foreground px-3.5 py-1.5 rounded-lg font-semibold text-xs hover:bg-muted transition-colors shrink-0"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Import CSV</span>
           </button>
-        )}
-        <button
-          onClick={() => setShowAnalyticsImport(true)}
-          className="flex items-center gap-2 bg-card border border-border text-foreground px-4 py-2 rounded-lg font-semibold text-sm hover:bg-muted transition-colors shrink-0"
-        >
-          <Upload className="w-4 h-4" />
-          <span className="hidden sm:inline">Import CSV</span>
-        </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <div className="bg-card rounded-xl border border-border px-3 py-3 text-center">
           <TrendingUp className="w-5 h-5 mx-auto mb-1 text-primary" />
-          <div className="text-xl font-bold text-foreground">{rows.length}</div>
+          <div className="text-xl font-bold text-foreground">{filteredRows.length}</div>
           <div className="text-xs text-muted-foreground">Total Taps</div>
         </div>
         <div className="bg-card rounded-xl border border-border px-3 py-3 text-center">

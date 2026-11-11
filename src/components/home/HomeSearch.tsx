@@ -3,12 +3,32 @@
  * Owns the hero search input + autocomplete suggestion list. Parent
  * still owns `search` state, focus flag, submit handler, and suggestion
  * data — this component is purely presentational.
+ *
+ * Implements rotating contextual placeholder hints:
+ *   EN: "Search 'Swami Samarth Mess'...", "Search 'Bus to Jalgaon'...", etc.
+ *   MR: "'स्वामी समर्थ मेस' शोधा…", "'जळगाव बस वेळापत्रक' शोधा…", etc.
+ * Pauses cycling as soon as the user focuses or starts typing.
  */
-import { forwardRef } from 'react';
+import { forwardRef, useState, useEffect, useMemo } from 'react';
 import { Search } from 'lucide-react';
 import { HighlightedText } from '@/components/shared/HighlightedText';
 import { useLocalizedShop } from '@/hooks/useTranslationsCache';
+import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
+
+const ROTATING_HINTS_EN = [
+  "Search 'Swami Samarth Mess'…",
+  "Search 'Bus to Jalgaon'…",
+  "Search 'Boys PG near College'…",
+  "Search 'Kirana & Grocery'…",
+];
+
+const ROTATING_HINTS_MR = [
+  "'स्वामी समर्थ मेस' शोधा…",
+  "'जळगाव बस वेळापत्रक' शोधा…",
+  "'मुलांचे वसतिगृह / पीजी' शोधा…",
+  "'किराणा व जनरल स्टोअर्स' शोधा…",
+];
 
 function HomeSuggestionRow({
   shop: rawShop,
@@ -21,14 +41,16 @@ function HomeSuggestionRow({
   onPick: (path: string) => void;
   localizeCat: (id: string | null | undefined, fallback: string) => string;
 }) {
+  const { currentCity } = useCity();
   const shop = useLocalizedShop(rawShop) || rawShop;
   const sc = rawShop.shop_categories?.[0];
   const catLabel = sc?.categories?.name ? localizeCat(sc.category_id, sc.categories.name) : null;
-  const shopPath = shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`;
+  const shopPath = shop.slug ? `/${currentCity.slug}/shop/${shop.slug}` : `/${currentCity.slug}/shop/${shop.id}`;
   const areaLine = [shop.area, shop.sub_area].filter(Boolean).join(', ');
   return (
     <div
-      onMouseDown={() => onPick(shopPath)}
+      onMouseDown={(e) => { e.preventDefault(); onPick(shopPath); }}
+      onPointerDown={(e) => { e.preventDefault(); onPick(shopPath); }}
       className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-accent/50 transition-colors border-b border-border/50 last:border-b-0"
     >
       <div className="flex-1 min-w-0">
@@ -66,7 +88,23 @@ export const HomeSearch = forwardRef<HTMLInputElement, HomeSearchProps>(function
   { search, onSearchChange, onFocus, onBlur, onSubmit, searchFocused, suggestions, onPickSuggestion, localizeCat },
   ref,
 ) {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const hints = useMemo(() => (locale === 'mr' ? ROTATING_HINTS_MR : ROTATING_HINTS_EN), [locale]);
+  const [hintIndex, setHintIndex] = useState(0);
+
+  useEffect(() => {
+    // Pause rotation when user is focused or typing
+    if (searchFocused || search.length > 0) return;
+
+    const interval = setInterval(() => {
+      setHintIndex((prev) => (prev + 1) % hints.length);
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [searchFocused, search, hints.length]);
+
+  const currentPlaceholder = hints[hintIndex] || t('home.search.placeholder');
+
   return (
     <form onSubmit={onSubmit} className="relative mb-3">
       <Search
@@ -81,7 +119,7 @@ export const HomeSearch = forwardRef<HTMLInputElement, HomeSearchProps>(function
         onChange={(e) => onSearchChange(e.target.value)}
         onFocus={onFocus}
         onBlur={onBlur}
-        placeholder={t('home.search.placeholder')}
+        placeholder={currentPlaceholder}
         className="w-full pl-10 pr-[88px] py-3.5 rounded-xl text-foreground bg-card text-sm shadow-xl focus:outline-none focus:ring-2 focus:ring-primary/50 transition-shadow"
         autoComplete="off"
       />

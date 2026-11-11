@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Banner, BannerPlacement, isBannerLive } from '@/lib/banners/types';
 import { fetchAllBanners, fetchLiveBanners } from '@/lib/banners/store';
 import { adsEnabled, runtimeAdsEnabled } from '@/lib/banners/flags';
+import { useCity } from '@/hooks/useCity';
 
 const EMPTY: Banner[] = [];
 
@@ -39,6 +40,7 @@ export function useAllBanners(): Banner[] {
  *  reach this hook's return value. */
 export function useBannersForPlacement(p: BannerPlacement): Banner[] {
   const runtimeOn = useAdsRuntime();
+  const { currentCity } = useCity();
   const { data } = useQuery({
     queryKey: ['banners', 'live'],
     queryFn: fetchLiveBanners,
@@ -47,8 +49,15 @@ export function useBannersForPlacement(p: BannerPlacement): Banner[] {
     enabled: adsEnabled(),
   });
   return useMemo(
-    () => (runtimeOn && adsEnabled() ? (data ?? EMPTY).filter((b) => b.placement === p && isBannerLive(b)) : EMPTY),
-    [data, p, runtimeOn],
+    () =>
+      runtimeOn && adsEnabled()
+        ? (data ?? EMPTY).filter((b) => {
+            if (b.placement !== p || !isBannerLive(b)) return false;
+            const bCityId = (b as any).target_city_id || (b as any).city_id;
+            return !bCityId || bCityId === currentCity.id;
+          })
+        : EMPTY,
+    [data, p, runtimeOn, currentCity.id],
   );
 }
 

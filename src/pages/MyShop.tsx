@@ -20,15 +20,19 @@ import { updateShopWithConcurrency, pickOwnerEditable } from '@/lib/shopConcurre
 import { useRealtimeChannel } from '@/hooks/useRealtime';
 import { AmenitiesPicker, parseAmenities } from '@/components/shared/AmenitiesPicker';
 import { LocationMapPicker, MUKTAINAGAR_CENTER } from '@/components/shared/LocationMapPicker';
-
-
+import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
+import { MessMenuManager } from '@/components/myshop/MessMenuManager';
+import { PGVacancyManager } from '@/components/myshop/PGVacancyManager';
+import { MessOwnerHub } from '@/components/myshop/MessOwnerHub';
+import { PGOwnerHub } from '@/components/myshop/PGOwnerHub';
 
 const inputCls =
   'w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm transition-shadow';
 
 export default function MyShop() {
   const { user, isShopkeeper, isAdmin, loading } = useAuth();
+  const { currentCity, townBrand } = useCity();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -41,7 +45,7 @@ export default function MyShop() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('shop_owners')
-        .select('shop_id, shops(*, shop_categories(category_id))')
+        .select('shop_id, shops(*, shop_categories(category_id), mess_profiles(*), pg_profiles(*))')
         .eq('user_id', user!.id);
       if (error) throw error;
       return (data || []).map((r: any) => r.shops).filter(Boolean);
@@ -65,6 +69,40 @@ export default function MyShop() {
 
   const selectedId = params.get('id') || ownedShops?.[0]?.id || null;
   const shop = useMemo(() => ownedShops?.find((s: any) => s.id === selectedId), [ownedShops, selectedId]);
+
+  const isMessShop = useMemo(() => {
+    if (!shop) return false;
+    if (shop.mess_profiles) {
+      if (Array.isArray(shop.mess_profiles) && shop.mess_profiles.length > 0) return true;
+      if (!Array.isArray(shop.mess_profiles)) return true;
+    }
+    const n = (shop.name || '').toLowerCase();
+    const nm = (shop.name_mr || '').toLowerCase();
+    return (
+      n.includes('mess') ||
+      n.includes('bhojanalay') ||
+      n.includes('bhojnalay') ||
+      nm.includes('मेस') ||
+      nm.includes('भोजनालय')
+    );
+  }, [shop]);
+
+  const isPGShop = useMemo(() => {
+    if (!shop) return false;
+    if (shop.pg_profiles) {
+      if (Array.isArray(shop.pg_profiles) && shop.pg_profiles.length > 0) return true;
+      if (!Array.isArray(shop.pg_profiles)) return true;
+    }
+    const n = (shop.name || '').toLowerCase();
+    const nm = (shop.name_mr || '').toLowerCase();
+    return (
+      n.includes('pg') ||
+      n.includes('hostel') ||
+      nm.includes('हॉस्टेल') ||
+      nm.includes('वसतिगृह') ||
+      nm.includes('पीजी')
+    );
+  }, [shop]);
 
   // MPULSE Phase 2 #10 — collapse all three postgres_changes subscriptions
   // (shops UPDATE, shop_requests INSERT/UPDATE, shop_owners INSERT/DELETE)
@@ -148,10 +186,10 @@ export default function MyShop() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-muted/40 via-background to-background pb-24">
-      <PageSeo title="My Shop — Muktainagar Daily" path="/my-shop" noindex />
+      <PageSeo title={`My Shop — ${townBrand}`} path="/my-shop" noindex />
 
-      <header className="bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground px-4 py-3 flex items-center gap-2 shadow-md sticky top-0 z-10">
-        <button onClick={() => navigate('/')} className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors" aria-label={t('myShop.back')}>
+      <header className="bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground px-4 py-3 flex items-center gap-2 shadow-md sticky top-0 z-40">
+        <button onClick={() => navigate(`/${currentCity.slug}`)} className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors" aria-label={t('myShop.back')}>
           <ArrowLeft className="w-5 h-5" />
         </button>
         <Store className="w-5 h-5 shrink-0" />
@@ -192,14 +230,91 @@ export default function MyShop() {
                 </div>
               </div>
             )}
-            {shop && <ShopEditor key={shop.id} shop={shop} onSaved={() => qc.invalidateQueries({ queryKey: ['my-shops', user.id] })} />}
-            {shop && <EngagementCard shopId={shop.id} />}
+            {shop && (
+              <>
+                {isMessShop ? (
+                  <>
+                    <MessOwnerHub
+                      shop={shop}
+                      onSaved={() => qc.invalidateQueries({ queryKey: ['my-shops', user?.id] })}
+                    />
+                    <div className="mt-4">
+                      <EngagementCard shopId={shop.id} />
+                    </div>
+                  </>
+                ) : isPGShop ? (
+                  <>
+                    <PGOwnerHub
+                      shop={shop}
+                      onSaved={() => qc.invalidateQueries({ queryKey: ['my-shops', user?.id] })}
+                    />
+                    <div className="mt-4">
+                      <EngagementCard shopId={shop.id} />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <LivingSpecialManagers shop={shop} />
+                    <ShopEditor key={shop.id} shop={shop} onSaved={() => qc.invalidateQueries({ queryKey: ['my-shops', user.id] })} />
+                    <EngagementCard shopId={shop.id} />
+                  </>
+                )}
+              </>
+            )}
           </>
         )}
 
         {/* My Requests — always visible if user has submitted any */}
         <MyRequestsCard requests={myRequests} loading={reqLoading} onListNew={() => navigate('/?list-shop=1')} />
       </div>
+    </div>
+  );
+}
+
+/* ─── Living Special Managers (Mess Menu & PG Vacancy) ────────── */
+function LivingSpecialManagers({ shop }: { shop: any }) {
+  const [activeTab, setActiveTab] = useState<'none' | 'mess' | 'pg'>(() => {
+    const n = (shop.name || '').toLowerCase();
+    const nm = (shop.name_mr || '').toLowerCase();
+    if (n.includes('mess') || nm.includes('मेस') || nm.includes('भोजनालय')) return 'mess';
+    if (n.includes('pg') || n.includes('hostel') || nm.includes('वसतिगृह') || nm.includes('हॉस्टेल')) return 'pg';
+    return 'none';
+  });
+
+  return (
+    <div className="mb-4 space-y-3">
+      <div className="flex items-center gap-2 p-2 rounded-xl bg-card border border-border">
+        <span className="text-[11px] font-bold text-muted-foreground uppercase px-1">
+          Special Features:
+        </span>
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === 'mess' ? 'none' : 'mess')}
+          className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+            activeTab === 'mess'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-muted text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <span>🍲</span>
+          <span>Today's Menu</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === 'pg' ? 'none' : 'pg')}
+          className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all ${
+            activeTab === 'pg'
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'bg-muted text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <span>🛏️</span>
+          <span>PG Vacancies</span>
+        </button>
+      </div>
+
+      {activeTab === 'mess' && <MessMenuManager shopId={shop.id} shopName={shop.name} />}
+      {activeTab === 'pg' && <PGVacancyManager shopId={shop.id} shopName={shop.name} />}
     </div>
   );
 }
@@ -268,6 +383,7 @@ function RequestRow({ req }: { req: any }) {
 /* ─── Editor ──────────────────────────────────────────────────────── */
 function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
   const { t } = useT();
+  const { currentCity } = useCity();
   const initialCategoryIds = useMemo(
     () =>
       ((shop.shop_categories || []) as any[])
@@ -587,18 +703,22 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
     setUploadingImg(true);
     try {
       const compressed = await compressImage(blob as unknown as File);
-      const { publicUrl } = await uploadShopImage(compressed, form.name || shop.name || 'shop');
+      const { publicUrl, isExisting } = await uploadShopImage(compressed, form.name || shop.name || 'shop');
       const prevUrl = oldImageUrlRef.current;
       // Defer deletion until save() persists the new image_url. This avoids
       // leaving the row pointing at a deleted storage file if the user
       // abandons the edit before saving.
-      if (prevUrl && prevUrl !== publicUrl) {
+      if (prevUrl && prevUrl !== publicUrl && !isExisting) {
         pendingImageDeletionsRef.current.push(prevUrl);
       }
       oldImageUrlRef.current = publicUrl;
       set('image_url', publicUrl);
       setLocalPreview('');
-      toast.success(t('myShop.toast.photoUpdated'));
+      if (isExisting) {
+        toast.info(locale === 'mr' ? 'विद्यमान फोटो स्टोरेजमधून लिंक केला आहे.' : 'Existing image found in storage and linked.');
+      } else {
+        toast.success(t('myShop.toast.photoUpdated'));
+      }
     } catch (e: any) {
       toast.error(e?.message || t('request.toast.imageUploadFailed'));
       setLocalPreview('');
@@ -876,7 +996,10 @@ function ShopEditor({ shop, onSaved }: { shop: any; onSaved: () => void }) {
                   ? { lat: parseFloat(form.latitude), lng: parseFloat(form.longitude) }
                   : null
               }
-              initialCenter={MUKTAINAGAR_CENTER}
+              initialCenter={{
+                lat: currentCity?.latitude || MUKTAINAGAR_CENTER.lat,
+                lng: currentCity?.longitude || MUKTAINAGAR_CENTER.lng,
+              }}
               height={220}
               onChange={(c) =>
                 setForm((f) => ({

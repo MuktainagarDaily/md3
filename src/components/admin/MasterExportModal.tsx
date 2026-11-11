@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Download, Database, Store, Tag, Image as ImageIcon, Inbox, KeyRound, CheckCircle2, Loader2, Archive, FileText } from 'lucide-react';
+import { Download, Database, Store, Tag, Image as ImageIcon, Inbox, KeyRound, CheckCircle2, Loader2, Archive, FileText, UtensilsCrossed, BedDouble } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { downloadCsv } from '@/lib/csvUtils';
@@ -15,7 +15,7 @@ import JSZip from 'jszip';
  * CSV download when only one dataset is selected and images are off.
  */
 
-type DatasetKey = 'shops' | 'categories' | 'shop_categories' | 'requests' | 'claims' | 'images';
+type DatasetKey = 'shops' | 'categories' | 'shop_categories' | 'mess_profiles' | 'pg_profiles' | 'requests' | 'claims' | 'images';
 
 interface DatasetMeta {
   key: DatasetKey;
@@ -28,6 +28,8 @@ const DATASETS: DatasetMeta[] = [
   { key: 'shops',           label: 'Shops',            detail: 'All shops with full details, contacts, hours, location', icon: <Store className="w-4 h-4" /> },
   { key: 'categories',      label: 'Categories',       detail: 'All categories with active state',                       icon: <Tag className="w-4 h-4" /> },
   { key: 'shop_categories', label: 'Shop ↔ Category',  detail: 'Mapping rows linking shops to categories',                icon: <Database className="w-4 h-4" /> },
+  { key: 'mess_profiles',   label: 'Mess Profiles',    detail: 'Mess types, monthly rates, thali rates, and tiffin',     icon: <UtensilsCrossed className="w-4 h-4" /> },
+  { key: 'pg_profiles',     label: 'PG & Hostels',     detail: 'Room capacities, vacancies, sharing rates, and deposits', icon: <BedDouble className="w-4 h-4" /> },
   { key: 'requests',        label: 'Listing Requests', detail: 'Pending / approved / rejected submissions',               icon: <Inbox className="w-4 h-4" /> },
   { key: 'claims',          label: 'Ownership Claims', detail: 'Claim status, requested shop, claimant details',          icon: <KeyRound className="w-4 h-4" /> },
   { key: 'images',          label: 'Image Files',      detail: 'Downloads each shop image into a ZIP /images folder',     icon: <ImageIcon className="w-4 h-4" /> },
@@ -71,7 +73,7 @@ export function MasterExportModal({ open, onClose }: { open: boolean; onClose: (
   const [done, setDone] = useState(false);
   const [progress, setProgress] = useState<string>('');
   const [selected, setSelected] = useState<Record<DatasetKey, boolean>>({
-    shops: true, categories: true, shop_categories: true, requests: true, claims: true, images: false,
+    shops: true, categories: true, shop_categories: true, mess_profiles: true, pg_profiles: true, requests: true, claims: true, images: false,
   });
 
   const toggle = (k: DatasetKey) => setSelected((s) => ({ ...s, [k]: !s[k] }));

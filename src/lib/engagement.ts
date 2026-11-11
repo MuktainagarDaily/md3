@@ -15,7 +15,7 @@ import { supabase } from '@/integrations/supabase/client';
  *  normalised to `'maps'` before insert so the DB constraint holds. */
 export type EngagementEventType = 'call' | 'whatsapp' | 'maps';
 
-const DEDUPE_MS = 500;
+const DEDUPE_MS = 1500;
 const recent = new Map<string, number>();
 
 export async function logShopEngagement(

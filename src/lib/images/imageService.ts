@@ -97,8 +97,8 @@ export async function uploadClaimProofImage(
     .from(SHOP_IMAGE_BUCKET)
     .upload(path, blob, { contentType: 'image/webp', upsert: false });
   if (error) throw error;
-  const { data } = supabase.storage.from(SHOP_IMAGE_BUCKET).getPublicUrl(path);
-  return { path, publicUrl: data.publicUrl };
+  // Proof documents are private PII and must only be accessed via signed URLs
+  return { path, publicUrl: '' };
 }
 
 /** Re-export the quiet delete helper so callers can go through one module. */

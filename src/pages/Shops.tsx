@@ -1,15 +1,17 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { PageSeo } from '@/components/seo/PageSeo';
 
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { ArrowLeft, Search, X, AlertCircle, SlidersHorizontal, ShieldCheck, MapPin, Store, Check } from 'lucide-react';
+import { ArrowLeft, Search, X, AlertCircle, SlidersHorizontal, ShieldCheck, MapPin, Store, Check, Plus } from 'lucide-react';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
+import { DesktopNav } from '@/components/DesktopNav';
 import { ShopCard } from '@/components/ShopCard';
-import { isShopOpen } from '@/lib/shopUtils';
+import { Footer } from '@/components/shared/Footer';
+import { isShopOpen, filterRetailShops, isSpecializedCategoryName } from '@/lib/shopUtils';
 import { BannerSlot } from '@/components/banners/BannerSlot';
 import { haptic } from '@/lib/uxUtils';
 import { useInterval } from '@/hooks/useInterval';
@@ -22,20 +24,23 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from '@/components/ui/drawer';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { useT } from '@/i18n';
 import { useLocalizeCategoryName, useShopTranslations, useCategoryTranslations, useLocalizedShop } from '@/hooks/useTranslationsCache';
+import { useCity } from '@/hooks/useCity';
 import { buildShopFuse, fuzzySearchShops } from '@/lib/fuzzySearch';
 import { HighlightedText } from '@/components/shared/HighlightedText';
 
-function SuggestionRow({ shop: rawShop, query, onPick, localizeCat }: { shop: any; query: string; onPick: (path: string) => void; localizeCat: (id: string | null | undefined, fallback: string) => string }) {
+function SuggestionRow({ shop: rawShop, query, onPick, localizeCat, currentCitySlug }: { shop: any; query: string; onPick: (path: string) => void; localizeCat: (id: string | null | undefined, fallback: string) => string; currentCitySlug: string }) {
   const shop = useLocalizedShop(rawShop) || rawShop;
   const sc = rawShop.shop_categories?.[0];
   const catLabel = sc?.categories?.name ? localizeCat(sc.category_id, sc.categories.name) : null;
-  const shopPath = shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`;
+  const shopPath = shop.slug ? `/${currentCitySlug}/shop/${shop.slug}` : `/${currentCitySlug}/shop/${shop.id}`;
   const areaLine = [shop.area, shop.sub_area].filter(Boolean).join(', ');
   return (
     <div
-      onMouseDown={() => onPick(shopPath)}
+      onMouseDown={(e) => { e.preventDefault(); onPick(shopPath); }}
+      onPointerDown={(e) => { e.preventDefault(); onPick(shopPath); }}
       className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-accent/50 transition-colors border-b border-border/50 last:border-b-0"
     >
       <div className="flex-1 min-w-0">
@@ -86,9 +91,10 @@ function ShopSkeleton() {
 export default function Shops() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { currentCity, currentVillage, allVillages, setVillage, townBrand, townName, branding, getPageTitle } = useCity();
   // Back from /shops always goes to Home (see header button below).
   const qc = useQueryClient();
-  const { t } = useT();
+  const { t, locale } = useT();
   const localizeCat = useLocalizeCategoryName();
   const initialSearch = searchParams.get('search') || '';
   const filterParam = searchParams.get('filter');
@@ -109,6 +115,10 @@ export default function Shops() {
   const [verifiedOnly, setVerifiedOnly] = useState(filterParam === 'verified');
   
   const [filterOpen, setFilterOpen] = useState(false);
+  const { ref: filterSwipeRef } = useSwipeDownToClose({
+    isOpen: filterOpen,
+    onClose: () => setFilterOpen(false),
+  });
   // MPULSE Phase 3 #4 — server-side infinite paging via `get_shops_page`
   // replaces the old client-side numbered pagination. `page` state kept only
   // to preserve deep-link back-navigation (?page=N) → prefetches N pages.
@@ -176,21 +186,35 @@ export default function Shops() {
 
   const { data: shops = [], isLoading, isError, isFetching, refetch } = useQuery({
     // also expose isFetching so the Retry button can show a "Retrying…" label.
-    queryKey: ['shops', 'all'],
+    queryKey: ['shops', 'all', currentCity.id, currentVillage?.id],
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
-      // MPULSE Rec #2 — slim initial projection; keywords/description/
-      // latitude/longitude live in the sidecar query below and are only
-      // fetched when the user actually engages with search.
-      const { data, error } = await (supabase as any)
-        .from('shops_with_claim')
+      // Scoped by active town + optional village.
+      // For Muktainagar, matches city_id = id OR city_id IS NULL (legacy data compatibility)
+      let query = (supabase as any)
+        .from('shops')
         .select(
-          'id, name, slug, area, sub_area, address, image_url, phone, whatsapp, opening_time, closing_time, is_open, is_verified, is_claimed, shop_categories(category_id, categories(name, icon, is_active))'
+          'id, name, slug, area, sub_area, address, image_url, photos, phone, whatsapp, opening_time, closing_time, is_open, is_verified, shop_owners(id), shop_categories(category_id, categories(name, icon, is_active)), mess_profiles(shop_id), pg_profiles(shop_id)'
         )
         .eq('is_active', true)
         .order('name');
+
+      if (currentVillage?.id) {
+        query = query.eq('village_id', currentVillage.id);
+      } else if (currentCity.slug === 'muktainagar') {
+        query = query.or(`city_id.eq.${currentCity.id},city_id.is.null`);
+      } else {
+        query = query.eq('city_id', currentCity.id);
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
-      return data;
+      const mapped = (data || []).map((s: any) => ({
+        ...s,
+        is_claimed: Boolean(s.is_claimed || (s.shop_owners && s.shop_owners.length > 0)),
+      }));
+      // Strictly exclude specialized non-shop entities (Mess, PG, etc.)
+      return filterRetailShops(mapped);
     },
   });
 
@@ -241,14 +265,14 @@ export default function Shops() {
     return Array.from(seen).sort((a, b) => a.localeCompare(b));
   }, [shops]);
 
-  // Derive category options from shop data
+  // Derive category options from shop data (excluding specialized non-shop domains)
   const categoryOptions = useMemo(() => {
     const seen = new Map<string, { id: string; name: string; icon: string }>();
     shops.forEach((s: any) => {
       s.shop_categories?.forEach((sc: any) => {
         const cat = sc.categories;
         const id = sc.category_id;
-        if (cat?.name && cat.is_active !== false && !seen.has(cat.name)) {
+        if (cat?.name && cat.is_active !== false && !isSpecializedCategoryName(cat.name) && !seen.has(cat.name)) {
           seen.set(cat.name, { id, name: cat.name, icon: cat.icon || '' });
         }
       });
@@ -343,66 +367,13 @@ export default function Shops() {
     return match?.id ?? null;
   }, [selectedCategories, categoryOptions]);
 
-  const shopsById = useMemo(() => {
-    const map = new Map<string, any>();
-    (shops as any[]).forEach((s) => map.set(s.id, s));
-    return map;
-  }, [shops]);
-
-  const pagedQuery = useInfiniteQuery({
-    queryKey: ['shops', 'page', debouncedSearch, rpcArea, rpcCategoryId],
-    initialPageParam: 0,
-    getNextPageParam: (lastPage: any, allPages: any[]) => {
-      const loaded = allPages.reduce((n, p) => n + (p?.rows?.length ?? 0), 0);
-      const total = Number(lastPage?.total ?? 0);
-      return loaded < total ? loaded : undefined;
-    },
-    queryFn: async ({ pageParam }) => {
-      const { data, error } = await (supabase as any).rpc('get_shops_page', {
-        p_area: rpcArea,
-        p_category: rpcCategoryId,
-        p_search: debouncedSearch.trim() || null,
-        p_limit: PAGE_SIZE,
-        p_offset: pageParam ?? 0,
-      });
-      if (error) throw error;
-      const rows = (data ?? []) as any[];
-      const total = rows.length > 0 ? Number(rows[0].total_count ?? 0) : 0;
-      return { rows, total };
-    },
-  });
-
-  const serverTotal = Number(pagedQuery.data?.pages?.[0]?.total ?? 0);
-  const serverRows = useMemo<any[]>(
-    () => (pagedQuery.data?.pages ?? []).flatMap((p: any) => p?.rows ?? []),
-    [pagedQuery.data],
-  );
-
-  // Hydrate slim RPC rows with the full-list row so ShopCard has phone/
-  // whatsapp/shop_categories. When the full-list query hasn't landed yet we
-  // still render the RPC row (missing action buttons degrade gracefully to
-  // hidden — never crash).
-  const hydratedPagedShops = useMemo(() =>
-    serverRows.map((r) => ({ ...r, ...(shopsById.get(r.id) || {}) })),
-    [serverRows, shopsById],
-  );
-
-  // Apply client-side refinements (multi-area, multi-cat, availability,
-  // verifiedOnly) on the loaded window. When filters map 1-to-1 with the
-  // RPC params these predicates are no-ops.
+  // Windowed pagination driven directly by the town+village filtered set.
+  // This ensures 100% adherence to location boundaries with zero leak across towns.
+  const [visibleCount, setVisibleCount] = useState(24);
   const pagedShops = useMemo(() => {
-    const extraAreas = selectedAreas.length > 1 ? selectedAreas : [];
-    const extraCats = selectedCategories.length > 1 ? selectedCategories : [];
-    return hydratedPagedShops.filter((s) =>
-      applyFilters(s, availability, extraAreas, extraCats, verifiedOnly),
-    );
-  }, [hydratedPagedShops, applyFilters, availability, selectedAreas, selectedCategories, verifiedOnly]);
-
-  // Header stat: authoritative when the RPC handled the whole filter set,
-  // otherwise a "N of M loaded" estimate.
-  const usingClientRefinement =
-    selectedAreas.length > 1 || selectedCategories.length > 1 || availability !== 'all' || verifiedOnly;
-  const totalPages = 1; // pagination controls hidden — infinite pattern only
+    return filteredShops.slice(0, visibleCount);
+  }, [filteredShops, visibleCount]);
+  const hasMore = visibleCount < filteredShops.length;
   const safePage = 1;
 
   // Preview count while sheet is open — computed against the retained
@@ -505,34 +476,41 @@ export default function Shops() {
       <PageSeo
         title={
           debouncedSearch
-            ? `"${debouncedSearch.slice(0, 30)}" — Muktainagar Daily`
+            ? `"${debouncedSearch.slice(0, 30)}" — ${townBrand}`
             : selectedCategories.length === 1
-            ? `${selectedCategories[0]} in Muktainagar | Muktainagar Daily`
-            : 'All Shops in Muktainagar | Muktainagar Daily'
+            ? `${selectedCategories[0]} in ${townName} | ${townBrand}`
+            : `All Shops in ${townName} | ${townBrand}`
         }
         description={
           debouncedSearch
-            ? `Search results for "${debouncedSearch}" in Muktainagar's local business directory.`
-            : 'Browse all local shops and services in Muktainagar. Filter by category, area, and open now.'
+            ? `Search results for "${debouncedSearch}" in ${townName}'s local business directory.`
+            : `Browse all local shops and services in ${townName}. Filter by category, area, and open now.`
         }
-        path={selectedCategories.length === 1 ? `/shops?category=${encodeURIComponent(selectedCategories[0])}` : '/shops'}
+        path={selectedCategories.length === 1 ? `/${currentCity.slug}/shops?category=${encodeURIComponent(selectedCategories[0])}` : `/${currentCity.slug}/shops`}
         noindex={!!debouncedSearch}
       />
 
-      <header className="bg-primary text-primary-foreground px-4 py-4 sticky top-0 z-10 shadow-md">
-        <div className="max-w-lg mx-auto">
+      <header className="bg-primary text-primary-foreground px-4 py-4 sticky top-0 z-40 shadow-md">
+        <div className="max-w-lg md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto">
           {/* Title row */}
-          <div className="flex items-center gap-3 mb-3">
-            <button onClick={() => navigate('/')} aria-label={t('shops.backHomeAria')} className="p-1 shrink-0 hover:bg-primary-foreground/10 rounded-lg transition-colors">
-              <ArrowLeft className="w-6 h-6" />
-            </button>
-            <div className="min-w-0 flex-1">
-              <h1 className="font-bold text-lg leading-tight truncate">{title}</h1>
-              <p className="text-primary-foreground/70 text-xs">
-                {isLoading ? t('common.loading') : t('shops.loading.desc', { shown: pagedShops.length, total: filteredShops.length, open: openCount })}
-              </p>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button onClick={() => navigate(`/${currentCity.slug}`)} aria-label={t('shops.backHomeAria')} className="p-1 shrink-0 hover:bg-primary-foreground/10 rounded-lg transition-colors">
+                <ArrowLeft className="w-6 h-6" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="font-bold text-lg leading-tight truncate">{title}</h1>
+                <p className="text-primary-foreground/70 text-xs">
+                  {isLoading ? t('common.loading') : t('shops.loading.desc', { shown: pagedShops.length, total: filteredShops.length, open: openCount })}
+                </p>
+              </div>
             </div>
-            <UserMenuDrawer />
+
+            <DesktopNav variant="primary" />
+
+            <div className="shrink-0">
+              <UserMenuDrawer />
+            </div>
           </div>
 
           {/* Search with autocomplete */}
@@ -567,12 +545,45 @@ export default function Shops() {
                     shop={shop}
                     query={localSearch}
                     localizeCat={localizeCat}
+                    currentCitySlug={currentCity.slug}
                     onPick={(p) => navigate(p)}
                   />
                 ))}
               </div>
             )}
           </div>
+
+          {/* Village Quick Filter Strip (when town has child villages) */}
+          {allVillages.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-1 mb-1 text-xs">
+              <button
+                onClick={() => setVillage(null)}
+                className={`px-2.5 py-1 rounded-full font-medium transition-colors ${
+                  !currentVillage
+                    ? 'bg-secondary text-secondary-foreground font-semibold shadow-sm'
+                    : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
+                }`}
+              >
+                All {townName}
+              </button>
+              {allVillages.map((v) => {
+                const isSel = currentVillage?.slug === v.slug;
+                return (
+                  <button
+                    key={v.id}
+                    onClick={() => setVillage(isSel ? null : v.slug)}
+                    className={`px-2.5 py-1 rounded-full font-medium transition-colors ${
+                      isSel
+                        ? 'bg-secondary text-secondary-foreground font-semibold shadow-sm'
+                        : 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
+                    }`}
+                  >
+                    {v.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Compact stats ribbon — header trimmed; Filters now floats near the list */}
           <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap scrollbar-none text-[11px] font-semibold text-primary-foreground/85 pt-0.5">
@@ -603,7 +614,7 @@ export default function Shops() {
       </header>
 
       {/* Floating filter pill — fixed FAB stays visible while scrolling the list */}
-      <div className="fixed bottom-6 right-4 z-30 sm:right-[calc(50%-15rem)] pointer-events-none">
+      <div className="fixed bottom-6 right-4 sm:right-6 lg:right-10 z-30 pointer-events-none">
         <button
           type="button"
           onClick={() => setFilterOpen(true)}
@@ -631,8 +642,8 @@ export default function Shops() {
 
       {/* Active filter pills — moved out of header, sit above the list when present */}
       {activeFilterCount > 0 && (
-        <div className="max-w-lg mx-auto px-4 mt-2">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="max-w-lg md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 mt-2">
+          <div className="flex items-center gap-2 overflow-x-auto md:flex-wrap pb-1 scrollbar-none">
             {availability === 'open' && (
               <span className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
                 <span className="w-1.5 h-1.5 rounded-full bg-success" /> {t('shops.openNow')}
@@ -672,7 +683,42 @@ export default function Shops() {
       )}
 
 
-      <main className="max-w-lg mx-auto px-4 py-4 pb-28">
+      <main className="max-w-lg md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 py-4 pb-28">
+        {/* Specialized Hub Shortcut Banners */}
+        {activeFilterCount === 0 && !debouncedSearch && (
+          <div className="grid grid-cols-2 gap-2 mb-3">
+            <Link
+              to={`/${currentCity.slug}/mess`}
+              className="flex items-center gap-2 p-2.5 rounded-xl border border-amber-500/25 bg-amber-500/10 hover:bg-amber-500/15 active:scale-98 transition-all group"
+            >
+              <span className="text-xl shrink-0">🍲</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-foreground leading-tight truncate group-hover:text-primary transition-colors">
+                  {locale === 'mr' ? 'मेस, हॉटेल्स व जेवण' : 'Mess, Hotels & Dining'}
+                </p>
+                <p className="text-[10px] text-muted-foreground truncate">
+                  {locale === 'mr' ? 'हॉटेल्स, थाळी व मेनू' : 'Hotels, thali & menus'}
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              to={`/${currentCity.slug}/pg`}
+              className="flex items-center gap-2 p-2.5 rounded-xl border border-indigo-500/25 bg-indigo-500/10 hover:bg-indigo-500/15 active:scale-98 transition-all group"
+            >
+              <span className="text-xl shrink-0">🛏️</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-foreground leading-tight truncate group-hover:text-primary transition-colors">
+                  {locale === 'mr' ? 'पीजी व खोल्या' : 'PGs & Hostels'}
+                </p>
+                <p className="text-[10px] text-muted-foreground truncate">
+                  {locale === 'mr' ? 'रिक्त जागा व भाडे' : 'Vacant beds & rent'}
+                </p>
+              </div>
+            </Link>
+          </div>
+        )}
+
         {/* Inline ad slot — category-specific when a single category is filtered, falls back to generic shops_inline */}
         <BannerSlot
           placement={selectedCategories.length === 1 ? 'category_inline' : 'shops_inline'}
@@ -843,10 +889,19 @@ export default function Shops() {
                 <Store className="w-10 h-10 mb-3 text-muted-foreground mx-auto" strokeWidth={1.5} />
                 <p className="font-semibold text-foreground">{t('shops.empty.none.title')}</p>
                 <p className="text-sm text-muted-foreground mt-1">{t('shops.empty.none.hint')}</p>
-                <div className="flex justify-center gap-2 mt-4">
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 mt-5 max-w-xs mx-auto">
                   <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('open-list-shop-modal'))}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-primary text-primary-foreground px-5 py-2.5 rounded-lg text-sm font-semibold shadow-xs active:scale-95 transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {t('request.modalTitle') || 'List Your Shop'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => navigate('/')}
-                    className="bg-primary text-primary-foreground px-5 py-2 rounded-lg text-sm font-semibold active:scale-95 transition-all"
+                    className="w-full sm:w-auto inline-flex items-center justify-center bg-muted text-foreground hover:bg-muted/80 px-5 py-2.5 rounded-lg text-sm font-semibold active:scale-95 transition-all"
                   >
                     {t('error.goHome')}
                   </button>
@@ -856,13 +911,13 @@ export default function Shops() {
           </div>
         ) : (
           <>
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {pagedShops.map((shop: any, idx: number) => {
                 // In-feed banner: only on page 1, after the 3rd and 8th card, when list is long enough
                 const showAdAfter = safePage === 1 && pagedShops.length >= 4 && (idx === 2 || idx === 7);
                 return (
                   <div key={shop.id}>
-                    <ShopCard shop={shop as any} />
+                    <ShopCard shop={shop as any} priority={safePage === 1 && idx < 2} />
                     {showAdAfter && (
                       <div className="mt-3">
                         <BannerSlot placement="shops_infeed" fallback="shops_inline" />
@@ -872,31 +927,19 @@ export default function Shops() {
                 );
               })}
             </div>
-            {/* MPULSE Phase 3 #4 — infinite paging via `get_shops_page`.
-                Replaces the old numbered pager. `Load more` fetches the next
-                RPC window; `total_count` from the RPC provides the "of N"
-                headline when filters map cleanly to server-side params. */}
-            {(pagedQuery.hasNextPage || pagedQuery.isFetchingNextPage) && (
+            {hasMore && (
               <div className="flex items-center justify-center mt-5">
                 <button
-                  onClick={() => pagedQuery.fetchNextPage()}
-                  disabled={pagedQuery.isFetchingNextPage || !pagedQuery.hasNextPage}
-                  className="px-5 py-2.5 rounded-lg border border-border text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted inline-flex items-center gap-2"
+                  onClick={() => setVisibleCount((prev) => prev + 24)}
+                  className="px-5 py-2.5 rounded-lg border border-border text-sm font-semibold transition-colors hover:bg-muted inline-flex items-center gap-2"
                 >
-                  {pagedQuery.isFetchingNextPage && (
-                    <span aria-hidden="true" className="inline-block w-3.5 h-3.5 border-2 border-muted-foreground/40 border-t-foreground rounded-full animate-spin" />
-                  )}
-                  {pagedQuery.isFetchingNextPage
-                    ? t('shops.retrying')
-                    : (t('shops.pagination.next') || 'Load more')}
+                  {t('shops.pagination.next') || 'Load more'}
                 </button>
               </div>
             )}
-            {serverTotal > 0 && (
+            {filteredShops.length > 0 && (
               <p className="text-center text-xs text-muted-foreground mt-3">
-                {usingClientRefinement
-                  ? `Showing ${pagedShops.length} of ${serverRows.length} loaded (${serverTotal} match server-side filters)`
-                  : `Showing ${pagedShops.length} of ${serverTotal}`}
+                Showing {pagedShops.length} of {filteredShops.length}
               </p>
             )}
             <p role="status" aria-live="polite" className="sr-only">
@@ -906,9 +949,11 @@ export default function Shops() {
         )}
       </main>
 
+      <Footer />
+
       {/* Filter Bottom Sheet */}
       <Drawer open={filterOpen} onOpenChange={setFilterOpen}>
-        <DrawerContent id="shops-filter-drawer" aria-label={t('filters.title')} className="max-h-[85vh]">
+        <DrawerContent ref={filterSwipeRef} id="shops-filter-drawer" aria-label={t('filters.title')} className="max-h-[85vh]">
           <DrawerHeader className="flex items-center justify-between px-5 pt-4 pb-2">
             <DrawerTitle className="text-base font-bold">{t('filters.title')}</DrawerTitle>
             <DrawerDescription className="sr-only">{t('shops.filtersDrawerDesc')}</DrawerDescription>

@@ -1,19 +1,30 @@
 import { Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Home, LogOut, MoreVertical, ChevronRight } from 'lucide-react';
+import { Home, LogOut, MoreVertical, ChevronRight, MapPin, Check, ChevronDown } from 'lucide-react';
 import { PageSeo } from '@/components/seo/PageSeo';
 import { useAuth } from '@/hooks/useAuth';
+import { useCity } from '@/hooks/useCity';
 import { supabase } from '@/integrations/supabase/client';
 import { AdminSidebar } from './AdminSidebar';
 import { findActive } from './adminNav';
 
 export function AdminLayout() {
+  const { townBrand, currentCity, allCities, setCity } = useCity();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const { user, signOut } = useAuth();
   const active = findActive(pathname);
+
+  const handleCityChange = (slug: string) => {
+    setCity(slug);
+    qc.invalidateQueries({ queryKey: ['admin-shops'] });
+    qc.invalidateQueries({ queryKey: ['admin-stats'] });
+    qc.invalidateQueries({ queryKey: ['admin-bus-timetable'] });
+    qc.invalidateQueries({ queryKey: ['schools'] });
+  };
 
   // Inbox badge — shared across sidebar and breadcrumb pill.
   const { data: inboxStats } = useQuery({
@@ -35,7 +46,7 @@ export function AdminLayout() {
 
   return (
     <SidebarProvider>
-      <PageSeo title="Admin — Muktainagar Daily" path="/admin" noindex />
+      <PageSeo title={`Admin — ${townBrand}`} path="/admin" noindex />
       <div className="min-h-screen flex w-full bg-muted">
         <AdminSidebar inboxBadge={inboxStats?.total ?? 0} />
 
@@ -62,6 +73,45 @@ export function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {/* Location Switcher for Admin Data Management */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className="flex items-center gap-1.5 bg-primary-foreground/15 hover:bg-primary-foreground/25 text-primary-foreground px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all border border-primary-foreground/20 shadow-sm"
+                    title="Switch active location for uploads and management"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-accent shrink-0" />
+                    <span className="truncate max-w-[90px] sm:max-w-[140px]">{currentCity.name}</span>
+                    <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto">
+                  <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Location for uploads &amp; data
+                  </div>
+                  {allCities.map((city) => {
+                    const isSelected = city.id === currentCity.id;
+                    return (
+                      <DropdownMenuItem
+                        key={city.id}
+                        onClick={() => handleCityChange(city.slug)}
+                        className={`flex items-center justify-between cursor-pointer ${
+                          isSelected ? 'font-bold bg-primary/10 text-primary' : ''
+                        }`}
+                      >
+                        <div className="flex flex-col min-w-0">
+                          <span className="truncate">{city.name}</span>
+                          <span className="text-[10px] text-muted-foreground truncate">
+                            {city.name_mr ? `${city.name_mr} · ` : ''}{city.type}
+                          </span>
+                        </div>
+                        {isSelected && <Check className="w-4 h-4 ml-2 text-primary shrink-0" />}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
               <button
                 onClick={() => navigate('/')}
                 className="hidden sm:flex items-center gap-1.5 bg-primary-foreground/10 hover:bg-primary-foreground/20 px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors"

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useT } from '@/i18n';
 import { isSafeHttpUrl } from '@/lib/utils';
 import { useBannersForPlacement } from '@/hooks/useBanners';
+import { optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
 import {
   markPopupSeen,
   markPopupShownThisSession,
@@ -156,7 +157,8 @@ export function BannerPopup() {
           className="block w-full overflow-hidden bg-muted aspect-[3/4] sm:aspect-[4/5] max-h-[62dvh]"
         >
           <img
-            src={banner.image_url}
+            src={optimizedImage(banner.image_url, { width: 600 }) || banner.image_url}
+            srcSet={optimizedSrcSet(banner.image_url, 600)}
             alt={banner.title}
             width={384}
             height={512}

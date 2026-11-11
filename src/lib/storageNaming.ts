@@ -63,12 +63,27 @@ export async function uploadShopImageAtPath(
   path: string,
   blob: Blob,
   opts: { contentType?: string; upsert?: boolean } = {},
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; publicUrl?: string; isExisting?: boolean }> {
   const { error } = await supabase.storage.from(BUCKET).upload(path, blob, {
     contentType: opts.contentType ?? 'image/webp',
     upsert: opts.upsert ?? false,
   });
-  return { error: error?.message ?? null };
+  if (error) {
+    const msg = (error.message || '').toLowerCase();
+    const isDuplicate =
+      msg.includes('already exists') ||
+      msg.includes('duplicate') ||
+      (error as any).statusCode === 409 ||
+      (error as any).statusCode === '409' ||
+      (error as any).status === 409;
+    if (isDuplicate) {
+      const publicUrl = getShopImagePublicUrl(path);
+      return { error: null, publicUrl, isExisting: true };
+    }
+    return { error: error?.message ?? null };
+  }
+  const publicUrl = getShopImagePublicUrl(path);
+  return { error: null, publicUrl, isExisting: false };
 }
 
 
@@ -133,24 +148,47 @@ interface UploadOpts {
   prefix?: string;
 }
 
+export interface UploadShopImageResult {
+  path: string;
+  publicUrl: string;
+  isExisting: boolean;
+}
+
 /**
  * Upload a (compressed) image blob using a slug-based filename.
- * Does NOT upsert — collisions are resolved by suffixing.
+ * Does NOT upsert — collisions automatically resolve to the existing resource.
  */
 export async function uploadShopImage(
   blob: Blob,
   shopName: string,
   opts: UploadOpts = {}
-): Promise<{ path: string; publicUrl: string }> {
+): Promise<UploadShopImageResult> {
   const slug = slugifyShopName(shopName);
   const baseSlug = opts.prefix ? `${opts.prefix}-${slug}` : slug;
   const path = await findAvailableImagePath(baseSlug);
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(path, blob, { contentType: 'image/webp', upsert: false });
-  if (error) throw error;
+
+  if (error) {
+    const msg = (error.message || '').toLowerCase();
+    const isDuplicate =
+      msg.includes('already exists') ||
+      msg.includes('duplicate') ||
+      (error as any).statusCode === 409 ||
+      (error as any).statusCode === '409' ||
+      (error as any).status === 409;
+
+    if (isDuplicate) {
+      // Re-use existing resource directly instead of failing
+      const publicUrl = getShopImagePublicUrl(path);
+      return { path, publicUrl, isExisting: true };
+    }
+    throw error;
+  }
+
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
-  return { path, publicUrl: data.publicUrl };
+  return { path, publicUrl: data.publicUrl, isExisting: false };
 }
 
 /**
@@ -160,7 +198,7 @@ export async function uploadShopImage(
 export async function renameShopImage(
   currentImageUrl: string,
   newShopName: string
-): Promise<{ path: string; publicUrl: string } | null> {
+): Promise<{ path: string; publicUrl: string; isExisting?: boolean } | null> {
   const oldPath = extractStoragePath(currentImageUrl);
   if (!oldPath) return null;
   const desiredSlug = slugifyShopName(newShopName);
@@ -172,11 +210,24 @@ export async function renameShopImage(
     new RegExp(`^${desiredSlug}-\\d+\\.webp$`).test(filename)
   ) {
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(oldPath);
-    return { path: oldPath, publicUrl: data.publicUrl };
+    return { path: oldPath, publicUrl: data.publicUrl, isExisting: false };
   }
   const newPath = await findAvailableImagePath(desiredSlug);
   const { error } = await supabase.storage.from(BUCKET).move(oldPath, newPath);
-  if (error) throw error;
+  if (error) {
+    const msg = (error.message || '').toLowerCase();
+    const isDuplicate =
+      msg.includes('already exists') ||
+      msg.includes('duplicate') ||
+      (error as any).statusCode === 409 ||
+      (error as any).statusCode === '409' ||
+      (error as any).status === 409;
+    if (isDuplicate) {
+      const publicUrl = getShopImagePublicUrl(newPath);
+      return { path: newPath, publicUrl, isExisting: true };
+    }
+    throw error;
+  }
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(newPath);
-  return { path: newPath, publicUrl: data.publicUrl };
+  return { path: newPath, publicUrl: data.publicUrl, isExisting: false };
 }

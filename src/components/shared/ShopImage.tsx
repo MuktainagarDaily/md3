@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { imageThumb, optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
 
 /**
@@ -43,12 +43,21 @@ export function ShopImage({
 }) {
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
+  const [fallbackToOriginal, setFallbackToOriginal] = useState(false);
+
+  useEffect(() => {
+    setLoaded(false);
+    setErrored(false);
+    setFallbackToOriginal(false);
+  }, [src]);
 
   if (!src || errored) return null;
 
-  const thumb = imageThumb(src, thumbWidth);
-  const sized = optimizedImage(src, { width: targetWidth, quality }) || src;
-  const srcSet = optimizedSrcSet(src, targetWidth, quality);
+  const thumb = !fallbackToOriginal ? imageThumb(src, thumbWidth) : null;
+  const sized = !fallbackToOriginal
+    ? optimizedImage(src, { width: targetWidth, quality }) || src
+    : src;
+  const srcSet = !fallbackToOriginal ? optimizedSrcSet(src, targetWidth, quality) : undefined;
 
   return (
     <>
@@ -74,8 +83,13 @@ export function ShopImage({
         style={{ opacity: loaded ? 1 : 0 }}
         onLoad={() => setLoaded(true)}
         onError={() => {
-          setErrored(true);
-          onError?.();
+          if (!fallbackToOriginal && sized !== src) {
+            // If the transform endpoint failed, try the raw storage URL before giving up
+            setFallbackToOriginal(true);
+          } else {
+            setErrored(true);
+            onError?.();
+          }
         }}
       />
     </>

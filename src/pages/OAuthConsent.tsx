@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { PageSeo } from "@/components/seo/PageSeo";
+import { useCity } from "@/hooks/useCity";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 // Typed shim for the beta supabase.auth.oauth namespace. We only need three
@@ -22,6 +23,7 @@ type OAuthNS = {
 const oauth = (supabase.auth as unknown as { oauth: OAuthNS }).oauth;
 
 export default function OAuthConsent() {
+  const { townBrand } = useCity();
   const [params] = useSearchParams();
   const authorizationId = params.get("authorization_id") ?? "";
   const [details, setDetails] = useState<OAuthAuthorization | null>(null);
@@ -83,7 +85,7 @@ export default function OAuthConsent() {
 
   return (
     <>
-      <PageSeo title="Authorize app · Muktainagar Daily" description="Approve or deny an app connecting to your Muktainagar Daily account." noindex />
+      <PageSeo title={`Authorize app · ${townBrand}`} description={`Approve or deny an app connecting to your ${townBrand} account.`} noindex />
       <main className="min-h-screen flex items-center justify-center p-4 bg-background">
         <div className="w-full max-w-md rounded-2xl border bg-card shadow-sm p-6 space-y-5">
           {error ? (
@@ -106,11 +108,11 @@ export default function OAuthConsent() {
                   <h1 className="text-lg font-semibold leading-tight">
                     Connect {details.client?.name ?? "an app"} to your account
                   </h1>
-                  <p className="text-xs text-muted-foreground">Muktainagar Daily · MCP access</p>
+                  <p className="text-xs text-muted-foreground">{townBrand} · MCP access</p>
                 </div>
               </div>
               <p className="text-sm text-muted-foreground">
-                {details.client?.name ?? "This app"} is requesting access to use Muktainagar Daily on your behalf.
+                {details.client?.name ?? "This app"} is requesting access to use {townBrand} on your behalf.
                 It will be able to call directory tools as you.
               </p>
               <div className="flex gap-2 pt-2">

@@ -16,7 +16,7 @@
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 
-const BASE_URL = 'https://muktainagar-daily.lovable.app';
+const BASE_URL = process.env.VITE_SITE_URL || 'https://muktainagar-daily.lovable.app';
 const SITE_NAME = 'Muktainagar Daily';
 const DEFAULT_DESCRIPTION =
   'Find local shops and services in Muktainagar. Your hyperlocal business directory — grocery, medical, restaurants and more.';
@@ -41,15 +41,21 @@ function loadEnv() {
 }
 loadEnv();
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
-const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_URL =
+  process.env.VITE_SUPABASE_URL || 'https://fhlaqgzensagjangkpop.supabase.co';
+const SUPABASE_KEY =
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobGFxZ3plbnNhZ2phbmdrcG9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIxMzU3NzcsImV4cCI6MjA4NzcxMTc3N30.JoeKwYWsW9LoTya_V8eNpJhqnz0wDHa03bXE1KdlvuQ';
 
 async function fetchRows<T>(table: string, query: string): Promise<T[]> {
   if (!SUPABASE_URL || !SUPABASE_KEY) return [];
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
-    });
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
     if (!res.ok) return [];
     return (await res.json()) as T[];
   } catch {
@@ -142,52 +148,50 @@ async function main() {
   let count = 0;
 
   // --- Home ---------------------------------------------------------------
-  writeRoute(
-    '/',
-    injectMeta(shell, {
-      title: 'Muktainagar Daily — Local Business Directory',
-      description: DEFAULT_DESCRIPTION,
-      path: '/',
-      jsonLd: [
-        {
-          '@context': 'https://schema.org',
-          '@type': 'WebSite',
-          name: SITE_NAME,
-          url: BASE_URL,
-          potentialAction: {
-            '@type': 'SearchAction',
-            target: `${BASE_URL}/shops?search={search_term_string}`,
-            'query-input': 'required name=search_term_string',
-          },
+  const homeMeta = {
+    title: 'Muktainagar Daily — Local Business Directory',
+    description: DEFAULT_DESCRIPTION,
+    path: '/',
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        name: SITE_NAME,
+        url: BASE_URL,
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: `${BASE_URL}/muktainagar/shops?search={search_term_string}`,
+          'query-input': 'required name=search_term_string',
         },
-        {
-          '@context': 'https://schema.org',
-          '@type': 'Organization',
-          name: SITE_NAME,
-          url: BASE_URL,
-          logo: `${BASE_URL}/icons/icon-512.png`,
-          areaServed: {
-            '@type': 'City',
-            name: 'Muktainagar',
-            containedInPlace: { '@type': 'AdministrativeArea', name: 'Jalgaon, Maharashtra, India' },
-          },
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Organization',
+        name: SITE_NAME,
+        url: BASE_URL,
+        logo: `${BASE_URL}/icons/icon-512.png`,
+        areaServed: {
+          '@type': 'City',
+          name: 'Muktainagar',
+          containedInPlace: { '@type': 'AdministrativeArea', name: 'Jalgaon, Maharashtra, India' },
         },
-      ],
-    }),
-  );
-  count++;
+      },
+    ],
+  };
+  writeRoute('/', injectMeta(shell, homeMeta));
+  writeRoute('/muktainagar', injectMeta(shell, { ...homeMeta, path: '/muktainagar' }));
+  count += 2;
 
   // --- /shops -------------------------------------------------------------
-  writeRoute(
-    '/shops',
-    injectMeta(shell, {
-      title: 'All Shops in Muktainagar — Muktainagar Daily',
-      description:
-        'Browse all local shops and services in Muktainagar. Filter by category, area, and open now.',
-      path: '/shops',
-    }),
-  );
-  count++;
+  const shopsMeta = {
+    title: 'All Shops in Muktainagar — Muktainagar Daily',
+    description:
+      'Browse all local shops and services in Muktainagar. Filter by category, area, and open now.',
+    path: '/shops',
+  };
+  writeRoute('/shops', injectMeta(shell, shopsMeta));
+  writeRoute('/muktainagar/shops', injectMeta(shell, { ...shopsMeta, path: '/muktainagar/shops' }));
+  count += 2;
 
   // --- /shop/:slug --------------------------------------------------------
   type Shop = {
@@ -253,17 +257,16 @@ async function main() {
       };
     }
 
-    writeRoute(
-      `/shop/${seg}`,
-      injectMeta(shell, {
-        title,
-        description,
-        path: `/shop/${seg}`,
-        image: s.image_url || undefined,
-        jsonLd: [localBusiness],
-      }),
-    );
-    count++;
+    const shopHtml = injectMeta(shell, {
+      title,
+      description,
+      path: `/muktainagar/shop/${seg}`,
+      image: s.image_url || undefined,
+      jsonLd: [localBusiness],
+    });
+    writeRoute(`/shop/${seg}`, shopHtml);
+    writeRoute(`/muktainagar/shop/${seg}`, shopHtml);
+    count += 2;
   }
 
   console.log(`[prerender] wrote ${count} static HTML files into dist/`);

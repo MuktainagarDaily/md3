@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Phone, MessageCircle, MapPin, Clock, ShieldCheck, Eye, Navigation, Tag } from 'lucide-react';
 import { ShopCard } from '@/components/ShopCard';
 import { ShopImage } from '@/components/shared/ShopImage';
+import { PhotoSlider } from '@/components/shared/PhotoSlider';
 import { StatusChip } from '@/components/shared/StatusChip';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { formatTime, isShopOpen } from '@/lib/shopUtils';
@@ -41,6 +42,10 @@ export function ShopPreviewSheet({ open, onOpenChange, shop, form, imageUrl, pre
   const { t } = useT();
   const effectiveImage = previewBlobUrl || imageUrl || null;
 
+  const previewPhotos = Array.isArray(shop?.photos) && shop.photos.length > 0
+    ? (effectiveImage && effectiveImage !== shop.photos[0] ? [effectiveImage, ...shop.photos.slice(1)] : shop.photos)
+    : (effectiveImage ? [effectiveImage] : []);
+
   // Build a shop-shaped object that ShopCard understands, mixing saved
   // fields (categories, slug, verified flag) with live edited values.
   const previewShop = {
@@ -54,6 +59,7 @@ export function ShopPreviewSheet({ open, onOpenChange, shop, form, imageUrl, pre
     closing_time: form.closing_time || null,
     is_open: form.is_open,
     image_url: effectiveImage,
+    photos: previewPhotos,
     description: form.description || null,
   };
 
@@ -108,20 +114,23 @@ export function ShopPreviewSheet({ open, onOpenChange, shop, form, imageUrl, pre
           {/* ─── Detail view — faithful mini-mirror ─────────────── */}
           <TabsContent value="detail" className="m-0">
             <div className="max-h-[75dvh] overflow-y-auto bg-muted/30 pb-6">
-              {/* Hero image */}
-              {effectiveImage ? (
-                <div className="relative w-full" style={{ aspectRatio: '16/9' }}>
-                  {previewBlobUrl ? (
-                    <img src={previewBlobUrl} alt={previewShop.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <ShopImage src={effectiveImage} alt={previewShop.name} targetWidth={600} />
-                  )}
-                  {/* Gradient + status chip — matches live ShopDetail */}
-                  <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 via-black/0 to-transparent pointer-events-none" />
-                  <div className="absolute bottom-2 right-2">
+              {/* Hero image / PhotoSlider */}
+              {previewPhotos.length > 0 ? (
+                <PhotoSlider
+                  photos={previewPhotos}
+                  imageUrl={effectiveImage}
+                  alt={previewShop.name}
+                  aspectRatio="16/9"
+                  targetWidth={600}
+                  showThumbnails
+                  showArrows
+                  showDots
+                  showCounter
+                  enableLightbox
+                  overlayBottomRight={
                     <StatusChip shop={previewShop} variant="overlay" size="sm" />
-                  </div>
-                </div>
+                  }
+                />
               ) : (
                 <div className="w-full aspect-[16/9] bg-gradient-to-br from-primary/10 to-primary/5 flex items-center justify-center text-muted-foreground text-xs">
                   No shop photo yet

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Download, Upload, Plus, Zap, Inbox, Languages } from 'lucide-react';
+import { Download, Upload, Plus, Zap, Inbox, Languages, MapPin, UtensilsCrossed, BedDouble, Globe } from 'lucide-react';
 import { useState } from 'react';
 import { ADMIN_NAV } from '@/components/admin/layout/adminNav';
 import { MasterExportModal } from '@/components/admin/MasterExportModal';
@@ -9,9 +9,13 @@ import { MasterImportModal } from '@/components/admin/MasterImportModal';
 import { MarathiBackfillModal } from '@/components/admin/MarathiBackfillModal';
 import { SpeedShopModal } from '@/components/admin/SpeedShopModal';
 import { CsvImportModal } from '@/components/admin/CsvImportModal';
+import { useCity } from '@/hooks/useCity';
+import { cn } from '@/lib/utils';
 
 export default function AdminOverview() {
   const navigate = useNavigate();
+  const { currentCity, townName } = useCity();
+  const [statsScope, setStatsScope] = useState<'city' | 'all'>('city');
   const [showExport, setShowExport] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showMr, setShowMr] = useState(false);
@@ -19,18 +23,55 @@ export default function AdminOverview() {
   const [showCsv, setShowCsv] = useState(false);
 
   const { data: stats } = useQuery({
-    queryKey: ['admin-stats'],
+    queryKey: ['admin-stats', currentCity.id, statsScope],
     queryFn: async () => {
-      const [{ count: total }, { count: active }, { count: cats }, { count: verified }, { count: pending }, { count: claims }] =
-        await Promise.all([
-          supabase.from('shops').select('id', { count: 'exact', head: true }),
-          supabase.from('shops').select('id', { count: 'exact', head: true }).eq('is_active', true),
-          supabase.from('categories').select('id', { count: 'exact', head: true }).eq('is_active', true),
-          supabase.from('shops').select('id', { count: 'exact', head: true }).eq('is_verified', true),
-          supabase.from('shop_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-          supabase.from('shop_claims').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-        ]);
-      return { total: total ?? 0, active: active ?? 0, cats: cats ?? 0, verified: verified ?? 0, pending: pending ?? 0, claims: claims ?? 0 };
+      const isCityScoped = statsScope === 'city';
+
+      // Base shop queries
+      let totalShopQ = supabase.from('shops').select('id', { count: 'exact', head: true });
+      let activeShopQ = supabase.from('shops').select('id', { count: 'exact', head: true }).eq('is_active', true);
+      let verifiedShopQ = supabase.from('shops').select('id', { count: 'exact', head: true }).eq('is_verified', true);
+
+      if (isCityScoped) {
+        totalShopQ = totalShopQ.eq('city_id', currentCity.id);
+        activeShopQ = activeShopQ.eq('city_id', currentCity.id);
+        verifiedShopQ = verifiedShopQ.eq('city_id', currentCity.id);
+      }
+
+      // Mess and PG count queries
+      let messQ = supabase.from('mess_profiles').select('shop_id', { count: 'exact', head: true });
+      let pgQ = supabase.from('pg_profiles').select('shop_id', { count: 'exact', head: true });
+
+      const [
+        { count: total },
+        { count: active },
+        { count: cats },
+        { count: verified },
+        { count: pending },
+        { count: claims },
+        { count: messCount },
+        { count: pgCount },
+      ] = await Promise.all([
+        totalShopQ,
+        activeShopQ,
+        supabase.from('categories').select('id', { count: 'exact', head: true }).eq('is_active', true),
+        verifiedShopQ,
+        supabase.from('shop_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('shop_claims').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        messQ,
+        pgQ,
+      ]);
+
+      return {
+        total: total ?? 0,
+        active: active ?? 0,
+        cats: cats ?? 0,
+        verified: verified ?? 0,
+        pending: pending ?? 0,
+        claims: claims ?? 0,
+        mess: messCount ?? 0,
+        pg: pgCount ?? 0,
+      };
     },
     staleTime: 30_000,
   });
@@ -39,16 +80,48 @@ export default function AdminOverview() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Overview</h1>
-        <p className="text-sm text-muted-foreground">Everything that needs your attention at a glance.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Overview</h1>
+          <p className="text-sm text-muted-foreground">Everything that needs your attention at a glance.</p>
+        </div>
+
+        {/* Scope selector */}
+        <div className="flex items-center gap-1.5 p-1 bg-card border border-border rounded-xl">
+          <button
+            onClick={() => setStatsScope('city')}
+            className={cn(
+              'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+              statsScope === 'city'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>{currentCity.name}</span>
+          </button>
+          <button
+            onClick={() => setStatsScope('all')}
+            className={cn(
+              'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+              statsScope === 'all'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>All Towns</span>
+          </button>
+        </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <Stat label="Total" value={stats?.total} icon="🏪" onClick={() => navigate('/admin/directory/shops')} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+        <Stat label="Total Shops" value={stats?.total} icon="🏪" onClick={() => navigate('/admin/directory/shops')} />
         <Stat label="Active" value={stats?.active} icon="✅" onClick={() => navigate('/admin/directory/shops')} />
         <Stat label="Verified" value={stats?.verified} icon="🛡️" onClick={() => navigate('/admin/directory/shops')} />
+        <Stat label="Mess & Dining" value={stats?.mess} icon="🍲" onClick={() => navigate('/admin/directory/mess')} />
+        <Stat label="PG & Hostels" value={stats?.pg} icon="🛏️" onClick={() => navigate('/admin/directory/pg')} />
         <Stat label="Categories" value={stats?.cats} icon="🏷️" onClick={() => navigate('/admin/directory/categories')} />
         <Stat label="Requests" value={stats?.pending} icon="📬" highlight={!!stats?.pending} onClick={() => navigate('/admin/directory/inbox')} />
         <Stat label="Claims" value={stats?.claims} icon="🔑" highlight={!!stats?.claims} onClick={() => navigate('/admin/directory/inbox')} />
@@ -82,11 +155,12 @@ export default function AdminOverview() {
       {/* Quick actions */}
       <div>
         <div className="text-xs uppercase tracking-wider text-muted-foreground mb-2">Quick actions</div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <ActionCard icon={Plus} label="Add Shop" onClick={() => navigate('/admin/directory/shops?new=1')} />
+          <ActionCard icon={UtensilsCrossed} label="Manage Mess" onClick={() => navigate('/admin/directory/mess')} />
+          <ActionCard icon={BedDouble} label="Manage PG" onClick={() => navigate('/admin/directory/pg')} />
           <ActionCard icon={Zap} label="Speed Add" onClick={() => setShowSpeed(true)} />
           <ActionCard icon={Upload} label="Import CSV" onClick={() => setShowCsv(true)} />
-          <ActionCard icon={Download} label="Master Export" onClick={() => setShowExport(true)} />
         </div>
       </div>
 

@@ -9,7 +9,7 @@
 import { writeFileSync, readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
 
-const BASE_URL = 'https://muktainagar-daily.lovable.app';
+const BASE_URL = process.env.VITE_SITE_URL || 'https://muktainagar-daily.lovable.app';
 
 // --- Load .env without a dotenv dependency -------------------------------
 function loadEnv() {
@@ -31,8 +31,11 @@ function loadEnv() {
 }
 loadEnv();
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
-const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_URL =
+  process.env.VITE_SUPABASE_URL || 'https://fhlaqgzensagjangkpop.supabase.co';
+const SUPABASE_KEY =
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobGFxZ3plbnNhZ2phbmdrcG9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIxMzU3NzcsImV4cCI6MjA4NzcxMTc3N30.JoeKwYWsW9LoTya_V8eNpJhqnz0wDHa03bXE1KdlvuQ';
 
 interface SitemapEntry {
   path: string;
@@ -94,8 +97,29 @@ function renderSitemap(entries: SitemapEntry[]) {
 async function main() {
   const entries: SitemapEntry[] = [
     { path: '/', changefreq: 'daily', priority: '1.0' },
-    { path: '/shops', changefreq: 'daily', priority: '0.9' },
   ];
+
+  // Active cities
+  const rawCities = await fetchRows<{ slug: string; is_active?: boolean }>(
+    'geo_cities',
+    'select=slug,is_active&is_active=eq.true',
+  );
+  const cities = rawCities.length > 0 ? rawCities : [
+    { slug: 'muktainagar' },
+    { slug: 'varangaon' },
+    { slug: 'bodwad' },
+    { slug: 'bhusawal' },
+    { slug: 'jalgaon' },
+  ];
+
+  for (const city of cities) {
+    entries.push(
+      { path: `/${city.slug}`, changefreq: 'daily', priority: '1.0' },
+      { path: `/${city.slug}/shops`, changefreq: 'daily', priority: '0.9' },
+      { path: `/${city.slug}/bus-timetable`, changefreq: 'weekly', priority: '0.8' },
+      { path: `/${city.slug}/schools`, changefreq: 'monthly', priority: '0.7' },
+    );
+  }
 
   // Active shops
   const shops = await fetchRows<{ id: string; slug: string | null; updated_at?: string }>(
@@ -104,22 +128,23 @@ async function main() {
   );
   for (const s of shops) {
     const seg = s.slug || s.id;
+    // Default town prefix (muktainagar) + legacy redirect support
     entries.push({
-      path: `/shop/${encodeURIComponent(seg)}`,
+      path: `/muktainagar/shop/${encodeURIComponent(seg)}`,
       lastmod: s.updated_at ? s.updated_at.slice(0, 10) : undefined,
       changefreq: 'weekly',
       priority: '0.8',
     });
   }
 
-  // Active categories (deep-link into /shops?category=Name)
+  // Active categories
   const categories = await fetchRows<{ name: string; is_active?: boolean }>(
     'categories',
     'select=name,is_active&is_active=eq.true',
   );
   for (const c of categories) {
     entries.push({
-      path: `/shops?category=${encodeURIComponent(c.name)}`,
+      path: `/muktainagar/shops?category=${encodeURIComponent(c.name)}`,
       changefreq: 'weekly',
       priority: '0.6',
     });
@@ -128,7 +153,7 @@ async function main() {
   const xml = renderSitemap(entries);
   writeFileSync(resolve('public/sitemap.xml'), xml);
   console.log(
-    `[sitemap] wrote public/sitemap.xml — ${entries.length} entries (${shops.length} shops, ${categories.length} categories)`,
+    `[sitemap] wrote public/sitemap.xml — ${entries.length} entries (${cities.length} cities, ${shops.length} shops, ${categories.length} categories)`,
   );
 }
 

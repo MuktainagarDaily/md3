@@ -1,13 +1,13 @@
 {
-  "name": "Muktainagar Daily",
-  "short_name": "Muktainagar",
-  "description": "Hyperlocal business directory for Muktainagar",
+  "name": "ApnaLocal",
+  "short_name": "ApnaLocal",
+  "description": "ApnaLocal — Your town. Everything local.",
   "lang": "mr",
   "start_url": "/",
   "display": "standalone",
   "display_override": ["standalone", "browser"],
-  "background_color": "#f8f6f0",
-  "theme_color": "#1d6db0",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
   "orientation": "portrait",
   "categories": ["local", "business", "shopping"],
   "icons": [

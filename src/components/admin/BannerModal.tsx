@@ -7,6 +7,7 @@ import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
 import { BannerPreview } from '@/components/banners/BannerPreview';
 import { inputCls } from '@/components/admin/adminHelpers';
 import { useToast } from '@/hooks/use-toast';
+import { useOptionalCity } from '@/hooks/useCity';
 
 interface Props {
   banner: Banner | null;          // null = new, else edit
@@ -21,6 +22,9 @@ export function BannerModal({ banner, onClose, onSaved }: Props) {
   const isEdit = !!banner;
   const qc = useQueryClient();
   const { toast } = useToast();
+  const optionalCity = useOptionalCity();
+  const allCities = optionalCity?.allCities ?? [];
+  const currentCity = optionalCity?.currentCity ?? null;
 
   const [title, setTitle] = useState(banner?.title ?? '');
   const [imageUrl, setImageUrl] = useState(banner?.image_url ?? '');
@@ -28,6 +32,9 @@ export function BannerModal({ banner, onClose, onSaved }: Props) {
   const [targetUrl, setTargetUrl] = useState(banner?.target_url ?? '');
   const [placement, setPlacement] = useState<BannerPlacement>(banner?.placement ?? 'homepage_inline');
   const [isActive, setIsActive] = useState(banner?.is_active ?? true);
+  const [targetCityId, setTargetCityId] = useState<string | null>(
+    banner?.target_city_id ?? (banner as any)?.city_id ?? currentCity?.id ?? null
+  );
   const [popupDelay, setPopupDelay] = useState(banner?.popup_delay_seconds ?? 2);
   const [closeEnable, setCloseEnable] = useState(banner?.close_enable_seconds ?? 5);
   const [startDate, setStartDate] = useState(banner?.start_date ?? '');
@@ -75,6 +82,8 @@ export function BannerModal({ banner, onClose, onSaved }: Props) {
         close_enable_seconds: placement === 'popup' ? closeEnable : 0,
         start_date: startDate || null,
         end_date: endDate || null,
+        target_level: targetCityId ? 'city' : 'global',
+        target_city_id: targetCityId || null,
       };
       if (isEdit && banner) {
         await updateBanner(banner.id, payload, banner.image_url);
@@ -156,6 +165,25 @@ export function BannerModal({ banner, onClose, onSaved }: Props) {
                 <option key={p} value={p}>{PLACEMENT_LABELS[p]}</option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground mb-1 block">Target Town / City</label>
+            <select
+              value={targetCityId || ''}
+              onChange={(e) => setTargetCityId(e.target.value || null)}
+              className={inputCls}
+            >
+              <option value="">🌐 All Towns (Global)</option>
+              {allCities.map((city) => (
+                <option key={city.id} value={city.id}>
+                  📍 {city.name} ({city.name_mr})
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              Choose whether this ad appears only in a specific town or across all towns.
+            </p>
           </div>
 
           {placement === 'popup' && (

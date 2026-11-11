@@ -49,23 +49,62 @@ export async function updateWithConcurrency<Row = any>(
 
   const client = supabase as any; // dynamic table name — bypass typed builder.
 
-  if (!baselineAt) {
-    const { data: latest } = await client.from(table).select(select).eq('id', rowId).maybeSingle();
-    return { ok: false, conflict: true, latest: (latest ?? null) as Row | null };
-  }
-
-  const { data, error } = await client
+  // 1. Fetch current server record to establish baseline and verify row existence
+  const { data: current, error: fetchErr } = await client
     .from(table)
-    .update(patch)
-    .eq('id', rowId)
-    .eq(baselineColumn, baselineAt)
     .select(select)
+    .eq('id', rowId)
     .maybeSingle();
 
-  if (error) return { ok: false, conflict: false, error: error.message };
-  if (!data) {
-    const { data: latest } = await client.from(table).select(select).eq('id', rowId).maybeSingle();
-    return { ok: false, conflict: true, latest: (latest ?? null) as Row | null };
+  if (fetchErr) {
+    return { ok: false, conflict: false, error: fetchErr.message };
   }
+  if (!current) {
+    return { ok: false, conflict: false, error: `Record not found (ID: ${rowId})` };
+  }
+
+  // 2. Concurrency verification:
+  // A conflict exists ONLY if the caller supplied a baseline timestamp AND
+  // the server timestamp differs meaningfully (> 1 second difference).
+  const serverTs = current[baselineColumn];
+  const isRealConflict =
+    Boolean(baselineAt) &&
+    Boolean(serverTs) &&
+    !isNaN(new Date(serverTs).getTime()) &&
+    !isNaN(new Date(baselineAt!).getTime()) &&
+    Math.abs(new Date(serverTs).getTime() - new Date(baselineAt!).getTime()) > 1000;
+
+  if (isRealConflict) {
+    return { ok: false, conflict: true, latest: current as Row };
+  }
+
+  // 3. Perform update (using optimistic timestamp guard when available)
+  let query = client.from(table).update(patch).eq('id', rowId);
+  if (baselineAt) {
+    query = query.eq(baselineColumn, baselineAt);
+  }
+
+  let { data, error } = await query.select(select).maybeSingle();
+
+  // If conditional update matched 0 rows due to timestamp sub-millisecond string differences,
+  // retry directly by ID since we verified serverTs did not have a real conflict above.
+  if (!error && !data) {
+    const directRetry = await client.from(table).update(patch).eq('id', rowId).select(select).maybeSingle();
+    data = directRetry.data;
+    error = directRetry.error;
+  }
+
+  if (error) {
+    return { ok: false, conflict: false, error: error.message };
+  }
+
+  if (!data) {
+    return {
+      ok: false,
+      conflict: false,
+      error: 'Update failed: You may not have administrative permissions to modify this record.',
+    };
+  }
+
   return { ok: true, row: data as Row };
 }

@@ -25,6 +25,9 @@ export interface Banner {
   view_count: number;
   click_count: number;
   sort_order: number;
+  target_level?: 'global' | 'state' | 'district' | 'city';
+  target_district_id?: string | null;
+  target_city_id?: string | null;
   created_at: string;
   updated_at: string;
 }

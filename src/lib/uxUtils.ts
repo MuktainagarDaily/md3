@@ -34,6 +34,17 @@ export function haptic(kind: 'tap' | 'press' | 'success' = 'tap'): void {
   }
 }
 
+/** Standard width tiers to prevent cache fragmentation and transformation quota exhaustion */
+const STANDARD_IMAGE_WIDTHS = [32, 64, 96, 160, 200, 400, 600, 800, 1200, 1600];
+
+function clampToStandardWidth(target: number): number {
+  if (target <= 0) return 400;
+  for (const w of STANDARD_IMAGE_WIDTHS) {
+    if (w >= target) return w;
+  }
+  return 1600;
+}
+
 /**
  * Build a Supabase image-transform URL.
  *
@@ -56,9 +67,10 @@ export function optimizedImage(
     '/storage/v1/render/image/public/',
   );
   const sep = transformed.includes('?') ? '&' : '?';
-  const q = opts.quality ?? 70;
-  const r = opts.resize ?? 'cover';
-  return `${transformed}${sep}width=${opts.width}&quality=${q}&resize=${r}`;
+  const safeWidth = clampToStandardWidth(opts.width);
+  const q = Math.min(85, Math.max(30, opts.quality ?? 70));
+  const r = opts.resize === 'contain' || opts.resize === 'fill' ? opts.resize : 'cover';
+  return `${transformed}${sep}width=${safeWidth}&quality=${q}&resize=${r}`;
 }
 
 /**

@@ -94,6 +94,9 @@ type BannerRow = {
   view_count: number;
   click_count: number;
   sort_order: number;
+  target_level?: 'global' | 'state' | 'district' | 'city';
+  target_district_id?: string | null;
+  target_city_id?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -238,6 +241,9 @@ export async function reorderBanners(ids: string[]): Promise<void> {
 
 /* ---------------- Tracking ---------------- */
 
+const recentClicks = new Map<string, number>();
+const CLICK_COOLDOWN_MS = 2000;
+
 export function trackView(id: string): void {
   // Only fire the RPC after we've successfully marked this view as seen for
   // the session. If setItem throws (private mode, quota), bailing out keeps
@@ -251,6 +257,13 @@ export function trackView(id: string): void {
 }
 
 export function trackClick(id: string): void {
+  const now = Date.now();
+  const last = recentClicks.get(id) ?? 0;
+  if (now - last < CLICK_COOLDOWN_MS) return;
+  recentClicks.set(id, now);
+  if (recentClicks.size > 100) {
+    for (const [k, t] of recentClicks) if (now - t > 10_000) recentClicks.delete(k);
+  }
   void (supabase as any).rpc('increment_banner_click', { _id: id }).then(() => {}, () => {});
 }
 

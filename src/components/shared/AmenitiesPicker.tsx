@@ -8,14 +8,31 @@ import { X, Plus, Sparkles } from 'lucide-react';
 import { useT } from '@/i18n';
 
 export const PRESET_AMENITIES = [
+  // General & Business
   'Parking',
   'AC',
   'Wi-Fi',
-  'Card Payment',
   'UPI Accepted',
   'Home Delivery',
-  'Wheelchair Accessible',
-  'Family Friendly',
+  // Mess & Dining
+  'Pure Veg',
+  'Veg & Non-Veg',
+  'Tiffin Delivery',
+  'Unlimited Thali',
+  'Monthly Pass Available',
+  'Sunday Special Feast',
+  'Jain Food Available',
+  // PG & Hostels
+  'RO Drinking Water',
+  'Geyser / Hot Water',
+  'Attached Washroom',
+  'Inverter / Power Backup',
+  'Daily Housekeeping',
+  'CCTV Security',
+  'Study Table & Chair',
+  'Washing Machine / Laundry',
+  'Cupboard / Almirah',
+  'Mess / Food Included',
 ] as const;
 
 interface Props {

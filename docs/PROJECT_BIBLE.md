@@ -6,10 +6,10 @@
 ---
 
 ## Vision & Mission
-A trustworthy, bilingual (English + Marathi) hyperlocal business directory for **Muktainagar, Maharashtra** — moderated, free for residents to use, mobile-first, and resilient to slow networks. *(Inferred from product surfaces, copy, and `mem/features/`.)*
+A trustworthy, bilingual (English + Marathi) hyperlocal civic and business directory platform originating in **Muktainagar, Maharashtra** and expanding into a regional multi-town network (including Bhusawal, Varangaon, Bodwad, Jalgaon, Pune/Maval) — moderated, free for residents to use, mobile-first, installable (PWA), and resilient to slow networks. *(Confirmed from product surfaces, geo subsystem, and multi-location architecture.)*
 
 ## Project Purpose
-Make every legitimate shop in Muktainagar findable, callable, and routable from one place. The directory exists because (a) Google Maps coverage of small-town India is patchy, (b) WhatsApp-forwarded shop info goes stale, and (c) residents want a single source of truth they can trust. **(Inferred.)**
+Make every legitimate local business, service, bus route, school, mess, and hostel findable, callable, and routable from one place. The directory exists because (a) Google Maps coverage of tier-2/tier-3 and rural India is patchy, (b) WhatsApp-forwarded info goes stale, and (c) residents and students want a single verified source of truth they can trust. **(Confirmed.)**
 
 ## User Types
 
@@ -27,66 +27,64 @@ Make every legitimate shop in Muktainagar findable, callable, and routable from 
 
 ## Feature Inventory (high level — full detail in `FEATURES.md`)
 
-- **Discovery:** Home with categories, search, filters, recently-added strip. Shops page with URL-persistent filters and pagination.
-- **Shop profile:** Detail page with call/WhatsApp/maps/share actions, gallery, related shops, claim/bookmark.
-- **Listing requests:** Public submission → admin moderation → published shop.
-- **Shop ownership:** User claim → admin approval → owner editor (`/my-shop`) with concurrency-safe edits.
-- **Admin:** Shops/Categories/Requests/Claims/Owners/Assign/Analytics/DataQuality/Ads tabs, CSV/ZIP import-export, Marathi backfill.
-- **Banners:** 8 placement slots, popup with dwell+scroll gating, view/click tracking.
-- **i18n:** EN + MR throughout; DB-stored translations; MyMemory translation API cached three tiers (memory → localStorage → `translation_cache` table).
-- **PWA/UX:** Offline overlay, sticky save bars, optimistic updates, image WebP compression, prerendered SEO heads.
+- **Multi-location Discovery:** Hierarchical location system (`geo_cities`, `geo_villages`). Header `<LocationPill />` + `<CityPickerModal />` with GPS locator. Path-scoped routes (`/:citySlug`, `/:citySlug/shops`, etc.) with legacy redirects.
+- **Directory & Shop Profiles:** Home with dynamic categories (8 per row on desktop), search, filters, recently-added strip. Shops page with URL-persistent filters and pagination. Shop detail page with call/WhatsApp/maps/share actions, multi-photo gallery (`photos text[]`), customer reviews & ratings, **Strict Geographic & Hyper-Local Related Shops** (same-city hard boundary, village prioritization, 12-item cap, empty-state DOM hiding), claim/bookmark.
+- **Living Verticals & Civic Infrastructure:**
+  - **Essential Services & Civic Authorities (`/services`):** Municipal administrative bodies, water supply schedules, power maintenance, civic alerts, and 24x7 emergency helplines with in-memory session protection for officer PII.
+  - **Mess & Dining (`/mess`):** Daily food menu board (lunch/dinner), thali rates, monthly passes, dietary filter (pure veg / veg-nonveg / jain), sunday feast indicator, tiffin delivery flags.
+  - **PG & Hostels (`/pg`):** Live vacancy tracking (available beds), gender tags (boys / girls / both), occupancy target (students / professionals), sharing rates breakdown (1/2/3/4 sharing), curfew times, amenities.
+  - **Schools & Education (`/schools`):** Primary to university & coaching institutes, medium of instruction filters, bilingual Marathi support, direct contact/maps actions.
+  - **MSRTC Bus Timetable (`/bus-timetable`):** Daily departures, offline storage caching, bus stand depot contact and GPS map location.
+- **Listing Requests (4-step multi-entity wizard):** Public submission for shops, messes, PGs, and schools with photo cropping, location picker, and localStorage draft resume → admin moderation inbox.
+- **Shop Ownership & Self-Service:** User claim with verifiable proof upload → admin approval → owner editor (`/my-shop`) with concurrency-safe edits and realtime updates.
+- **Customer Reviews & Ratings:** Star ratings (1-5), breakdowns, written reviews, moderation.
+- **Admin System:** Modular route-driven console (`/admin/*` with sidebar and branch tabs) covering Directory (Shops, Mess, PG, Categories, Inbox, Quality), Sections Hub, Marketing Ads (with multi-town geo-targeting), Insights Analytics, and System Data/Marathi/MCP.
+- **Shared Footer Credit:** Standardized footer with bilingual "Developed by Vibe Forge" / "Vibe Forge द्वारे विकसित" credit linking to [https://vibe-forge.in/](https://vibe-forge.in/).
+- **Banners:** 8 placement slots, multi-town geo-targeting ("All Towns" or specific city), popup with dwell+scroll gating, view/click tracking.
+- **i18n:** EN + MR throughout; DB-stored translations; MyMemory translation API cached across three tiers (memory → localStorage → `translation_cache` table).
+- **PWA/UX:** Offline overlay, Service Worker runtime caching for app shell and bus schedules, sticky save bars, optimistic updates, image WebP compression, prerendered SEO heads.
 
 ## Critical Workflows (high level — full detail in `WORKFLOWS.md`)
 
-1. **Visitor browse** → Home/Shops → ShopDetail → Call/WA/Maps (logged to `shop_engagement`).
-2. **Listing request** → `RequestListingModal` → `shop_requests` (pending) → admin approve → real `shops` row + image rename + duplicate-phone check.
-3. **Shop claim** → `ClaimShopModal` → `shop_claims` (rate-limited) → admin approve → `shop_owners` row + `shopkeeper` role.
-4. **Owner edit** → `/my-shop` → `updateShopWithConcurrency` (optimistic lock on `updated_at`).
-5. **Admin moderation** → `InboxTab` (Requests/Claims/Owners/Assign sub-tabs).
-6. **Category merge** → `CategoryMergeModal` (two-step, conflict-safe shop re-link).
-7. **Banner serve** → `BannerSlot`/`BannerPopup` → 3-layer flag check → `is_active` + date range → Intersection Observer view tracking.
+1. **Visitor browse & location selection** → Header Location Pill / CityPicker → `/:citySlug` Home/Shops → ShopDetail → Call/WA/Maps/Review (logged to `shop_engagement`).
+2. **Listing request (multi-entity)** → `RequestListingModal` (`entity_type`: shop/mess/pg/school) → `shop_requests` (pending) → admin approve → real `shops`/`schools`/profile rows + image rename + duplicate-phone check.
+3. **Daily menu & vacancy management** → `/my-shop` or Admin Directory → daily update for today's food menu or bed vacancies.
+4. **Shop claim** → `ClaimShopModal` (proof upload) → `shop_claims` (rate-limited) → admin approve → `shop_owners` row + `shopkeeper` role.
+5. **Owner edit** → `/my-shop` → `updateShopWithConcurrency` (optimistic lock on `updated_at`).
+6. **Admin moderation** → `DirectoryInbox` (Requests/Claims/Owners/Assign sub-tabs).
+7. **Category merge** → `CategoryMergeModal` (two-step, conflict-safe shop re-link).
+8. **Banner serve** → `BannerSlot`/`BannerPopup` → 3-layer flag check → `is_active` + date range → Intersection Observer view tracking.
 
 ## Business Rules (the "why")
 
 - **Moderation-first:** All listings staged in `shop_requests` before going live. Phone numbers drive real calls; spam = real-world harm.
-- **Duplicate phone block:** Phone numbers are the de-facto primary key of a Muktainagar business. Duplicates are caught at approval (cheaper than at submission, and the same number can legitimately be in 2 pending requests but only approved once).
+- **Duplicate phone block:** Phone numbers are the de-facto primary key of a local business. Duplicates are caught at approval (cheaper than at submission, and the same number can legitimately be in 2 pending requests but only approved once).
 - **Owner column guard:** DB-level BEFORE trigger blocks non-admins from changing `is_verified`, `is_active`, `slug`, `category_id` on `shops` — bypasses the frontend whitelist as a second gate.
 - **Concurrency-safe shop edits:** Admin and owner can both edit the same shop. `WHERE id=$1 AND updated_at=$2` UPDATE prevents silent overwrites.
-- **PII walling:** `profiles` SELECT is self/admin/owner-context only. Anon reads go through `profiles_public` view (id + full_name only).
+- **PII walling:** `profiles` SELECT is self/admin/owner-context only. Anon reads go through `profiles_public` view (id + full_name only). Proof images in `shop-images/claims/<user_id>/` protected via signed URLs and storage RLS.
 - **Anon-safe writes via SECURITY DEFINER RPCs:** Banner view/click counters and engagement logging accept anon writes without exposing the underlying tables.
 - **"Sponsored" labels are mandatory** in code — removing them requires a code change. The directory's editorial trust is the product.
 - **Category merge preserves shops:** Re-link before delete; shops in both source and target collapse cleanly (no orphans, no dupes).
-- **Image hygiene:** Pending-deletions queue means old images aren't dropped from storage until the new save succeeds.
+- **Image hygiene:** Multi-image and primary cover flows enforce WebP compression (max 1600px). Pending-deletions queue means old images aren't dropped from storage until the new save succeeds.
 
 *(All Confirmed via direct source inspection.)*
 
 ## Current Architecture Summary (high level — full detail in `ARCHITECTURE.md`)
 
-- **Frontend:** React 18 + Vite 5 + TypeScript SPA. React Router v6, TanStack Query v5, shadcn/Radix + Tailwind, lucide-react. Custom i18n provider, no global state library.
-- **Backend:** External Supabase project (`fhlaqgzensagjangkpop.supabase.co`). PostgREST + Realtime + Storage + Auth. **No edge functions.**
-- **Auth:** Supabase email/password (no OAuth). Roles in `user_roles` checked via `has_role` SECURITY DEFINER.
-- **Storage:** `shop-images` bucket (public read; auth write; anon write only with `request-` prefix). Banners under `shop-images/banners/`.
-- **Build:** `pre/postbuild` scripts generate `sitemap.xml` and prerender SEO `<head>` for `/shop/<slug>` routes (not full SSR — head only).
-- **Hosting:** Lovable Cloud primary; `wrangler.jsonc` indicates Cloudflare Workers compatibility.
+- **Frontend:** React 18 + Vite 5 + TypeScript SPA. React Router v6 (path-prefixed town routes), TanStack Query v5 (2m staleTime, localStorage category persister), shadcn/Radix + Tailwind, lucide-react. Custom i18n provider, no global state library.
+- **Backend:** External Supabase project (`fhlaqgzensagjangkpop.supabase.co`). PostgREST + Realtime + Storage + Auth + MCP Deno Edge Function (`/functions/v1/mcp`).
+- **Auth:** Supabase email/password (no OAuth for users; OAuth 2.0 for MCP clients). Roles in `user_roles` checked via `has_role` SECURITY DEFINER.
+- **Storage:** Four buckets — `shop-images` (shops + banners + claim proofs), `school-images` (admin write), `request-images` (public pre-approval submissions), `banner-images`.
+- **Build & CI/CD:** Universal `npm run build` using standard `tsx` for `generate-sitemap.ts` and `prerender.ts`.
+- **Hosting:** Vercel primary (`vercel.json` with SPA routing and prerendered clean URLs); Lovable Cloud compatible. Full migration runbook in `docs/VERCEL_MIGRATION_PLAN.md`.
 
 ## Current Development Stage
-**Production-ready core; active feature work on i18n, banners, and data quality tooling.** *(Inferred from migration cadence: i18n in June 2026, banners phase 2 + reorder + 8-placement expansion in June 2026.)*
+**Production-grade multi-town civic and local business platform with rich living verticals (Mess & PG), multi-photo support, verified reviews, and app-exposed MCP AI capabilities.**
 
-Most recent additions (per migrations through `2026-06-13`):
-- 8-placement banner system with popup gating
-- Translation cache table (shared MyMemory cache across users)
-- Realtime subscriptions on `shops` and `shop_requests`
-- Banner drag-and-drop reorder RPC
-
-## Future Direction
-**(Recommendation — derived from gaps observed, not stated in code.)**
-
-- Consolidate the two type files (`types.ts` vs `external-types.ts`) — the Lovable-managed `types.ts` reflects a different schema (products, brands, testimonials, festival_themes…) and is dead weight that confuses new contributors. See `TECHNICAL_DEBT.md`.
-- Migrate the in-progress admin panel scaffolding (`PROJECT_BIBLE.md` summary from earlier turns referenced an "admin._authed" router route family that no longer exists) out of conversation history into either implementation or deletion.
-- Consider native PostgREST embeds for owner/claim joins (FKs to `public.profiles` exist; current fetch-and-merge can be simplified — per `mem/features/roles-and-ownership.md`).
-
-## 2026-07-04 additions
-
-- **App-exposed MCP server** — Muktainagar Daily now publishes its own MCP tool surface (`search_shops`, `get_shop`, `list_categories`, `get_bus_timetable`) at `https://fhlaqgzensagjangkpop.supabase.co/functions/v1/mcp`. Read-only; no auth. Authored under `src/lib/mcp/`, bundled by `mcpPlugin()` in `vite.config.ts`. See `FEATURES.md`, `API_REFERENCE.md`, `COMPONENT_CATALOG.md`.
-- **Repository layer** (`src/lib/repos/`, Forge #11) — additive per-entity data-access wrappers, opt-in per file.
-- **`EntityCard`** (`src/components/shared/EntityCard.tsx`, Forge #10) — shared card layout primitive; `ShopCard` is now a thin adapter.
+### 2026-10 to 2026-11 Major Platform Expansions:
+- **Multi-Town Location Subsystem (October 2026):** Database hierarchy (`geo_countries`, `geo_states`, `geo_districts`, `geo_cities`, `geo_villages`), dynamic town branding engine (`<Town> Daily`), header Location Pill + CityPicker modal with GPS nearest-town locator, URL path scoping (`/:citySlug/...`), and automatic backwards-compatible redirects.
+- **Mess & PG Living Modules (October 2026):** Dedicated `/mess` and `/pg` pages, daily food menu publisher (lunch/dinner/thali/sunday feast), live bed vacancies, sharing rates matrix, and admin tabs in `DirectoryMess` and `DirectoryPG`.
+- **Multi-Image Support & Dynamic Entity Metadata (November 2026):** Added `photos text[]` to `shops` and `schools`, multi-photo crop picker (`MultiImageCropPicker.tsx`), and upgraded `shop_requests` with `entity_type` (`shop`, `mess`, `pg`, `school`) and `meta` JSONB.
+- **Higher Education Expansion (November 2026):** Expanded `schools.school_type` to colleges, polytechnics, universities, and coaching centers.
+- **Verified Reviews & Ratings:** Star ratings (1-5), review submission modal, breakdown widgets, and schema persistence.
+- **Vibe Forge Shared Footer Credit (November 2026):** Shared responsive footer ([`Footer.tsx`](file:///c:/Users/Asus/Downloads/muktainagar-daily-main/src/components/shared/Footer.tsx)) with bilingual "Developed by Vibe Forge" / "Vibe Forge द्वारे विकसित" credit linking to `https://vibe-forge.in/` across Home, Shops, Bus, Schools, Mess, PG, and the User Drawer.

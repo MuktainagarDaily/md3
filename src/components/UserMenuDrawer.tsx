@@ -6,11 +6,14 @@ import {
   ChevronRight, Sparkles, ShieldCheck, Store, PlusCircle, Languages, ChevronLeft,
   Moon, Info, Trash2, Heart, Briefcase, Wrench, Phone, Newspaper, School,
   Building2, Landmark, Stethoscope, Truck, Search, Users, Award, Coins,
-  ClipboardCheck, Zap, MapPinned, Megaphone, Pencil, UserCog
+  ClipboardCheck, Zap, MapPinned, Megaphone, Pencil, UserCog /*, ExternalLink */
 } from 'lucide-react';
 import { EditProfileDrawer } from '@/components/EditProfileDrawer';
+import { CityPickerModal } from '@/components/shared/CityPickerModal';
 import { useAuth } from '@/hooks/useAuth';
+import { useCity } from '@/hooks/useCity';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { toast } from 'sonner';
 import {
   Drawer,
@@ -104,12 +107,14 @@ function MenuDivider() {
 
 /* ─── Main component ─────────────────────────────────────────────────── */
 export function UserMenuDrawer() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [cityPickerOpen, setCityPickerOpen] = useState(false);
   const [notifEnabled, setNotifEnabled] = useState(false);
+  const { currentCity, currentVillage, townBrand, townName, districtName, stateName } = useCity();
   const { user, isAdmin, isShopkeeper, signOut } = useAuth();
   const navigate = useNavigate();
   const { resolvedTheme, setTheme } = useTheme();
@@ -118,6 +123,22 @@ export function UserMenuDrawer() {
 
 
   const [profileName, setProfileName] = useState<string | null>(null);
+
+  // Swipe-down to close handlers for mobile touch users
+  const { ref: menuSwipeRef } = useSwipeDownToClose({
+    isOpen: open,
+    onClose: () => setOpen(false),
+  });
+
+  const { ref: settingsSwipeRef } = useSwipeDownToClose({
+    isOpen: settingsOpen,
+    onClose: () => setSettingsOpen(false),
+  });
+
+  const { ref: aboutSwipeRef } = useSwipeDownToClose({
+    isOpen: aboutOpen,
+    onClose: () => setAboutOpen(false),
+  });
 
   useEffect(() => {
     if (!user) { setProfileName(null); return; }
@@ -262,7 +283,7 @@ export function UserMenuDrawer() {
 
       {/* ── Profile Drawer ── */}
       <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
+        <DrawerContent ref={menuSwipeRef} className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
 
           <div
             className="h-2 w-full"
@@ -366,10 +387,24 @@ export function UserMenuDrawer() {
               onClick={() => { setOpen(false); navigate(user ? '/saved-shops' : '/auth?next=/saved-shops'); }}
             />
             <MenuRow
-              icon={<MapPin className="w-4 h-4" />}
-              label={t('user.menu.myArea')}
-              desc={t('user.menu.myAreaDesc')}
-              soon
+              icon={<Building2 className="w-4 h-4 text-emerald-600" />}
+              label={locale === 'mr' ? 'अत्यावश्यक सेवा व सूचना' : 'Essential Services & Alerts'}
+              desc={locale === 'mr' ? 'पाणी, वीज, नगरपरिषद सूचना व हेल्पलाईन' : 'Water, Power, Municipal notices & helplines'}
+              onClick={() => { setOpen(false); navigate(`/${currentCity.slug}/services`); }}
+            />
+            <MenuRow
+              icon={<MapPin className="w-4 h-4 text-primary" />}
+              label="Select Town / City"
+              desc={currentVillage ? `${currentVillage.name}, ${townName}` : `${townName}, ${districtName}`}
+              onClick={() => {
+                setOpen(false);
+                setCityPickerOpen(true);
+              }}
+              right={
+                <span className="text-[11px] font-semibold text-primary px-2.5 py-0.5 rounded-full bg-primary/10">
+                  {townName}
+                </span>
+              }
             />
           </div>
 
@@ -446,7 +481,7 @@ export function UserMenuDrawer() {
 
       {/* ── Settings Drawer ── */}
       <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
+        <DrawerContent ref={settingsSwipeRef} className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
           <div
             className="h-2 w-full"
             style={{
@@ -585,7 +620,7 @@ export function UserMenuDrawer() {
 
       {/* ── About Drawer ── */}
       <Drawer open={aboutOpen} onOpenChange={setAboutOpen}>
-        <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
+        <DrawerContent ref={aboutSwipeRef} className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
           <div
             className="h-2 w-full"
             style={{
@@ -690,10 +725,17 @@ export function UserMenuDrawer() {
                 <Coins className="w-5 h-5" style={{ color: 'hsl(30 80% 38%)' }} />
                 <h3 className="text-sm font-bold text-foreground">{t('user.about.earn.title')}</h3>
               </div>
-              <p
-                className="text-[12px] text-muted-foreground leading-relaxed mb-2"
-                dangerouslySetInnerHTML={{ __html: t('about.earn.intro') }}
-              />
+              <p className="text-[12px] text-muted-foreground leading-relaxed mb-2">
+                {locale === 'mr' ? (
+                  <>
+                    आम्ही <strong className="text-foreground font-semibold">विद्यार्थी एजंट नेटवर्क</strong> तयार करत आहोत जेणेकरून स्थानिक व्यवसाय नोंदणी व पडताळणी करून विद्यार्थी उत्पन्न मिळवू शकतील.
+                  </>
+                ) : (
+                  <>
+                    We are building a <strong className="text-foreground font-semibold">Student Agent Network</strong> so anyone can earn small side-income by helping grow and verify our local directory.
+                  </>
+                )}
+              </p>
               <ul className="space-y-1.5">
                 {[
                   { icon: <ClipboardCheck className="w-3.5 h-3.5" />, text: t('about.earn.verify') },
@@ -712,18 +754,49 @@ export function UserMenuDrawer() {
             {/* SEO / Keywords blurb */}
             <div className="rounded-xl p-3 bg-muted/40 border border-border mb-2">
               <p className="text-[10px] text-muted-foreground leading-relaxed">
-                <strong>Keywords:</strong> Muktainagar shop directory, local business guide Jalgaon,
-                Muktainagar daily services, hyperlocal directory Maharashtra, shops near me Muktainagar,
-                local plumber electrician Muktainagar, Muktainagar jobs, khachra gadi timing,
-                Muktainagar news, lost and found Muktainagar, student earning Muktainagar,
-                Muktainagar hospitals, schools in Muktainagar, government offices Muktainagar.
+                <strong>Keywords:</strong> {townName} shop directory, local business guide {districtName || 'Jalgaon'},
+                {townBrand} services, hyperlocal directory {stateName || 'Maharashtra'}, shops near me {townName},
+                local plumber electrician {townName}, {townName} jobs, bus timetable {townName},
+                {townName} news, lost and found {townName}, student earning {townName},
+                {townName} hospitals, schools in {townName}, government offices {townName}.
               </p>
             </div>
 
             {/* Footer */}
-            <div className="text-center pt-2 pb-1">
+            <div className="text-center pt-2 pb-1 space-y-0.5">
               <p className="text-[10px] text-muted-foreground">{t('user.about.footer').replace('❤', '')}<Heart className="w-3 h-3 inline text-destructive mx-1" /></p>
-              <p className="text-[9px] text-muted-foreground/60 mt-0.5">{t('user.about.copyright', { year: new Date().getFullYear() })}</p>
+              <p className="text-[9px] text-muted-foreground/60">{t('user.about.copyright', { year: new Date().getFullYear() })}</p>
+              {/* Temporarily hidden: "Built for Vibe Forge Hackathon" attribution
+              <p className="text-[9px] text-muted-foreground/75 inline-flex items-center justify-center gap-1">
+                {locale === 'mr' ? (
+                  <>
+                    <a
+                      href="https://vibe-forge.in/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/60 hover:decoration-primary underline-offset-2 inline-flex items-center gap-0.5"
+                    >
+                      <span>{t('footer.hackathon')}</span>
+                      <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
+                    </a>
+                    <span>{t('footer.builtFor')}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{t('footer.builtFor')}</span>
+                    <a
+                      href="https://vibe-forge.in/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/60 hover:decoration-primary underline-offset-2 inline-flex items-center gap-0.5"
+                    >
+                      <span>{t('footer.hackathon')}</span>
+                      <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
+                    </a>
+                  </>
+                )}
+              </p>
+              */}
             </div>
           </div>
         </DrawerContent>
@@ -731,6 +804,9 @@ export function UserMenuDrawer() {
 
       {/* ── Edit Profile Drawer ── */}
       <EditProfileDrawer open={editOpen} onOpenChange={setEditOpen} />
+
+      {/* ── City / Location Picker Modal ── */}
+      <CityPickerModal open={cityPickerOpen} onClose={() => setCityPickerOpen(false)} />
     </>
   );
 }

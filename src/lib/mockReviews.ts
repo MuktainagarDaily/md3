@@ -32,7 +32,7 @@ const AUTHORS_EN = [
 
 const BODIES_POSITIVE = [
   'Absolutely loved the service — friendly staff and everything was ready quickly.',
-  'Great quality and fair prices. Highly recommend to anyone in Muktainagar.',
+  'Great quality and fair prices. Highly recommend to anyone in town.',
   'Been coming here for months. Consistent, clean, and reliable.',
   'Owner is very helpful and patient. Made time to explain everything.',
   'Best in the area. Family-friendly and welcoming.',

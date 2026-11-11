@@ -12,12 +12,15 @@ import { updateShopWithConcurrency } from '@/lib/shopConcurrency';
 import { uploadShopImage, renameShopImage, removeShopImageQuiet } from '@/lib/storageNaming';
 import { TimePickerField } from '@/components/shared/TimePickerField';
 import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
+import { MultiImageCropPicker } from '@/components/shared/MultiImageCropPicker';
 import { AmenitiesPicker, parseAmenities } from '@/components/shared/AmenitiesPicker';
 import { DEV_AUTOFILL, DUMMY_SHOP_DATA } from '@/lib/devHelpers';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { useInvalidateTranslations } from '@/hooks/useTranslationsCache';
+import { useCity } from '@/hooks/useCity';
+import { fetchVillagesForCity } from '@/lib/geo/geoService';
 import { MarathiMirrorField } from '@/components/shared/MarathiMirrorField';
 import { TranslateAllButton } from '@/components/shared/TranslateAllButton';
 import { translateEnToMr } from '@/lib/translateApi';
@@ -39,8 +42,12 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
-  const isEdit = !!shop.id;
+  const { townName, currentCity, allCities } = useCity();
+  const isUUID = (val?: string | null): boolean =>
+    typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+  const isEdit = Boolean(shop.id && isUUID(shop.id) && !shop.id.startsWith('demo-'));
   const oldImageUrl = useRef<string>(shop.image_url || '');
+  const [baselineUpdatedAt, setBaselineUpdatedAt] = useState<string | null | undefined>(shop.updated_at);
 
   const [form, setForm] = useState({
     name:         shop.name || '',
@@ -60,6 +67,45 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
     latitude:     shop.latitude?.toString() || '',
     longitude:    shop.longitude?.toString() || '',
     amenities:    parseAmenities((shop as any).amenities) as string[],
+    city_id:      shop.city_id || currentCity.id,
+    village_id:   shop.village_id || '',
+  });
+
+  const initialPhotos: string[] = Array.isArray(shop.photos) && shop.photos.length > 0
+    ? shop.photos
+    : (shop.image_url ? [shop.image_url] : []);
+  const [photos, setPhotos] = useState<string[]>(initialPhotos);
+
+  // Background-sync the exact server timestamp and missing columns (photos, description, etc.)
+  useEffect(() => {
+    if (!isEdit || !shop.id) return;
+    let cancelled = false;
+    supabase
+      .from('shops')
+      .select('updated_at, photos, amenities, description, keywords, opening_time, closing_time')
+      .eq('id', shop.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        if (data.updated_at) {
+          setBaselineUpdatedAt(data.updated_at);
+        }
+        if (Array.isArray(data.photos) && data.photos.length > 0) {
+          setPhotos((curr) => (curr.length <= 1 ? data.photos : curr));
+        }
+        if (data.description) {
+          setForm((f) => (f.description ? f : { ...f, description: data.description }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, shop.id]);
+
+  const { data: cityVillages = [] } = useQuery({
+    queryKey: ['admin-shop-modal-villages', form.city_id],
+    queryFn: () => fetchVillagesForCity(form.city_id),
+    enabled: !!form.city_id,
   });
 
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
@@ -217,22 +263,28 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
     setUploading(true);
     const compressed = await compressImage(blob as unknown as File);
     let publicUrl = '';
+    let isExisting = false;
     try {
       const result = await uploadShopImage(compressed, form.name);
       publicUrl = result.publicUrl;
+      isExisting = !!result.isExisting;
     } catch {
       toast.error('Image upload failed');
       setUploading(false);
       return;
     }
     // Delete the old image if replacing
-    if (oldImageUrl.current && oldImageUrl.current !== publicUrl) {
+    if (oldImageUrl.current && oldImageUrl.current !== publicUrl && !isExisting) {
       const oldPath = extractStoragePath(oldImageUrl.current);
       if (oldPath) await removeShopImageQuiet(oldPath);
     }
     setForm((f) => ({ ...f, image_url: publicUrl }));
     setCropPreview(''); // clear local preview — use the real URL
-    toast.success('Image uploaded ✓');
+    if (isExisting) {
+      toast.info('Existing image found in storage and linked to shop.');
+    } else {
+      toast.success('Image uploaded ✓');
+    }
     setUploading(false);
   };
 
@@ -247,6 +299,12 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
 
   const executeSave = async () => {
     setSaving(true);
+    const resolvedCityId = (form.city_id && !form.city_id.startsWith('00000000-')) ? form.city_id : (currentCity?.id && !currentCity.id.startsWith('00000000-') ? currentCity.id : '644b68eb-472c-40d3-9f83-c7d26e121498');
+    const selectedCityObj = allCities.find((c) => c.id === resolvedCityId) || currentCity;
+    const resolvedVillageId = (form.village_id && !form.village_id.startsWith('00000000-')) ? form.village_id : null;
+    const resolvedDistrictId = (selectedCityObj?.district_id && !selectedCityObj.district_id.startsWith('00000000-')) ? selectedCityObj.district_id : null;
+    const resolvedStateId = (selectedCityObj?.state_id && !selectedCityObj.state_id.startsWith('00000000-')) ? selectedCityObj.state_id : null;
+
     const payload: any = {
       name:         form.name.trim(),
       phone:        form.phone.trim() || null,
@@ -261,25 +319,32 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
       is_open:      form.is_open,
       is_active:    form.is_active,
       is_verified:  form.is_verified,
-      image_url:    form.image_url || null,
+      image_url:    photos[0] || form.image_url || null,
+      photos:       photos,
       latitude:     form.latitude ? parseFloat(form.latitude) : null,
       longitude:    form.longitude ? parseFloat(form.longitude) : null,
       amenities:    form.amenities,
+      city_id:      resolvedCityId,
+      village_id:   resolvedVillageId,
+      district_id:  resolvedDistrictId,
+      state_id:     resolvedStateId,
     };
 
     let shopId = shop.id;
     let error: any;
     if (isEdit) {
-      // Admin edits are concurrency-checked against the row's `updated_at`
-      // that we loaded in the modal — if a shop owner saved a change via
-      // /my-shop between our load and this save, we surface a conflict
-      // instead of silently overwriting the owner's edit.
-      const result = await updateShopWithConcurrency(shop.id, shop.updated_at, payload);
+      // Admin edits are concurrency-checked against the row's latest `updated_at`.
+      const baseline = baselineUpdatedAt ?? shop.updated_at;
+      const result = await updateShopWithConcurrency(shop.id, baseline, payload);
       if (!result.ok) {
         const r = result as Extract<typeof result, { ok: false }>;
         if (r.conflict) {
+          if (r.latest?.updated_at) {
+            setBaselineUpdatedAt(r.latest.updated_at);
+          }
           toast.error(
-            'This shop was updated by its owner (or another admin) while you were editing. Close this dialog and reopen to see the latest values, then re-apply your changes.',
+            'This shop was updated by someone else while you were editing. The latest server version has been refreshed. Click "Save Shop" again to overwrite with your changes, or close to discard.',
+            { duration: 6000 }
           );
           setSaving(false);
           return;
@@ -291,7 +356,12 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
       error = insertError;
       if (inserted) shopId = inserted.id;
     }
-    if (error) { toast.error('Failed to save shop'); setSaving(false); return; }
+    if (error) {
+      console.error('[ShopModal] Failed to save shop:', error);
+      toast.error(error.message ? `Failed to save shop: ${error.message}` : 'Failed to save shop');
+      setSaving(false);
+      return;
+    }
 
     if (shopId) {
       await supabase.from('shop_categories').delete().eq('shop_id', shopId);
@@ -474,6 +544,49 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
               </Field>
             </div>
 
+            {/* Target Location (City & Village) */}
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-primary shrink-0" />
+                <span className="text-sm font-semibold text-foreground">Target Location (Town &amp; Village)</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-foreground">City / Taluka *</label>
+                  <select
+                    value={form.city_id}
+                    onChange={(e) => {
+                      const cid = e.target.value;
+                      set('city_id', cid);
+                      set('village_id', '');
+                    }}
+                    className={inputCls}
+                  >
+                    {allCities.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.name_mr ? `(${c.name_mr})` : ''} — {c.type}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-foreground">Village / Locality (optional)</label>
+                  <select
+                    value={form.village_id}
+                    onChange={(e) => set('village_id', e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Main City / No specific village</option>
+                    {cityVillages.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} {v.name_mr ? `(${v.name_mr})` : ''} {v.pincode ? `— ${v.pincode}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
             <Field label="Address (Street / Full address)">
               <input value={form.address} onChange={(e) => { set('address', e.target.value); setErrors((err) => ({ ...err, area: '' })); }}
                 className={inputCls} placeholder="e.g. Near Bus Stand, Station Road" maxLength={250} />
@@ -481,7 +594,7 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
 
             <Field label="Area / Locality *">
               <input value={form.area} onChange={(e) => { set('area', e.target.value); setErrors((err) => ({ ...err, area: '' })); }}
-                className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder="e.g. Main Road, Muktainagar"
+                className={inputCls + (errors.area ? ' border-destructive' : '')} placeholder={`e.g. Main Road, ${townName}`}
                 list="admin-common-areas" maxLength={100} />
               <datalist id="admin-common-areas">
                 {['Main Road','Station Road','Bus Stand Area','Market Area','Ward 1','Ward 2','Ward 3','Ward 4','Ward 5'].map((v) => <option key={v} value={v} />)}
@@ -593,17 +706,33 @@ export function ShopModal({ shop, onClose, onSaved }: ShopModalProps) {
               </label>
             </div>
 
-            {/* Image */}
-            <Field label="Shop Image">
-              <ImageCropPicker
-                previewUrl={form.image_url || undefined}
-                onCropComplete={handleCropComplete}
-                onClear={handleCropClear}
+            {/* Photos (up to 5, Slot 1 = Primary Cover) */}
+            <div>
+              <MultiImageCropPicker
+                photos={photos}
+                onChange={(next) => {
+                  setPhotos(next);
+                  setForm((f) => ({ ...f, image_url: next[0] || '' }));
+                }}
+                maxPhotos={5}
                 uploading={uploading}
-                maxMB={10}
+                onUploadFile={async (blob) => {
+                  setUploading(true);
+                  try {
+                    const result = await uploadShopImage(blob, form.name || 'shop');
+                    if (result.isExisting) {
+                      toast.info('Existing image found in storage and linked to shop.');
+                    }
+                    setUploading(false);
+                    return result.publicUrl;
+                  } catch (err: any) {
+                    setUploading(false);
+                    throw err;
+                  }
+                }}
               />
               {uploading && <p className="text-xs text-primary mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Uploading…</p>}
-            </Field>
+            </div>
 
             {/* Marathi translation — collapsible. Leave blank to fall back to English. */}
             <div className="border border-border rounded-xl">

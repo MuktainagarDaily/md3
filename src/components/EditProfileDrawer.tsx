@@ -1,12 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/useAuth';
+import { useCity } from '@/hooks/useCity';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { ChevronLeft, Check, X, Loader2, Lock, AtSign, Mail, Phone, Cake, Users2, Save, AlertCircle } from 'lucide-react';
+import { ChevronLeft, Check, X, Loader2, Lock, AtSign, Mail, Phone, Cake, Users2, Save, AlertCircle, MapPin } from 'lucide-react';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { useT } from '@/i18n';
 
 interface ProfileRow {
@@ -16,6 +28,8 @@ interface ProfileRow {
   birth_date: string | null;
   gender: 'male' | 'female' | 'other' | 'prefer_not_to_say' | null;
   full_name_changed_at: string | null;
+  city_id?: string | null;
+  village_id?: string | null;
 }
 
 const USERNAME_RE = /^[a-z][a-z0-9_.]{2,23}$/;
@@ -40,6 +54,7 @@ export function EditProfileDrawer({
   onOpenChange: (v: boolean) => void;
 }) {
   const { user } = useAuth();
+  const { allCities, currentCity, setCity } = useCity();
   const { t } = useT();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -50,9 +65,66 @@ export function EditProfileDrawer({
   const [phone, setPhone] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [gender, setGender] = useState<ProfileRow['gender']>(null);
+  const [cityId, setCityId] = useState<string>('');
+  const [villageId, setVillageId] = useState<string>('');
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   // Username is locked once full_name_changed_at is set.
   const usernameLocked = !!profile?.full_name_changed_at;
+
+  // Track if user has modified any form field compared to loaded profile
+  const hasUnsavedChanges = useMemo(() => {
+    if (!profile) return false;
+    const initialUsername = (profile.full_name ?? '').toLowerCase();
+    const initialPhone = profile.phone ?? '';
+    const initialBirthDate = profile.birth_date ?? '';
+    const initialGender = profile.gender ?? null;
+    const initialCityId = profile.city_id || currentCity.id;
+    const initialVillageId = profile.village_id || '';
+
+    return (
+      username.toLowerCase() !== initialUsername ||
+      phone !== initialPhone ||
+      birthDate !== initialBirthDate ||
+      gender !== initialGender ||
+      cityId !== initialCityId ||
+      villageId !== initialVillageId
+    );
+  }, [profile, username, phone, birthDate, gender, cityId, villageId, currentCity.id]);
+
+  const requestClose = useCallback(() => {
+    if (hasUnsavedChanges) {
+      setShowDiscardConfirm(true);
+    } else {
+      onOpenChange(false);
+    }
+  }, [hasUnsavedChanges, onOpenChange]);
+
+  const handleDiscardAndClose = () => {
+    if (profile) {
+      setUsername(profile.full_name ?? '');
+      setPhone(profile.phone ?? '');
+      setBirthDate(profile.birth_date ?? '');
+      setGender(profile.gender);
+      setCityId(profile.city_id || currentCity.id);
+      setVillageId(profile.village_id || '');
+    }
+    setShowDiscardConfirm(false);
+    onOpenChange(false);
+  };
+
+  // Enable mobile swipe-down gesture anywhere on drawer surface
+  const { ref: swipeRef } = useSwipeDownToClose({
+    isOpen: open,
+    onClose: () => onOpenChange(false),
+    beforeClose: () => {
+      if (hasUnsavedChanges) {
+        setShowDiscardConfirm(true);
+        return false;
+      }
+      return true;
+    },
+  });
 
   // Load profile when opened
   const loadProfile = () => {
@@ -62,7 +134,7 @@ export function EditProfileDrawer({
     setLoadError(false);
     supabase
       .from('profiles')
-      .select('id, full_name, phone, birth_date, gender, full_name_changed_at')
+      .select('id, full_name, phone, birth_date, gender, full_name_changed_at, city_id, village_id')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data, error }) => {
@@ -75,13 +147,15 @@ export function EditProfileDrawer({
         }
         const p = (data as ProfileRow | null) ?? {
           id: user.id, full_name: null, phone: null, birth_date: null,
-          gender: null, full_name_changed_at: null,
+          gender: null, full_name_changed_at: null, city_id: null, village_id: null,
         };
         setProfile(p);
         setUsername(p.full_name ?? '');
         setPhone(p.phone ?? '');
         setBirthDate(p.birth_date ?? '');
         setGender(p.gender);
+        setCityId(p.city_id || currentCity.id);
+        setVillageId(p.village_id || '');
         setLoading(false);
       });
     return () => { cancelled = true; };
@@ -126,10 +200,12 @@ export function EditProfileDrawer({
   const handleSave = async () => {
     if (!user || !canSave) return;
     setSaving(true);
-    const patch: Partial<ProfileRow> = {
+    const patch: any = {
       phone: phone.trim() || null,
       birth_date: birthDate || null,
       gender: gender ?? null,
+      city_id: cityId || null,
+      village_id: villageId || null,
     };
     // Only send full_name if it actually changed (the trigger blocks
     // a second change but is also case-insensitive, so re-sending the
@@ -152,13 +228,19 @@ export function EditProfileDrawer({
       toast.error(error.message || 'Could not save your profile');
       return;
     }
+    // Sync current active town with user profile selection
+    const targetCity = allCities.find((c) => c.id === cityId);
+    if (targetCity && targetCity.slug !== currentCity.slug) {
+      setCity(targetCity.slug);
+    }
     toast.success('Profile updated');
     onOpenChange(false);
   };
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
+    <>
+      <Drawer open={open} onOpenChange={(v) => { if (!v) requestClose(); else onOpenChange(true); }}>
+      <DrawerContent ref={swipeRef} className="max-w-lg mx-auto rounded-t-2xl overflow-hidden pb-safe">
         <div
           className="h-2 w-full"
           style={{
@@ -175,7 +257,7 @@ export function EditProfileDrawer({
         {/* Header */}
         <div className="px-4 pt-4 pb-2 flex items-center gap-2">
           <button
-            onClick={() => onOpenChange(false)}
+            onClick={requestClose}
             className="flex items-center justify-center w-9 h-9 rounded-xl bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors active:scale-95"
             aria-label="Back"
           >
@@ -345,6 +427,27 @@ export function EditProfileDrawer({
                 </div>
               </Field>
 
+              {/* Home Town / City */}
+              <Field icon={<MapPin className="w-4 h-4" />} label="Home Town / City" hint="Your saved location for directory listings, shops and bus schedules">
+                <select
+                  value={cityId}
+                  onChange={(e) => {
+                    setCityId(e.target.value);
+                    setVillageId('');
+                  }}
+                  className="w-full h-11 px-3 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  {allCities.map((c) => {
+                    const cDistrictName = typeof c.district === 'object' && c.district ? c.district.name : 'Jalgaon';
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.name_mr ? `(${c.name_mr})` : ''} · {cDistrictName}
+                      </option>
+                    );
+                  })}
+                </select>
+              </Field>
+
               {/* Save */}
               <button
                 onClick={handleSave}
@@ -360,6 +463,34 @@ export function EditProfileDrawer({
         </div>
       </DrawerContent>
     </Drawer>
+
+    <AlertDialog open={showDiscardConfirm} onOpenChange={setShowDiscardConfirm}>
+      <AlertDialogContent className="max-w-sm rounded-2xl p-5">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-base font-bold text-foreground">
+            Discard unsaved changes?
+          </AlertDialogTitle>
+          <AlertDialogDescription className="text-xs text-muted-foreground mt-1">
+            You have unsaved changes in your profile. Are you sure you want to discard them and close?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex-row gap-2 mt-4 sm:justify-end">
+          <AlertDialogCancel
+            onClick={() => setShowDiscardConfirm(false)}
+            className="flex-1 mt-0 rounded-xl"
+          >
+            Keep editing
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={handleDiscardAndClose}
+            className="flex-1 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            Discard & close
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>
   );
 }
 

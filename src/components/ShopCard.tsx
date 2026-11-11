@@ -9,6 +9,7 @@ import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { EntityCard, type EntityAction } from '@/components/shared/EntityCard';
 import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
+import { useCity } from '@/hooks/useCity';
 import { RatingInline } from '@/components/shared/rating/RatingInline';
 import { useShopRating } from '@/lib/reviewsApi';
 
@@ -37,18 +38,20 @@ interface Shop {
   longitude?: number | null;
   address?: string | null;
   image_url?: string | null;
+  photos?: string[] | null;
   is_claimed?: boolean;
   // BUG-07: include is_active on category so the runtime cast has type backing
   shop_categories?: { categories: { name: string; icon: string; is_active?: boolean } | null }[];
   categories?: { name: string; icon: string; is_active?: boolean } | null;
 }
 
-export function ShopCard({ shop: rawShop }: { shop: Shop }) {
+export function ShopCard({ shop: rawShop, priority = false }: { shop: Shop; priority?: boolean }) {
   const { t } = useT();
+  const { currentCity, townName } = useCity();
   const shop = useLocalizedShop(rawShop) as Shop;
   const localizeCat = useLocalizeCategoryName();
   const [imgError, setImgError] = useState(false);
-  const shopPath = shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`;
+  const shopPath = shop.slug ? `/${currentCity.slug}/shop/${shop.slug}` : `/${currentCity.slug}/shop/${shop.id}`;
 
   // Flatten M:N shop_categories → [{id,name,icon}]; falls back to legacy 1:1 `categories`.
   const allCats: { id?: string; name: string; icon: string }[] = [];
@@ -67,7 +70,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
     ? `https://www.google.com/maps?q=${shop.latitude},${shop.longitude}`
     : shop.address
     ? `https://www.google.com/maps/search/${encodeURIComponent(
-        shop.address + ' ' + (shop.area || '') + ' Muktainagar',
+        shop.address + ' ' + (shop.area || '') + ` ${townName}`,
       )}`
     : null;
 
@@ -98,7 +101,7 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
             style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
             title={t('shop.verifiedTitle')}
           >
-            <ShieldCheck className="w-2.5 h-2.5" /> Verified
+            <ShieldCheck className="w-2.5 h-2.5" /> {t('common.verified')}
           </span>
         )}
         {shop.is_claimed && <ClaimedBadge size="sm" />}
@@ -206,12 +209,15 @@ export function ShopCard({ shop: rawShop }: { shop: Shop }) {
   return (
     <EntityCard
       href={shopPath}
+      photos={Array.isArray(shop.photos) && shop.photos.length > 1 ? shop.photos : undefined}
       image={
         showImage
           ? {
               src: shop.image_url!,
               alt: shop.name,
               targetWidth: 400,
+              loading: priority ? 'eager' : 'lazy',
+              fetchPriority: priority ? 'high' : undefined,
               onError: () => setImgError(true),
             }
           : undefined

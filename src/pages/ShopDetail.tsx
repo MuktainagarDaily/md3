@@ -2,16 +2,19 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageSeo } from '@/components/seo/PageSeo';
 
 import { useSmartBack } from '@/hooks/useSmartBack';
+import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Phone, MessageCircle, ArrowLeft, MapPin, Clock, Tag, Share2, ShieldCheck, Navigation, Sparkles, BadgePlus, ChevronRight } from 'lucide-react';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
+import { DesktopNav } from '@/components/DesktopNav';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import { ClaimShopModal } from '@/components/ClaimShopModal';
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { ShopImage } from '@/components/shared/ShopImage';
+import { PhotoSlider } from '@/components/shared/PhotoSlider';
 import { ShopCard } from '@/components/ShopCard';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import { useAuth } from '@/hooks/useAuth';
@@ -19,6 +22,7 @@ import { formatTime, isShopOpen } from '@/lib/shopUtils';
 import { toast } from 'sonner';
 import { useT } from '@/i18n';
 import { useLocalizedShop, useLocalizeCategoryName } from '@/hooks/useTranslationsCache';
+import { useCity } from '@/hooks/useCity';
 import { BannerSlot } from '@/components/banners/BannerSlot';
 import { Skeleton } from '@/components/ui/skeleton';
 import { logShopEngagement } from '@/lib/engagement';
@@ -71,6 +75,10 @@ export default function ShopDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const goBack = useSmartBack();
+  const { currentCity, townBrand, townName, stateName } = useCity();
+  const { indicatorNode } = useEdgeSwipeBack({
+    fallbackPath: `/${currentCity.slug}/shops`,
+  });
   const [imgError, setImgError] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const { user, isAdmin } = useAuth();
@@ -103,37 +111,50 @@ export default function ShopDetail() {
     enabled: !!id,
   });
 
-  // Related shops: other active shops sharing at least one category with this one.
+  // Related shops: other active shops sharing category within the SAME geographic location
   const currentShopId: string | undefined = (rawShop as any)?.id;
+  const currentShopCityId: string | undefined = (rawShop as any)?.city_id || currentCity.id;
+  const currentShopVillageId: string | undefined = (rawShop as any)?.village_id;
   const relatedCategoryIds: string[] = ((rawShop as any)?.shop_categories ?? [])
     .filter((sc: any) => sc?.categories?.is_active !== false)
     .map((sc: any) => sc.category_id)
     .filter(Boolean);
-
   const { data: relatedShops = [], isLoading: relatedLoading } = useQuery({
-    queryKey: ['related-shops', currentShopId, relatedCategoryIds.sort().join(',')],
-    enabled: !!currentShopId && relatedCategoryIds.length > 0,
+    queryKey: [
+      'related-shops',
+      currentShopId,
+      currentShopCityId,
+      currentShopVillageId,
+      relatedCategoryIds.sort().join(','),
+    ],
+    enabled: !!currentShopId && !!currentShopCityId && relatedCategoryIds.length > 0,
     queryFn: async () => {
-      // Fetch shop_categories rows for those category ids, embed shop details,
-      // then dedupe (a shop in two shared categories should appear once).
+      // 1. Fetch active shops in shared categories strictly bounded to the same city_id
       const { data, error } = await supabase
         .from('shop_categories')
         .select('shop_id, shops!inner(*, shop_categories(category_id, categories(name, icon, is_active)))')
         .in('category_id', relatedCategoryIds)
         .neq('shop_id', currentShopId!)
         .eq('shops.is_active', true)
-        .limit(40);
+        .eq('shops.city_id', currentShopCityId!)
+        .limit(60);
       if (error) throw error;
       const seen = new Set<string>();
-      const out: any[] = [];
+      const hyperLocal: any[] = [];
+      const townWide: any[] = [];
       for (const row of (data as any[]) ?? []) {
         const s = row.shops;
         if (!s || seen.has(s.id)) continue;
         seen.add(s.id);
-        out.push(s);
-        if (out.length >= 12) break;
+        // Hyper-local prioritization: match same village/ward first
+        if (currentShopVillageId && s.village_id === currentShopVillageId) {
+          hyperLocal.push(s);
+        } else {
+          townWide.push(s);
+        }
       }
-      return out;
+      // Merge: same village/locality first, then remaining shops from same city
+      return [...hyperLocal, ...townWide].slice(0, 12);
     },
   });
 
@@ -145,9 +166,9 @@ export default function ShopDetail() {
   useEffect(() => {
     if (shop && UUID_RE.test(id!) && (shop as any).slug) {
       const { search, hash } = window.location;
-      navigate(`/shop/${(shop as any).slug}${search}${hash}`, { replace: true });
+      navigate(`/${currentCity.slug}/shop/${(shop as any).slug}${search}${hash}`, { replace: true });
     }
-  }, [shop, id, navigate]);
+  }, [shop, id, currentCity.slug, navigate]);
 
   // Per-route SEO (title/meta/JSON-LD) is rendered declaratively via <PageSeo> below.
 
@@ -196,8 +217,8 @@ export default function ShopDetail() {
   const handleShare = async () => {
     const url = window.location.href;
     const shareData = {
-      title: shop?.name ?? 'Shop on Muktainagar Daily',
-      text: `Check out ${shop?.name} on Muktainagar Daily`,
+      title: shop?.name ? `${shop.name} on ${townBrand}` : townBrand,
+      text: `Check out ${shop?.name} on ${townBrand}`,
       url,
     };
     if (navigator.share) {
@@ -265,7 +286,7 @@ export default function ShopDetail() {
     ? `https://www.google.com/maps?q=${shop.latitude},${shop.longitude}`
     : shop.address
     ? `https://www.google.com/maps/search/${encodeURIComponent(
-        shop.address + ' ' + (shop.area || '') + ' Muktainagar'
+        shop.address + ' ' + (shop.area || '') + ` ${townName}`
       )}`
     : null;
 
@@ -292,17 +313,17 @@ export default function ShopDetail() {
   const baseTitle = where && `${shop.name} — ${where}`.length <= 60
     ? `${shop.name} — ${where}`
     : shop.name;
-  const seoTitle = `${baseTitle} | Muktainagar Daily`.length <= 60
-    ? `${baseTitle} | Muktainagar Daily`
+  const seoTitle = `${baseTitle} | ${townBrand}`.length <= 60
+    ? `${baseTitle} | ${townBrand}`
     : baseTitle;
   const seoDesc = (shop.description && String(shop.description).slice(0, 155)) ||
-    `Contact ${shop.name}${where ? ` in ${where}` : ''}, Muktainagar. Phone, WhatsApp, hours and directions.`;
+    `Contact ${shop.name}${where ? ` in ${where}` : ''}, ${townName}. Phone, WhatsApp, hours and directions.`;
   const localBusinessLd: any = {
     '@context': 'https://schema.org',
     '@type': 'LocalBusiness',
-    '@id': `https://muktainagar-daily.lovable.app/shop/${slugSeg}`,
+    '@id': `https://muktainagar-daily.lovable.app/${currentCity.slug}/shop/${slugSeg}`,
     name: shop.name,
-    url: `https://muktainagar-daily.lovable.app/shop/${slugSeg}`,
+    url: `https://muktainagar-daily.lovable.app/${currentCity.slug}/shop/${slugSeg}`,
   };
   if (shop.image_url) localBusinessLd.image = shop.image_url;
   if (shop.phone) localBusinessLd.telephone = shop.phone;
@@ -310,8 +331,8 @@ export default function ShopDetail() {
     localBusinessLd.address = {
       '@type': 'PostalAddress',
       streetAddress: shop.address || undefined,
-      addressLocality: shop.area || 'Muktainagar',
-      addressRegion: 'Maharashtra',
+      addressLocality: shop.area || townName,
+      addressRegion: stateName || 'Maharashtra',
       addressCountry: 'IN',
     };
   }
@@ -329,100 +350,85 @@ export default function ShopDetail() {
 
   return (
     <div className="min-h-screen bg-background">
+      {indicatorNode}
       <PageSeo
         title={seoTitle}
         description={seoDesc}
-        path={`/shop/${slugSeg}`}
+        path={`/${currentCity.slug}/shop/${slugSeg}`}
         image={shop.image_url || undefined}
         ogType="website"
         jsonLd={localBusinessLd}
       />
 
-      <header className="bg-primary text-primary-foreground px-4 py-4 sticky top-0 z-10 shadow-md">
-        <div className="max-w-lg mx-auto flex items-center gap-3">
-          <button
-            onClick={() => goBack('/shops')}
-            aria-label={t('common.back')}
-            className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors shrink-0"
-          >
-            <ArrowLeft className="w-6 h-6" />
-          </button>
-          <h1 className="font-bold text-lg leading-tight truncate flex-1">{shop.name}</h1>
-          <BookmarkButton shopId={shop.id} />
-          <UserMenuDrawer />
+      <header className="bg-primary text-primary-foreground px-4 py-4 sticky top-0 z-40 shadow-md">
+        <div className="max-w-lg md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => goBack(`/${currentCity.slug}/shops`)}
+              aria-label={t('common.back')}
+              className="p-1 hover:bg-primary-foreground/10 rounded-lg transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-6 h-6" />
+            </button>
+            <h1 className="font-bold text-lg leading-tight truncate">{shop.name}</h1>
+          </div>
+
+          <DesktopNav variant="primary" />
+
+          <div className="flex items-center gap-2 shrink-0">
+            <BookmarkButton shopId={shop.id} />
+            <UserMenuDrawer />
+          </div>
         </div>
       </header>
 
       {/* Extra bottom padding to clear the sticky action bar */}
-      <main className="max-w-lg mx-auto px-4 py-5 space-y-4 pb-32">
-        {/* Shop Image — improved responsive UI with gradient overlay */}
-        {shop.image_url && !imgError && (() => {
-          // Support future multi-image arrays without a DB change:
-          // if shop.images is a string[] use it, otherwise fall back to [image_url].
-          const extra = Array.isArray((shop as any).images)
-            ? ((shop as any).images as string[]).filter(Boolean)
-            : [];
-          const galleryImages = Array.from(new Set([shop.image_url as string, ...extra]));
-          const multi = galleryImages.length > 1;
+      <main className="max-w-lg md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto px-4 md:px-6 py-5 space-y-4 pb-32">
+        {/* Shop Image Carousel & Gallery */}
+        {(() => {
+          const rawGallery = Array.isArray(shop.photos) && shop.photos.length > 0
+            ? shop.photos
+            : Array.isArray((shop as any).images) && (shop as any).images.length > 0
+            ? (shop as any).images
+            : (shop.image_url ? [shop.image_url] : []);
+          const galleryImages = Array.from(new Set(rawGallery.filter(Boolean) as string[]));
+
+          if (galleryImages.length === 0 || imgError) return null;
+
           return (
-            <div className="rounded-xl overflow-hidden border border-border shadow-sm relative">
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(true)}
-                aria-label={`View full image of ${shop.name}`}
-                className="block w-full relative group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                style={{ aspectRatio: '16/9' }}
-              >
-                <ShopImage
-                  src={shop.image_url}
-                  alt={shop.name}
-                  targetWidth={800}
-                  quality={75}
-                  loading="eager"
-                  fetchPriority="high"
-                  onError={() => setImgError(true)}
-                />
-                {/* Subtle hover hint */}
-                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors pointer-events-none" />
-                {/* Bottom gradient for visual depth */}
-                <div
-                  className="absolute inset-x-0 bottom-0 h-16 pointer-events-none"
-                  style={{ background: 'linear-gradient(to top, hsl(var(--card) / 0.65), transparent)' }}
-                />
-                {/* Multi-image indicator */}
-                {multi && (
-                  <div className="absolute bottom-3 left-3 text-xs font-semibold px-2.5 py-1 rounded-full bg-black/55 text-white backdrop-blur-sm">
-                    1 / {galleryImages.length}
+            <div className="rounded-xl overflow-hidden border border-border shadow-sm">
+              <PhotoSlider
+                photos={galleryImages}
+                alt={shop.name}
+                targetWidth={800}
+                priority
+                showThumbnails
+                showArrows
+                showDots
+                showCounter
+                enableLightbox
+                overlayTopRight={
+                  <div
+                    className={`flex flex-col items-center justify-center px-3 py-1.5 rounded-full text-xs font-bold border backdrop-blur-md min-w-[75px] text-center shadow-xs ${
+                      open ? 'border-success/40 text-success' : 'border-destructive/30 text-destructive'
+                    }`}
+                    style={{ background: 'hsl(var(--card) / 0.88)' }}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${open ? 'animate-pulse-open' : ''}`}
+                        style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--destructive))' }}
+                      />
+                      <span>{open ? 'OPEN' : 'CLOSED'}</span>
+                    </div>
+                    {!open && shop.opening_time && (
+                      <span className="text-[10px] font-medium mt-0.5 opacity-80 whitespace-nowrap">
+                        Open at {formatTime(shop.opening_time)}
+                      </span>
+                    )}
                   </div>
-                )}
-                {/* OPEN/CLOSED badge overlaid on image */}
-                <div
-                  className={`absolute top-3 right-3 flex flex-col items-center justify-center px-3 py-1.5 rounded-full text-sm font-bold border backdrop-blur-sm min-w-[80px] text-center ${
-                    open ? 'border-success/40 text-success' : 'border-destructive/30 text-destructive'
-                  }`}
-                  style={{ background: 'hsl(var(--card) / 0.88)' }}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${open ? 'animate-pulse-open' : ''}`}
-                      style={{ background: open ? 'hsl(var(--success))' : 'hsl(var(--destructive))' }}
-                    />
-                    <span>{open ? 'OPEN' : 'CLOSED'}</span>
-                  </div>
-                  {!open && shop.opening_time && (
-                    <span className="text-[10px] font-medium mt-0.5 opacity-80 whitespace-nowrap">
-                      Open at {formatTime(shop.opening_time)}
-                    </span>
-                  )}
-                </div>
-              </button>
-              {lightboxOpen && (
-                <ImageLightbox
-                  images={galleryImages}
-                  alt={shop.name}
-                  onClose={() => setLightboxOpen(false)}
-                />
-              )}
+                }
+              />
             </div>
           );
         })()}
@@ -432,7 +438,7 @@ export default function ShopDetail() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <p className="text-xl font-bold text-foreground" aria-hidden="true">{shop.name}</p>
+                <h1 className="text-xl font-bold text-foreground">{shop.name}</h1>
 
                 {/* Verified badge — CSS tooltip on hover/focus */}
                 {isVerified && (
@@ -454,7 +460,7 @@ export default function ShopDetail() {
                         color: 'hsl(var(--primary-foreground))',
                       }}
                     >
-                      <span className="inline-flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> Verified by Muktainagar Daily</span>
+                      <span className="inline-flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> Verified by {townBrand}</span>
                       {/* Arrow */}
                       <span
                         className="absolute -top-1 left-3 w-2 h-2 rotate-45"
@@ -479,7 +485,7 @@ export default function ShopDetail() {
                     <button
                       key={i}
                       type="button"
-                      onClick={() => navigate(`/shops?category=${encodeURIComponent(c.name)}`)}
+                      onClick={() => navigate(`/${currentCity.slug}/shops?category=${encodeURIComponent(c.name)}`)}
                       className="flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium transition-all hover:opacity-80 active:scale-95"
                       style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
                     >
@@ -696,7 +702,7 @@ export default function ShopDetail() {
               style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
             >
               <Phone className="w-5 h-5" />
-              <span>Call</span>
+              <span>{t('shop.call')}</span>
             </a>
           )}
           {waNumber && (

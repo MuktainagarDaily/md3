@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Plug, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plug, Plus, ShieldCheck, Trash2, Sparkles } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { BranchTabs } from '@/components/admin/layout/BranchTabs';
 import { ADMIN_NAV } from '@/components/admin/layout/adminNav';
@@ -128,9 +128,20 @@ export default function SystemMcp() {
       <BranchTabs leaves={hub.leaves} />
 
       <div className="rounded-xl border bg-card p-5 mb-4">
+        <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-3.5 mb-4 flex items-start gap-2.5">
+          <Sparkles className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+          <div className="text-xs">
+            <div className="font-bold text-foreground">AI &amp; Tool Integrations (Technical / Developer Protocol)</div>
+            <p className="text-muted-foreground mt-0.5 leading-relaxed">
+              This page manages external Model Context Protocol (MCP) server endpoints for connecting AI assistants. 
+              Town administrators managing shops, messes, and PGs do not need to configure anything here.
+            </p>
+          </div>
+        </div>
+
         <div className="flex items-center gap-2 mb-1">
           <Plug className="w-4 h-4 text-primary" />
-          <h2 className="font-semibold">MCP server endpoints</h2>
+          <h2 className="font-semibold">MCP Server Endpoints</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
           Registry of Model Context Protocol servers the app connects to. Credential values are

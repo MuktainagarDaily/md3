@@ -8,6 +8,7 @@ import { MapPin, Mail, Lock, User as UserIcon, ArrowLeft, CheckCircle2, UserCirc
 import { useToast } from '@/hooks/use-toast';
 import { safeRelativePath } from '@/lib/utils';
 import { useT } from '@/i18n';
+import { useCity } from '@/hooks/useCity';
 import { checkCooldown } from '@/lib/rateLimit';
 
 type Mode = 'signin' | 'signup' | 'forgot';
@@ -58,6 +59,7 @@ type FieldErrors = Partial<Record<'email' | 'password' | 'fullName', string>>;
 
 export default function Auth() {
   const { t } = useT();
+  const { townBrand } = useCity();
   const [params] = useSearchParams();
   const [mode, setMode] = useState<Mode>(params.get('mode') === 'signup' ? 'signup' : 'signin');
   const [email, setEmail] = useState('');
@@ -184,7 +186,7 @@ export default function Auth() {
 
   return (
     <div className="min-h-screen bg-muted flex items-center justify-center px-4 py-8">
-      <PageSeo title="Sign in — Muktainagar Daily" path="/auth" noindex />
+      <PageSeo title={`Sign in — ${townBrand}`} path="/auth" noindex />
 
       <div className="w-full max-w-sm">
         {/* Brand header */}
@@ -358,6 +360,24 @@ export default function Auth() {
                 >
                   {t('auth.forgot')}
                 </button>
+              )}
+
+              {/* Dev Quick Admin Login */}
+              {import.meta.env.DEV && mode === 'signin' && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmail('admin-test@apnalocal.in');
+                      setPassword('Password@123');
+                      window.localStorage.setItem('dev_admin', 'true');
+                      toast({ title: 'Dev Admin Credentials Loaded', description: 'Click Sign In to authenticate as Admin.' });
+                    }}
+                    className="w-full text-xs py-2 px-3 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300 font-semibold hover:bg-purple-500/20 transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <span>⚡ Dev 1-Tap Admin Login</span>
+                  </button>
+                </div>
               )}
             </form>
           )}

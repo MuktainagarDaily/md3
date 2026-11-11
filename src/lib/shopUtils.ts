@@ -116,3 +116,147 @@ function formatDuration(mins: number): string {
   const m = mins % 60;
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
+
+/**
+ * Checks if a category name represents a specialized non-shop domain
+ * (Mess & Dining, PG & Hostels, Schools, Hospitals, etc.).
+ */
+export function isSpecializedCategoryName(name: string | null | undefined): boolean {
+  if (!name) return false;
+  const lower = name.toLowerCase();
+  return (
+    lower.includes('mess') ||
+    lower.includes('dining') ||
+    lower.includes('tiffin') ||
+    lower.includes('bhojanalay') ||
+    lower.includes('भोजनालय') ||
+    lower.includes('टिफिन') ||
+    lower.includes('hotel') ||
+    lower.includes('हॉटेल') ||
+    lower.includes('restaurant') ||
+    lower.includes('रेस्टॉरंट') ||
+    lower.includes('dhaba') ||
+    lower.includes('ढाबा') ||
+    lower.includes('khanawal') ||
+    lower.includes('खानावळ') ||
+    lower.includes('pg') ||
+    lower.includes('hostel') ||
+    lower.includes('paying guest') ||
+    lower.includes('वसतिगृह') ||
+    lower.includes('school') ||
+    lower.includes('college') ||
+    lower.includes('vidyalaya') ||
+    lower.includes('विद्यालय') ||
+    lower.includes('महाविद्यालय') ||
+    lower.includes('शाळा') ||
+    lower.includes('hospital') ||
+    lower.includes('रुग्णालय')
+  );
+}
+
+/**
+ * Detects whether a database establishment is a specialized non-retail entity
+ * (Mess / Dining, PG / Hostel, etc.) that belongs in its own dedicated section
+ * rather than the general commercial shops directory.
+ */
+export function isSpecializedEntity(shop: any): boolean {
+  if (!shop) return false;
+
+  // 1. Direct profile association (from embedded joins)
+  if (shop.mess_profiles && (Array.isArray(shop.mess_profiles) ? shop.mess_profiles.length > 0 : Boolean(shop.mess_profiles))) {
+    return true;
+  }
+  if (shop.pg_profiles && (Array.isArray(shop.pg_profiles) ? shop.pg_profiles.length > 0 : Boolean(shop.pg_profiles))) {
+    return true;
+  }
+  if (shop.mess_profile || shop.pg_profile) {
+    return true;
+  }
+
+  // 2. Category checking (e.g. "Mess & Dining", "PG & Hostels")
+  const cats = shop.shop_categories || [];
+  for (const sc of cats) {
+    const catName = sc?.categories?.name || sc?.name;
+    if (isSpecializedCategoryName(catName)) {
+      return true;
+    }
+  }
+
+  // 3. Fallback name heuristics for unmigrated or unlinked records
+  const rawName = shop.name || '';
+  const lowerName = rawName.toLowerCase();
+  if (
+    lowerName.includes('bhojanalay') ||
+    lowerName.includes('भोजनालय') ||
+    /\bmess\b/i.test(rawName) ||
+    lowerName.includes('tiffin') ||
+    lowerName.includes('टिफिन') ||
+    /\bhotel\b/i.test(rawName) ||
+    lowerName.includes('हॉटेल') ||
+    lowerName.includes('restaurant') ||
+    lowerName.includes('रेस्टॉरंट') ||
+    lowerName.includes('dhaba') ||
+    lowerName.includes('ढाबा') ||
+    lowerName.includes('khanawal') ||
+    lowerName.includes('खानावळ') ||
+    (/\bpg\b/i.test(rawName) && (lowerName.includes('boy') || lowerName.includes('girl') || lowerName.includes('hostel') || lowerName.includes('guest') || lowerName.includes('stay') || lowerName.includes('room'))) ||
+    lowerName.includes('paying guest') ||
+    lowerName.includes('hostel') ||
+    lowerName.includes('वसतिगृह')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Filter out non-retail specialized entities from a list of shops,
+ * keeping only genuine retail and commercial shops.
+ */
+export function filterRetailShops<T>(shops: T[]): T[] {
+  if (!Array.isArray(shops)) return [];
+  return shops.filter((s) => !isSpecializedEntity(s));
+}
+
+/**
+ * Prioritizes and deduplicates related shops within a single city boundary:
+ * 1. Matches same village_id first (hyper-local priority).
+ * 2. Follows with remaining shops from the wider city.
+ * 3. Excludes any shops with a different city_id (strict city boundary).
+ * 4. Excludes the current shop itself.
+ * 5. Deduplicates repeated entries.
+ * 6. Caps the result to maxResults (default 12).
+ */
+export function prioritizeRelatedShops<
+  T extends { id: string; city_id?: string | null; village_id?: string | null }
+>(
+  candidateRowsOrShops: Array<T | { shops: T }>,
+  currentShopId: string,
+  targetCityId: string,
+  targetVillageId?: string | null,
+  maxResults = 12
+): T[] {
+  const seen = new Set<string>();
+  const hyperLocal: T[] = [];
+  const townWide: T[] = [];
+
+  for (const row of candidateRowsOrShops) {
+    const s: T = (row as any)?.shops || row;
+    if (!s || s.id === currentShopId || seen.has(s.id)) continue;
+    // Strict geographic boundary check: must belong to the target city
+    if (s.city_id && s.city_id !== targetCityId) continue;
+    seen.add(s.id);
+
+    // Hyper-local prioritization: match same village/ward first
+    if (targetVillageId && s.village_id === targetVillageId) {
+      hyperLocal.push(s);
+    } else {
+      townWide.push(s);
+    }
+  }
+
+  return [...hyperLocal, ...townWide].slice(0, maxResults);
+}
+
+

@@ -33,7 +33,8 @@ function isRefusedContext(): boolean {
     host === "lovableproject-dev.com" ||
     host.endsWith(".lovableproject-dev.com") ||
     host === "beta.lovable.dev" ||
-    host.endsWith(".beta.lovable.dev")
+    host.endsWith(".beta.lovable.dev") ||
+    (host.endsWith(".vercel.app") && (host.includes("-git-") || host.includes("-preview")))
   ) {
     return true;
   }

@@ -43,9 +43,43 @@ function readInitialLocale(): Locale {
   return 'en';
 }
 
-function interpolate(str: string, vars?: Record<string, string | number>) {
-  if (!vars) return str;
-  return str.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
+function interpolate(
+  str: string,
+  vars?: Record<string, string | number>,
+  defaultVars?: Record<string, string | number>,
+) {
+  const merged = { ...defaultVars, ...vars };
+  return str.replace(/\{(\w+)\}/g, (_, k) => (k in merged ? String(merged[k]) : `{${k}}`));
+}
+
+function getActiveTownDefaults(locale: Locale): { town: string; brand: string } {
+  try {
+    if (typeof window !== 'undefined') {
+      const pathSeg = window.location.pathname.split('/')[1]?.toLowerCase();
+      const stored = window.localStorage.getItem('md.selected_city_slug')?.toLowerCase();
+      const slug = pathSeg || stored || 'muktainagar';
+
+      const KNOWN: Record<string, { en: string; mr: string }> = {
+        muktainagar: { en: 'Muktainagar', mr: 'मुक्ताईनगर' },
+        bhusawal: { en: 'Bhusawal', mr: 'भुसावळ' },
+        varangaon: { en: 'Varangaon', mr: 'वरणगाव' },
+        bodwad: { en: 'Bodwad', mr: 'बोदवड' },
+        maval: { en: 'Maval', mr: 'मावळ' },
+        pune: { en: 'Pune', mr: 'पुणे' },
+      };
+
+      const found = KNOWN[slug];
+      const town = found
+        ? (locale === 'mr' ? found.mr : found.en)
+        : (slug.charAt(0).toUpperCase() + slug.slice(1));
+      const brand = `ApnaLocal · ${town}`;
+      return { town, brand };
+    }
+  } catch { /* noop */ }
+  return {
+    town: locale === 'mr' ? 'मुक्ताईनगर' : 'Muktainagar',
+    brand: locale === 'mr' ? 'ApnaLocal · मुक्ताईनगर' : 'ApnaLocal · Muktainagar',
+  };
 }
 
 interface I18nContextValue {
@@ -133,7 +167,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       const dict = dictionaries[locale];
       const fallback = dictionaries.en;
       const raw = (dict && dict[key]) || fallback[key] || key;
-      return interpolate(raw, vars);
+      const defaults = getActiveTownDefaults(locale);
+      return interpolate(raw, vars, defaults);
     },
     [locale],
   );

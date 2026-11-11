@@ -13,6 +13,7 @@ import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { ShopImage } from '@/components/shared/ShopImage';
 import { useT } from '@/i18n';
 import { useLocalizedShop } from '@/hooks/useTranslationsCache';
+import { useCity } from '@/hooks/useCity';
 import { cn } from '@/lib/utils';
 import { logShopEngagement } from '@/lib/engagement';
 import { RatingInline } from '@/components/shared/rating/RatingInline';
@@ -21,11 +22,12 @@ import { useShopRating } from '@/lib/reviewsApi';
 
 export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any; priority?: boolean }) {
   const navigate = useNavigate();
+  const { currentCity } = useCity();
   const shop = useLocalizedShop(rawShop) || rawShop;
   const open = isShopOpen(shop);
   const [imgError, setImgError] = useState(false);
-  const shopPath = shop.slug ? `/shop/${shop.slug}` : `/shop/${shop.id}`;
-  const { locale } = useT();
+  const shopPath = shop.slug ? `/${currentCity.slug}/shop/${shop.slug}` : `/${currentCity.slug}/shop/${shop.id}`;
+  const { t, locale } = useT();
 
   const logEngagement = (type: 'call' | 'whatsapp') => {
     logShopEngagement(shop.id, type);
@@ -121,7 +123,7 @@ export function CompactShopCard({ shop: rawShop, priority = false }: { shop: any
                 style={{ background: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))' }}
               >
                 <ShieldCheck className="w-2.5 h-2.5" />
-                Verified
+                {t('common.verified')}
               </span>
             )}
             {shop.is_claimed && <ClaimedBadge size="sm" />}

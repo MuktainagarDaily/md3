@@ -1,21 +1,12 @@
 /**
  * RequestsTab — migrated to `<ModerationQueue/>` (Forge rec #2 + #12).
- *
- * Row chrome comes from `<EntityTab/>` via `RequestEntity`; the
- * approve/reject/delete row actions + shared confirm dialog now come
- * from `<ModerationQueue/>`. The tab itself keeps only:
- *  - the status-pill filter (`statusFilter`)
- *  - the CSV export button
- *  - the detail view modal
- *  - the three async handlers (approve/reject/delete) — every
- *    business side-effect (duplicate-phone check, category auto-map,
- *    image rename, storage cleanup, cache invalidation) stays local
- *    per the Sentinel Business Critical carve-out.
+ * Upgraded to handle multi-image listings and specialized entity types
+ * (Shops, Mess & Dining, PG & Hostels, Schools).
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Loader2, Inbox, X, MapPin, Download } from 'lucide-react';
+import { Loader2, Inbox, X, MapPin, Download, UtensilsCrossed, BedDouble, GraduationCap, Store, ImageIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatTime, normalizePhone } from '@/lib/shopUtils';
 import { extractStoragePath } from './adminHelpers';
@@ -24,7 +15,7 @@ import { optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
 import { downloadCsv } from '@/lib/csvUtils';
 import { isSafeHttpUrl } from '@/lib/utils';
 import { ModerationQueue } from './_shared/ModerationQueue';
-import { RequestEntity, statusBadge, type RequestRow, type RequestStatus } from '@/lib/entities/requestEntity';
+import { RequestEntity, statusBadge, entityBadge, type RequestRow, type RequestStatus } from '@/lib/entities/requestEntity';
 
 type ShopRequest = RequestRow;
 
@@ -49,7 +40,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     },
   });
 
-  // Independent pending count so the badge stays accurate regardless of statusFilter
+  // Independent pending count
   const { data: pendingCount = 0 } = useQuery({
     queryKey: ['admin-requests-pending-count'],
     queryFn: async () => {
@@ -78,14 +69,68 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
       }
     }
 
-    let resolvedCategoryId: string | null = null;
-    if (req.category_text?.trim()) {
-      const { data: catMatches } = await supabase.from('categories').select('id, name').ilike('name', req.category_text.trim());
-      if (catMatches && catMatches.length > 0) resolvedCategoryId = catMatches[0].id;
-    }
-
+    const entityType = req.entity_type || 'shop';
     const normalizeArea = (s: string) =>
       s.trim().replace(/(^|[\s,])([a-z])/g, (_m, pre, ch) => pre + ch.toUpperCase());
+
+    const photoList = req.photos && req.photos.length > 0
+      ? req.photos
+      : (req.image_url ? [req.image_url] : []);
+
+    // ── Entity Routing 1: SCHOOL ──────────────────────────────────
+    if (entityType === 'school') {
+      const { data: insertedSchool, error: schoolErr } = await (supabase.from('schools') as any)
+        .insert([{
+          name: req.name.trim(),
+          phone: normPhone,
+          address: req.address?.trim() || null,
+          area: req.area?.trim() ? normalizeArea(req.area) : null,
+          sub_area: (req as any).sub_area?.trim() || null,
+          image_url: photoList[0] || null,
+          photos: photoList,
+          latitude: req.latitude || null,
+          longitude: req.longitude || null,
+          is_active: true,
+          school_type: req.meta?.school_type || 'secondary',
+          medium: req.meta?.medium || 'marathi',
+          description: req.description || null,
+          city_id: (req as any).city_id || null,
+          village_id: (req as any).village_id || null,
+        }])
+        .select('id')
+        .single();
+
+      if (schoolErr || !insertedSchool) {
+        toast.error('Failed to create school listing: ' + (schoolErr?.message || ''));
+        setActionLoadingId(null);
+        return;
+      }
+
+      await supabase.from('shop_requests').update({ status: 'approved' }).eq('id', req.id);
+      toast.success(`School "${req.name}" approved and added to directory!`);
+      qc.invalidateQueries({ queryKey: ['admin-requests'] });
+      qc.invalidateQueries({ queryKey: ['admin-requests-pending-count'] });
+      qc.invalidateQueries({ queryKey: ['admin-schools'] });
+      qc.invalidateQueries({ queryKey: ['schools'] });
+      setViewRequest(null);
+      setActionLoadingId(null);
+      return;
+    }
+
+    // ── Entity Routing 2: SHOP, MESS, PG ──────────────────────────
+    let resolvedCategoryId: string | null = null;
+    const categoryTargetName =
+      entityType === 'mess' ? 'Mess & Dining' :
+      entityType === 'pg' ? 'PG & Hostels' :
+      req.category_text?.trim();
+
+    if (categoryTargetName) {
+      const { data: catMatches } = await supabase
+        .from('categories')
+        .select('id, name')
+        .ilike('name', categoryTargetName);
+      if (catMatches && catMatches.length > 0) resolvedCategoryId = catMatches[0].id;
+    }
 
     const hasAnyHours = !!(req.opening_time || req.closing_time);
 
@@ -99,28 +144,67 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
         area: req.area?.trim() ? normalizeArea(req.area) : null,
         opening_time: req.opening_time || null,
         closing_time: req.closing_time || null,
-        image_url: req.image_url || null,
+        image_url: photoList[0] || null,
+        photos: photoList,
         latitude: req.latitude || null,
         longitude: req.longitude || null,
         is_active: true,
         ...(hasAnyHours ? {} : { is_open: true }),
         is_verified: false,
         amenities: Array.isArray(req.amenities) && req.amenities.length > 0 ? req.amenities : [],
+        city_id: (req as any).city_id || null,
+        village_id: (req as any).village_id || null,
+        district_id: (req as any).district_id || null,
+        state_id: (req as any).state_id || null,
       } as any])
       .select('id')
       .single();
 
     if (insertError || !inserted) {
-      toast.error('Failed to create shop. ' + (insertError?.message || ''));
+      toast.error('Failed to create listing: ' + (insertError?.message || ''));
       setActionLoadingId(null);
       return;
     }
 
+    // Category association
     if (resolvedCategoryId) {
       await supabase.from('shop_categories').insert({ shop_id: inserted.id, category_id: resolvedCategoryId });
     }
 
-    if (req.image_url) {
+    // Specialized Mess Profile Creation
+    if (entityType === 'mess') {
+      await (supabase.from('mess_profiles') as any).upsert({
+        shop_id: inserted.id,
+        mess_type: req.meta?.mess_type || 'pure_veg',
+        monthly_rate: req.meta?.monthly_rate ?? null,
+        single_thali_rate: req.meta?.single_thali_rate ?? null,
+        tiffin_delivery: req.meta?.tiffin_delivery ?? false,
+        sunday_feast: req.meta?.sunday_feast ?? false,
+        lunch_timing: req.meta?.lunch_timing || '11:30 AM - 02:30 PM',
+        dinner_timing: req.meta?.dinner_timing || '07:30 PM - 10:30 PM',
+      });
+      qc.invalidateQueries({ queryKey: ['living-messes'] });
+    }
+
+    // Specialized PG Profile Creation
+    if (entityType === 'pg') {
+      await (supabase.from('pg_profiles') as any).upsert({
+        shop_id: inserted.id,
+        gender: req.meta?.gender || 'boys',
+        occupancy_target: req.meta?.occupancy_target || 'students',
+        total_beds: req.meta?.total_beds || 0,
+        available_beds: req.meta?.available_beds || 0,
+        deposit_amount: req.meta?.deposit_amount || 0,
+        gate_closing_time: req.meta?.gate_closing_time || '10:00 PM',
+        food_included: req.meta?.food_included ?? false,
+        sharing_rates: req.meta?.sharing_rates || {},
+        amenities: req.amenities || [],
+      });
+      qc.invalidateQueries({ queryKey: ['living-pgs'] });
+    }
+
+    // Image renaming if single image present
+    if (req.image_url && !req.image_url.startsWith('/images/demo/')) {
       try {
         const renamed = await renameShopImage(req.image_url, req.name);
         if (renamed && renamed.publicUrl !== req.image_url) {
@@ -133,7 +217,8 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
 
     await supabase.from('shop_requests').update({ status: 'approved' }).eq('id', req.id);
 
-    toast.success(`"${req.name}" has been approved and added to the shop directory.`);
+    const typeLabel = entityType === 'mess' ? 'Mess' : entityType === 'pg' ? 'PG & Hostel' : 'Shop';
+    toast.success(`"${req.name}" (${typeLabel}) has been approved and published!`);
     qc.invalidateQueries({ queryKey: ['admin-requests'] });
     qc.invalidateQueries({ queryKey: ['admin-requests-pending-count'] });
     qc.invalidateQueries({ queryKey: ['admin-stats'] });
@@ -198,13 +283,15 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
             cta: 'Approve & Publish',
             description: (
               <>
-                <p>This will publish the listing to the public directory.</p>
+                <p>This will publish the listing to the public directory ({req.entity_type || 'shop'}).</p>
                 <ul className="text-xs space-y-1 pl-4 list-disc">
-                  <li>Phone <strong className="text-foreground">{req.phone}</strong> will be checked against existing shops.</li>
-                  {req.category_text && (
-                    <li>Category <strong className="text-foreground">"{req.category_text}"</strong> will be auto-mapped if it exists.</li>
+                  <li>Phone <strong className="text-foreground">{req.phone}</strong> will be verified.</li>
+                  {req.photos && req.photos.length > 0 && (
+                    <li><strong className="text-foreground">{req.photos.length} photos</strong> will be saved to gallery.</li>
                   )}
-                  {req.image_url && <li>The submitted image will be renamed to the shop's slug.</li>}
+                  {req.category_text && (
+                    <li>Category <strong className="text-foreground">"{req.category_text}"</strong> will be linked.</li>
+                  )}
                 </ul>
               </>
             ),
@@ -225,12 +312,12 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
         toolbarExtras={
           <button
             onClick={() => {
-              const headers = ['Name', 'Phone', 'WhatsApp', 'Area', 'Address', 'Category', 'Status', 'Submitter', 'Opening Time', 'Closing Time', 'Has Image', 'Submitted At'];
+              const headers = ['Entity', 'Name', 'Phone', 'WhatsApp', 'Area', 'Address', 'Category', 'Status', 'Submitter', 'Photos Count', 'Submitted At'];
               const rows = requests.map((req) => [
+                req.entity_type || 'shop',
                 req.name, req.phone, req.whatsapp ?? '', req.area ?? '', req.address ?? '',
                 req.category_text ?? '', req.status, req.submitter_name ?? '',
-                req.opening_time ?? '', req.closing_time ?? '',
-                req.image_url ? 'Yes' : 'No',
+                req.photos?.length || (req.image_url ? 1 : 0),
                 new Date(req.created_at).toLocaleDateString('en-IN'),
               ]);
               downloadCsv('muktainagar-requests', headers, rows);
@@ -270,31 +357,98 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
         skeletonRows={3}
       />
 
-
+      {/* Detail Modal */}
       {viewRequest && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto overscroll-contain py-4 px-4">
-          <div className="bg-card rounded-2xl border border-border w-full max-w-md shadow-2xl my-4 max-h-[calc(100dvh-2rem)] flex flex-col">
+          <div className="bg-card rounded-2xl border border-border w-full max-w-lg shadow-2xl my-4 max-h-[calc(100dvh-2rem)] flex flex-col">
             <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-              <div>
-                <h3 className="font-bold text-lg text-foreground">{viewRequest.name}</h3>
-                <div className="mt-1">{statusBadge(viewRequest.status)}</div>
+              <div className="flex items-center gap-2">
+                {entityBadge(viewRequest.entity_type)}
+                <div>
+                  <h3 className="font-bold text-lg text-foreground leading-tight">{viewRequest.name}</h3>
+                  <div className="mt-1">{statusBadge(viewRequest.status)}</div>
+                </div>
               </div>
               <button onClick={() => setViewRequest(null)} className="p-1 hover:bg-muted rounded-lg">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-3 overflow-y-auto flex-1">
-              {viewRequest.image_url && (
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
+              {/* Photos Gallery */}
+              {viewRequest.photos && viewRequest.photos.length > 0 ? (
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-foreground mb-2">
+                    <ImageIcon className="w-3.5 h-3.5 text-primary" />
+                    <span>Uploaded Photos ({viewRequest.photos.length})</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {viewRequest.photos.map((p, i) => (
+                      <div key={i} className="relative aspect-video rounded-xl overflow-hidden border border-border bg-muted">
+                        <img src={p} alt={`Photo ${i+1}`} className="w-full h-full object-cover" />
+                        {i === 0 && (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[8px] font-bold bg-primary text-primary-foreground shadow-xs">
+                            COVER
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : viewRequest.image_url ? (
                 <img
                   src={optimizedImage(viewRequest.image_url, { width: 600 }) || viewRequest.image_url}
                   srcSet={optimizedSrcSet(viewRequest.image_url, 600)}
-                  alt="Shop"
+                  alt="Listing"
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-40 object-cover rounded-xl border border-border mb-2"
+                  className="w-full h-44 object-cover rounded-xl border border-border"
                 />
+              ) : null}
+
+              {/* Specialized Metadata Panel */}
+              {viewRequest.entity_type === 'mess' && viewRequest.meta && (
+                <div className="p-3.5 rounded-xl border border-amber-500/20 bg-amber-500/5 space-y-1.5 text-xs">
+                  <div className="font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 mb-1">
+                    <UtensilsCrossed className="w-3.5 h-3.5" /> Mess Profile Details
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>Type: <strong className="text-foreground">{viewRequest.meta.mess_type}</strong></div>
+                    <div>Monthly Pass: <strong className="text-foreground">{viewRequest.meta.monthly_rate ? `₹${viewRequest.meta.monthly_rate}` : '—'}</strong></div>
+                    <div>Single Thali: <strong className="text-foreground">{viewRequest.meta.single_thali_rate ? `₹${viewRequest.meta.single_thali_rate}` : '—'}</strong></div>
+                    <div>Tiffin Delivery: <strong className="text-foreground">{viewRequest.meta.tiffin_delivery ? 'Yes' : 'No'}</strong></div>
+                  </div>
+                </div>
               )}
+
+              {viewRequest.entity_type === 'pg' && viewRequest.meta && (
+                <div className="p-3.5 rounded-xl border border-blue-500/20 bg-blue-500/5 space-y-1.5 text-xs">
+                  <div className="font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1 mb-1">
+                    <BedDouble className="w-3.5 h-3.5" /> PG / Hostel Details
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>For: <strong className="text-foreground">{viewRequest.meta.gender}</strong></div>
+                    <div>Vacant Beds: <strong className="text-foreground">{viewRequest.meta.available_beds || 0} / {viewRequest.meta.total_beds || 0}</strong></div>
+                    <div>Deposit: <strong className="text-foreground">{viewRequest.meta.deposit_amount ? `₹${viewRequest.meta.deposit_amount}` : '—'}</strong></div>
+                    <div>Food Included: <strong className="text-foreground">{viewRequest.meta.food_included ? 'Yes' : 'No'}</strong></div>
+                  </div>
+                </div>
+              )}
+
+              {viewRequest.entity_type === 'school' && viewRequest.meta && (
+                <div className="p-3.5 rounded-xl border border-purple-500/20 bg-purple-500/5 space-y-1.5 text-xs">
+                  <div className="font-bold text-purple-700 dark:text-purple-400 flex items-center gap-1 mb-1">
+                    <GraduationCap className="w-3.5 h-3.5" /> School Details
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>Level: <strong className="text-foreground">{viewRequest.meta.school_type}</strong></div>
+                    <div>Medium: <strong className="text-foreground">{viewRequest.meta.medium}</strong></div>
+                    <div>Board: <strong className="text-foreground">{viewRequest.meta.board || 'State Board'}</strong></div>
+                  </div>
+                </div>
+              )}
+
+              {/* Standard Rows */}
               {[
                 { label: 'Phone', value: viewRequest.phone },
                 { label: 'WhatsApp', value: viewRequest.whatsapp },
@@ -305,18 +459,19 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
                 { label: 'Closing', value: viewRequest.closing_time ? formatTime(viewRequest.closing_time) : null },
                 { label: 'Submitted by', value: viewRequest.submitter_name },
                 { label: 'Submitted on', value: new Date(viewRequest.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) },
-                { label: 'Admin Notes', value: viewRequest.admin_notes },
+                { label: 'Description', value: viewRequest.description },
               ].map(({ label, value }) =>
                 value ? (
                   <div key={label} className="flex items-start gap-3">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide w-20 shrink-0 pt-0.5">{label}</span>
+                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide w-24 shrink-0 pt-0.5">{label}</span>
                     <span className="text-sm text-foreground break-words">{value}</span>
                   </div>
                 ) : null
               )}
+
               {Array.isArray(viewRequest.amenities) && viewRequest.amenities.length > 0 && (
                 <div className="flex items-start gap-3">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide w-20 shrink-0 pt-0.5">Amenities</span>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide w-24 shrink-0 pt-0.5">Amenities</span>
                   <div className="flex flex-wrap gap-1.5">
                     {viewRequest.amenities.map((a, i) => (
                       <span key={`${a}-${i}`} className="text-xs px-2 py-0.5 rounded-full font-medium border border-border bg-muted text-foreground">
@@ -326,9 +481,10 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
                   </div>
                 </div>
               )}
-              {(viewRequest.latitude && viewRequest.longitude) ? (
+
+              {(viewRequest.latitude && viewRequest.longitude) && (
                 <div className="flex items-start gap-3">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide w-20 shrink-0 pt-0.5">Location</span>
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide w-24 shrink-0 pt-0.5">Location</span>
                   <div className="flex flex-col gap-0.5">
                     <a
                       href={`https://www.google.com/maps?q=${viewRequest.latitude},${viewRequest.longitude}`}
@@ -344,20 +500,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
                     </span>
                   </div>
                 </div>
-              ) : viewRequest.maps_link && isSafeHttpUrl(viewRequest.maps_link) ? (
-                <div className="flex items-start gap-3">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide w-20 shrink-0 pt-0.5">Location</span>
-                  <a
-                    href={viewRequest.maps_link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                  >
-                    <MapPin className="w-3.5 h-3.5 shrink-0" />
-                    Open in Maps ↗
-                  </a>
-                </div>
-              ) : null}
+              )}
             </div>
 
             {viewRequest.status === 'pending' && (

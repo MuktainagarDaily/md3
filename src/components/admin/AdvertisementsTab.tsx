@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Pencil, ArrowUp, ArrowDown, Loader2, Eye, EyeOff,
   Megaphone, Home, Store, Tag, Bookmark, LayoutPanelTop, Image as ImageIcon,
-  MousePointerClick, Calendar, ExternalLink,
+  MousePointerClick, Calendar, ExternalLink, MapPin,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Banner, BannerPlacement, PLACEMENT_LABELS } from '@/lib/banners/types';
 import { useAllBanners } from '@/hooks/useBanners';
+import { useOptionalCity } from '@/hooks/useCity';
 import { removeBanner, toggleActive, reorderBanners, setAllBannersActive } from '@/lib/banners/store';
 import { adsState, setRuntimeAdsEnabled, runtimeAdsEnabled } from '@/lib/banners/flags';
 import { BannerModal } from './BannerModal';
@@ -14,6 +15,7 @@ import { ConfirmTapButton } from './_shared/ConfirmTapButton';
 import { EmptyState } from './_shared/EmptyState';
 import { QuickFilters } from './_shared/QuickFilters';
 import { useToast } from '@/hooks/use-toast';
+import { optimizedImage } from '@/lib/uxUtils';
 
 /* ------------------------------------------------------------------ */
 /* Grouping: organize 8 placement slots into 4 user-meaningful groups. */
@@ -83,6 +85,9 @@ type StatusFilter = 'all' | 'active' | 'inactive';
 
 export function AdvertisementsTab() {
   const banners = useAllBanners();
+  const optionalCity = useOptionalCity();
+  const allCities = optionalCity?.allCities ?? [];
+  const cityMap = useMemo(() => new Map(allCities.map((c) => [c.id, c.name])), [allCities]);
   const qc = useQueryClient();
   const { toast } = useToast();
   const [editing, setEditing] = useState<Banner | null | undefined>(undefined);
@@ -359,6 +364,7 @@ export function AdvertisementsTab() {
                             <BannerRow
                               key={b.id}
                               banner={b}
+                              cityName={b.target_city_id ? cityMap.get(b.target_city_id) : null}
                               index={i}
                               total={list.length}
                               busy={busyId === b.id}
@@ -422,7 +428,7 @@ function StatCard({
 }
 
 function BannerRow({
-  banner: b, index: i, total, busy, busyGroup,
+  banner: b, index: i, total, busy, busyGroup, cityName,
   onToggle, onEdit, onDelete, onMoveUp, onMoveDown,
 }: {
   banner: Banner;
@@ -430,6 +436,7 @@ function BannerRow({
   total: number;
   busy: boolean;
   busyGroup: boolean;
+  cityName?: string | null;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -463,7 +470,7 @@ function BannerRow({
       <div className="w-20 h-20 rounded-lg overflow-hidden bg-muted shrink-0 border border-border">
         {b.image_url ? (
           <img
-            src={b.image_url}
+            src={optimizedImage(b.image_url, { width: 160 }) || b.image_url}
             alt={b.title}
             width={80}
             height={80}
@@ -480,7 +487,19 @@ function BannerRow({
 
       <div className="min-w-0 flex-1 flex flex-col gap-1">
         <div className="flex items-start justify-between gap-2">
-          <h4 className="text-sm font-bold text-foreground truncate">{b.title}</h4>
+          <div className="flex items-center gap-2 min-w-0">
+            <h4 className="text-sm font-bold text-foreground truncate">{b.title}</h4>
+            {cityName ? (
+              <span className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                <MapPin className="w-2.5 h-2.5" />
+                {cityName}
+              </span>
+            ) : (
+              <span className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                🌐 Global
+              </span>
+            )}
+          </div>
           <button
             onClick={onToggle}
             disabled={busy}

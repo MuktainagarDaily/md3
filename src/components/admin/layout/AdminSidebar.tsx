@@ -5,6 +5,7 @@ import {
   SidebarMenuSubItem, useSidebar,
 } from '@/components/ui/sidebar';
 import { ADMIN_NAV, findActive } from './adminNav';
+import { useCity } from '@/hooks/useCity';
 import { MapPin } from 'lucide-react';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 
 /** Tree navigation: hubs expand to reveal leaf tabs. Active branch stays open. */
 export function AdminSidebar({ inboxBadge = 0 }: Props) {
+  const { currentCity } = useCity();
   const { state } = useSidebar();
   const collapsed = state === 'collapsed';
   const { pathname } = useLocation();
@@ -27,8 +29,10 @@ export function AdminSidebar({ inboxBadge = 0 }: Props) {
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <div className="font-bold text-sm leading-tight truncate">Muktainagar</div>
-              <div className="text-[10px] text-muted-foreground leading-tight">Admin Console</div>
+              <div className="font-bold text-sm leading-tight truncate">{currentCity.name}</div>
+              <div className="text-[10px] text-muted-foreground leading-tight">
+                {currentCity.name_mr ? `${currentCity.name_mr} · ` : ''}Admin
+              </div>
             </div>
           )}
         </div>

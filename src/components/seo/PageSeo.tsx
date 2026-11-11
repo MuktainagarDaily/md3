@@ -1,7 +1,8 @@
 import { Helmet } from 'react-helmet-async';
+import { useOptionalCity } from '@/hooks/useCity';
 
 export const SITE_URL = 'https://muktainagar-daily.lovable.app';
-export const SITE_NAME = 'Muktainagar Daily';
+export const SITE_NAME = 'ApnaLocal';
 
 type PageSeoProps = {
   title: string;
@@ -15,6 +16,8 @@ type PageSeoProps = {
   jsonLd?: object | object[];
   /** Override og:type — defaults to "website". */
   ogType?: string;
+  /** Override site_name — defaults to SITE_NAME ('ApnaLocal'). */
+  siteName?: string;
 };
 
 /**
@@ -30,7 +33,10 @@ export function PageSeo({
   noindex,
   jsonLd,
   ogType = 'website',
+  siteName,
 }: PageSeoProps) {
+  const cityCtx = useOptionalCity();
+  const effectiveSiteName = siteName || cityCtx?.townBrand || SITE_NAME;
   const url = path ? `${SITE_URL}${path}` : undefined;
   const ldArray = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
@@ -45,7 +51,7 @@ export function PageSeo({
       <meta property="og:title" content={title} />
       {description && <meta property="og:description" content={description} />}
       <meta property="og:type" content={ogType} />
-      <meta property="og:site_name" content={SITE_NAME} />
+      <meta property="og:site_name" content={effectiveSiteName} />
       {image && <meta property="og:image" content={image} />}
 
       <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />

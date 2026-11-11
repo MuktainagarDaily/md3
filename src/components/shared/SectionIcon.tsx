@@ -9,6 +9,8 @@ export type SectionKey =
   | 'shops'
   | 'bus'
   | 'schools'
+  | 'mess'
+  | 'pg'
   | 'banks'
   | 'gov'
   | 'hospitals'
@@ -59,6 +61,24 @@ export function SectionIcon({ name, className = 'w-7 h-7', strokeWidth = 1.75 }:
           <path d="M2 9l10-5 10 5-10 5L2 9z" />
           <path d="M6 11v5c0 1.5 2.5 3 6 3s6-1.5 6-3v-5" />
           <path d="M22 9v5" />
+        </svg>
+      );
+    case 'mess':
+      return (
+        <svg {...base} className={className} strokeWidth={sw}>
+          <path d="M18 2v6a3 3 0 0 1-3 3 3 3 0 0 1-3-3V2" />
+          <path d="M15 2v19" />
+          <path d="M6 2v19" />
+          <path d="M9 2v4a3 3 0 0 1-6 0V2" />
+        </svg>
+      );
+    case 'pg':
+      return (
+        <svg {...base} className={className} strokeWidth={sw}>
+          <path d="M2 4v16" />
+          <path d="M2 8h18a2 2 0 0 1 2 2v10" />
+          <path d="M2 17h20" />
+          <path d="M6 8v9" />
         </svg>
       );
     case 'banks':

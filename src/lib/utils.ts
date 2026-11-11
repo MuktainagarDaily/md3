@@ -23,13 +23,38 @@ export function isSafeHttpUrl(raw: unknown): raw is string {
 /**
  * Validates a post-sign-in `next` redirect target. Must be a
  * same-origin relative path (`/foo`), never `//evil`, `/\evil`,
- * or an absolute URL. Returns the path or `null` if unsafe.
+ * double-encoded payloads (`%2F%2F`), protocol-relative,
+ * or an absolute URL. Returns the normalized path or `null` if unsafe.
  */
 export function safeRelativePath(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  if (!raw.startsWith('/')) return null;
-  if (raw.startsWith('//') || raw.startsWith('/\\')) return null;
-  return raw;
+  if (!raw || typeof raw !== 'string') return null;
+
+  let decoded = raw.trim();
+  try {
+    // Decode double-encoded payloads (e.g. %2F%2Fevil.com)
+    while (decoded.includes('%')) {
+      const prev = decoded;
+      decoded = decodeURIComponent(decoded);
+      if (prev === decoded) break;
+    }
+  } catch {
+    return null;
+  }
+
+  // Must begin with a single forward slash
+  if (!decoded.startsWith('/')) return null;
+
+  // Reject protocol-relative URLs (//, /\, \/)
+  if (decoded.startsWith('//') || decoded.startsWith('/\\') || decoded.startsWith('\\')) {
+    return null;
+  }
+
+  // Reject external protocols in the pathname (e.g. /http:, /javascript:, etc.)
+  if (/^\/[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded)) {
+    return null;
+  }
+
+  return decoded;
 }
 
 /** Loose Indian mobile validator: 10 digits starting 6–9, with optional 0/91 prefix. */

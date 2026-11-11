@@ -18,6 +18,7 @@
 import { type ReactNode, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShopImage } from '@/components/shared/ShopImage';
+import { PhotoSlider } from '@/components/shared/PhotoSlider';
 import { haptic } from '@/lib/uxUtils';
 
 /** One action button rendered in the card footer row. */
@@ -42,11 +43,15 @@ export interface EntityCardImage {
   /** Rendered as inline `aspect-ratio: <value>`. Default '16/9' — matches ShopCard. */
   aspectRatio?: string;
   onError?: () => void;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 export interface EntityCardProps {
   /** Image block; when omitted, no image area is rendered. */
   image?: EntityCardImage;
+  /** Multi-photo gallery array. When provided with > 1 photo, renders an interactive PhotoSlider */
+  photos?: (string | null | undefined)[] | null;
   /** Node rendered absolutely at the image top-right (e.g. StatusChip overlay). */
   imageOverlay?: ReactNode;
   /** Node rendered absolutely at the image bottom-left (e.g. rating badge). */
@@ -82,13 +87,14 @@ export interface EntityCardProps {
 }
 
 const DEFAULT_CARD_CLASS =
-  'bg-card rounded-xl border border-border hover:shadow-md transition-all cursor-pointer active:scale-[0.99] overflow-hidden';
+  'bg-card rounded-xl border border-border hover:shadow-md transition-all cursor-pointer active:scale-[0.99] overflow-hidden isolate';
 
 const DEFAULT_ACTION_CLASS =
   'flex-1 min-w-0 flex items-center justify-center gap-1 px-1.5 min-h-[44px] rounded-lg text-[11px] sm:text-xs font-semibold active:scale-95 transition-all whitespace-nowrap overflow-hidden';
 
 export function EntityCard({
   image,
+  photos,
   imageOverlay,
   imageOverlayBottomLeft,
   title,
@@ -111,9 +117,27 @@ export function EntityCard({
 
   const metaRows = Array.isArray(meta) ? meta : meta ? [meta] : [];
 
+  const validPhotos = Array.isArray(photos) ? photos.filter(Boolean) : [];
+  const isMultiPhoto = validPhotos.length > 1;
+
   return (
     <div className={className ?? DEFAULT_CARD_CLASS} onClick={handleCardClick}>
-      {image && (
+      {isMultiPhoto ? (
+        <PhotoSlider
+          photos={validPhotos}
+          imageUrl={image?.src}
+          alt={image?.alt || (typeof title === 'string' ? title : '')}
+          aspectRatio={image?.aspectRatio ?? '16/9'}
+          targetWidth={image?.targetWidth ?? 400}
+          priority={image?.loading === 'eager'}
+          showArrows
+          showDots
+          showCounter
+          enableLightbox={false}
+          overlayTopRight={imageOverlay}
+          overlayBottomLeft={imageOverlayBottomLeft}
+        />
+      ) : image ? (
         <div
           className="relative w-full overflow-hidden"
           style={{ aspectRatio: image.aspectRatio ?? '16/9' }}
@@ -122,6 +146,8 @@ export function EntityCard({
             src={image.src}
             alt={image.alt}
             targetWidth={image.targetWidth ?? 400}
+            loading={image.loading}
+            fetchPriority={image.fetchPriority}
             onError={image.onError}
           />
           {/* Subtle bottom gradient so content below reads clearly. */}
@@ -134,7 +160,7 @@ export function EntityCard({
             <div className="absolute bottom-2 left-2">{imageOverlayBottomLeft}</div>
           )}
         </div>
-      )}
+      ) : null}
 
       <div className="p-3 sm:p-4">
         <div className="flex items-start justify-between gap-2">

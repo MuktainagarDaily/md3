@@ -26,9 +26,13 @@ export function ImageLightbox({
   const { t } = useT();
   const total = images.length;
   const [index, setIndex] = useState(() => Math.min(Math.max(0, startIndex), Math.max(0, total - 1)));
+  const [dragY, setDragY] = useState(0);
 
   const prev = useCallback(() => setIndex((i) => (i - 1 + total) % total), [total]);
   const next = useCallback(() => setIndex((i) => (i + 1) % total), [total]);
+
+  // Compute backdrop opacity smoothly based on downward drag distance
+  const backdropOpacity = Math.max(0.2, 0.95 - (Math.max(0, dragY) / 350) * 0.75);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -52,9 +56,13 @@ export function ImageLightbox({
       role="dialog"
       aria-modal="true"
       aria-label={`${alt} — image viewer`}
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/95 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[1000] flex items-center justify-center backdrop-blur-sm transition-colors duration-150 animate-in fade-in duration-200"
+      style={{ backgroundColor: `rgba(0, 0, 0, ${backdropOpacity})` }}
       onClick={onClose}
     >
+      {/* Visual swipe hint pill at top for mobile users */}
+      <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 w-10 h-1 rounded-full bg-white/40 pointer-events-none sm:hidden" />
+
       {/* Counter */}
       {total > 1 && (
         <div className="absolute top-5 left-1/2 -translate-x-1/2 z-20 text-white/85 text-xs font-medium px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm">
@@ -95,6 +103,7 @@ export function ImageLightbox({
           alt={`${alt} (${index + 1} of ${total})`}
           onSwipeLeft={total > 1 ? next : undefined}
           onSwipeRight={total > 1 ? prev : undefined}
+          onDragY={setDragY}
           onBackdropTap={onClose}
           onClose={onClose}
         />
@@ -128,6 +137,7 @@ function ZoomableImage({
   alt,
   onSwipeLeft,
   onSwipeRight,
+  onDragY,
   onBackdropTap,
   onClose,
 }: {
@@ -135,6 +145,7 @@ function ZoomableImage({
   alt: string;
   onSwipeLeft?: () => void;
   onSwipeRight?: () => void;
+  onDragY?: (dy: number) => void;
   onBackdropTap: () => void;
   onClose: () => void;
 }) {
@@ -143,6 +154,7 @@ function ZoomableImage({
   const [scale, setScale] = useState(1);
   const [tx, setTx] = useState(0);
   const [ty, setTy] = useState(0);
+  const [isDismissing, setIsDismissing] = useState(false);
 
   const imgWrapRef = useRef<HTMLDivElement | null>(null);
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -198,8 +210,9 @@ function ZoomableImage({
   }, []);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    (e.target as Element).setPointerCapture?.(e.pointerId);
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pid = e.pointerId ?? 0;
+    (e.target as Element).setPointerCapture?.(pid);
+    pointers.current.set(pid, { x: e.clientX, y: e.clientY });
 
     if (pointers.current.size === 2) {
       const [a, b] = Array.from(pointers.current.values());
@@ -207,7 +220,7 @@ function ZoomableImage({
       pinchStart.current = { dist, scale };
       panStart.current = null;
       swipeStart.current = null;
-    } else if (pointers.current.size === 1) {
+    } else {
       if (scale > 1) {
         panStart.current = { x: e.clientX, y: e.clientY, tx, ty };
         swipeStart.current = null;
@@ -219,8 +232,8 @@ function ZoomableImage({
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!pointers.current.has(e.pointerId)) return;
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pid = e.pointerId ?? 0;
+    pointers.current.set(pid, { x: e.clientX, y: e.clientY });
 
     if (pointers.current.size === 2 && pinchStart.current) {
       const [a, b] = Array.from(pointers.current.values());
@@ -232,21 +245,54 @@ function ZoomableImage({
         const { x, y } = clampPan(ns, tx, ty);
         setTx(x); setTy(y);
       }
-    } else if (pointers.current.size === 1 && panStart.current && scale > 1) {
+    } else if (panStart.current && scale > 1) {
       const dx = e.clientX - panStart.current.x;
       const dy = e.clientY - panStart.current.y;
       const { x, y } = clampPan(scale, panStart.current.tx + dx, panStart.current.ty + dy);
       setTx(x); setTy(y);
+    } else if (swipeStart.current && scale <= 1) {
+      const dx = e.clientX - swipeStart.current.x;
+      const dy = e.clientY - swipeStart.current.y;
+      // Downward pull gesture to dismiss
+      if (dy > 8 && dy > Math.abs(dx)) {
+        setTy(dy);
+        const pullScale = Math.max(0.82, 1 - (dy / 1400));
+        setScale(pullScale);
+        onDragY?.(dy);
+      }
     }
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    pointers.current.delete(e.pointerId);
+    const pid = e.pointerId ?? 0;
+    pointers.current.delete(pid);
     if (pointers.current.size < 2) pinchStart.current = null;
     if (pointers.current.size === 0) panStart.current = null;
 
-    // Swipe nav (only when not zoomed)
-    if (swipeStart.current && scale === 1) {
+    // Check if user was dragging down to dismiss
+    if (swipeStart.current && scale <= 1 && ty > 0) {
+      const dy = e.clientY - swipeStart.current.y;
+      const dt = Date.now() - swipeStart.current.t;
+      const velocity = dt > 0 ? dy / dt : 0;
+      if (dy >= 80 || (dy > 30 && velocity >= 0.35)) {
+        setIsDismissing(true);
+        setTy(window.innerHeight * 1.2);
+        onDragY?.(window.innerHeight);
+        window.setTimeout(() => {
+          onClose();
+        }, 160);
+        swipeStart.current = null;
+        return;
+      } else {
+        // Snap back
+        setTy(0);
+        setScale(1);
+        onDragY?.(0);
+      }
+    }
+
+    // Swipe nav (only when not zoomed and not pulling down)
+    if (swipeStart.current && scale === 1 && ty === 0) {
       const dx = e.clientX - swipeStart.current.x;
       const dy = e.clientY - swipeStart.current.y;
       const dt = Date.now() - swipeStart.current.t;

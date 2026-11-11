@@ -26,6 +26,8 @@ const normalizeArea = (s: string) =>
   s.trim().replace(/(^|[\s,])([a-z])/g, (_m, pre, ch) => pre + ch.toUpperCase());
 import { uploadShopImage } from '@/lib/storageNaming';
 import { TimePickerField } from '@/components/shared/TimePickerField';
+import { useCity } from '@/hooks/useCity';
+import { fetchVillagesForCity } from '@/lib/geo/geoService';
 import { translateEnToMr } from '@/lib/translateApi';
 import { ImageCropPicker } from '@/components/shared/ImageCropPicker';
 import { AmenitiesPicker } from '@/components/shared/AmenitiesPicker';
@@ -95,6 +97,16 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function SpeedShopModal({ onClose, onDone }: Props) {
+  const { currentCity, currentVillage, townName, allCities } = useCity();
+  const [targetCityId, setTargetCityId] = useState(currentCity.id);
+  const [targetVillageId, setTargetVillageId] = useState(currentVillage?.id || '');
+
+  const { data: cityVillages = [] } = useQuery({
+    queryKey: ['admin-speed-shop-villages', targetCityId],
+    queryFn: () => fetchVillagesForCity(targetCityId),
+    enabled: !!targetCityId,
+  });
+
   const [drafts, setDrafts]           = useState<DraftShop[]>([emptyDraft()]);
   const [currentIdx, setCurrentIdx]   = useState(0);
   const [lastArea, setLastArea]       = useState('');
@@ -223,10 +235,24 @@ export function SpeedShopModal({ onClose, onDone }: Props) {
           is_active:    false,   // always draft
           is_open:      true,
           is_verified:  false,
+          city_id:      (targetCityId && !targetCityId.startsWith('00000000-')) ? targetCityId : '644b68eb-472c-40d3-9f83-c7d26e121498',
+          village_id:   (targetVillageId && !targetVillageId.startsWith('00000000-')) ? targetVillageId : null,
+          district_id:  (() => {
+            const c = allCities.find((x) => x.id === targetCityId);
+            return (c?.district_id && !c.district_id.startsWith('00000000-')) ? c.district_id : null;
+          })(),
+          state_id:     (() => {
+            const c = allCities.find((x) => x.id === targetCityId);
+            return (c?.state_id && !c.state_id.startsWith('00000000-')) ? c.state_id : null;
+          })(),
         };
 
         const { data: inserted, error: insertErr } = await supabase.from('shops').insert(payload).select('id').single();
-        if (insertErr) { toast.error(`Failed to save draft ${saved + 1}: ${insertErr.message}`); continue; }
+        if (insertErr) {
+          console.error('[SpeedShopModal] insert error:', insertErr);
+          toast.error(`Failed to save draft ${saved + 1}: ${insertErr.message}`);
+          continue;
+        }
 
         // Category link
         if (d.category_id && inserted?.id) {
@@ -308,6 +334,38 @@ export function SpeedShopModal({ onClose, onDone }: Props) {
               <p className="text-xs text-muted-foreground">Draft {currentIdx + 1} of {drafts.length} — saved as hidden (inactive)</p>
             </div>
             <button onClick={() => setShowCancel(true)} className="p-1 hover:bg-muted rounded-lg"><X className="w-5 h-5" /></button>
+          </div>
+
+          {/* Target Location bar */}
+          <div className="bg-primary/5 border-b border-border px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>Location:</span>
+            </div>
+            <div className="flex items-center gap-2 flex-1 max-w-sm">
+              <select
+                value={targetCityId}
+                onChange={(e) => {
+                  setTargetCityId(e.target.value);
+                  setTargetVillageId('');
+                }}
+                className="text-xs px-2 py-1 rounded-md border border-input bg-background font-medium focus:outline-none"
+              >
+                {allCities.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name} {c.name_mr ? `(${c.name_mr})` : ''}</option>
+                ))}
+              </select>
+              <select
+                value={targetVillageId}
+                onChange={(e) => setTargetVillageId(e.target.value)}
+                className="text-xs px-2 py-1 rounded-md border border-input bg-background font-medium flex-1 truncate focus:outline-none"
+              >
+                <option value="">Main Town (no village)</option>
+                {cityVillages.map((v) => (
+                  <option key={v.id} value={v.id}>{v.name} {v.name_mr ? `(${v.name_mr})` : ''}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* Draft thumbnails nav */}
@@ -398,7 +456,7 @@ export function SpeedShopModal({ onClose, onDone }: Props) {
                 )}
               </div>
               <input value={draft.area} onChange={(e) => updateDraft({ area: e.target.value })}
-                className={inputCls} placeholder="e.g. Main Road, Muktainagar" list="speed-common-areas" maxLength={100} />
+                className={inputCls} placeholder={`e.g. Main Road, ${townName}`} list="speed-common-areas" maxLength={100} />
               <datalist id="speed-common-areas">
                 {['Main Road','Station Road','Bus Stand Area','Market Area','Ward 1','Ward 2','Ward 3','Ward 4','Ward 5'].map((v) => <option key={v} value={v} />)}
               </datalist>

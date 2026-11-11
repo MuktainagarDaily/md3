@@ -18,15 +18,26 @@
 - **Status:** Active.
 
 ### Shop detail (`src/pages/ShopDetail.tsx`)
-- **Purpose:** Conversion surface — call, WhatsApp, maps, share, bookmark, claim.
-- **Workflow:** UUID→slug redirect → load shop + categories + claim status + ownership → engagement-logged actions → related shops strip (≤12 same-category active shops).
-- **Dependencies:** `ImageLightbox`, `ShopImage`, `BookmarkButton`, `ClaimShopModal`, `BannerSlot`, `PageSeo` (JSON-LD `LocalBusiness`).
+- **Purpose:** Conversion surface — call, WhatsApp, maps, share, bookmark, claim, and customer reviews.
+- **Workflow:** UUID→slug redirect → load shop + categories + claim status + ratings/reviews + ownership → engagement-logged actions → **Strict Geographic & Hyper-Local Related Shops** strip:
+  - Resolves primary city from `rawShop.city_id || currentCity.id`.
+  - Strictly queries Supabase `.eq('shops.city_id', currentShopCityId!)` to prevent cross-town leaks.
+  - Prioritizes shops sharing the exact same `village_id` first (`hyperLocal`), followed by wider same-city shops (`townWide`), capped at 12 items.
+  - Complete empty-state contract: hides the entire Related Shops `<section>` (and `#related-shops-title`) if no local competitors exist in that category within the town.
+- **Dependencies:** `ImageLightbox`, `ShopImage`, `BookmarkButton`, `ClaimShopModal`, `BannerSlot`, `PageSeo` (JSON-LD `LocalBusiness`), `prioritizeRelatedShops()`.
 - **Status:** Active.
 
-### Listing request — 4-step wizard (`src/components/RequestListingModal.tsx`, `src/components/ListShopModalHost.tsx`) — 2026-06-29
-- **Purpose:** Let any visitor (no sign-in required) submit a shop for inclusion, with a low-friction, resumable form.
-- **Workflow:** Mounted once at the app root by `ListShopModalHost`; any surface opens it by dispatching `open-list-shop-modal`. Wizard: **Basics → Location → Optional details → Review**. Segmented progress bar + weighted live completion %. Per-step Zod validation gates **Next**. Debounced auto-save to `localStorage['mn-shop-request-draft-v2']`; on re-open, prompts **Resume** or **Start fresh**. Review step has quick-edit jumps back to any earlier step. On submit: image crop+WebP compress → upload to `shop-images/request-<slug>.webp` → INSERT `shop_requests` (`status='pending'`, `submitter_user_id` if signed in). Signed-in submitters track status in `/my-shop`.
-- **Dependencies:** `ImageCropPicker`, `LocationMapPicker`, `AmenitiesPicker`, `MarathiMirrorField`, `TranslateAllButton`, `TimePickerField`; global `open-list-shop-modal` event contract.
+### Essential Services & Civic Authorities (`src/pages/EssentialServices.tsx`) — 2026-11-08
+- **Purpose:** Public portal for municipal authorities, water supply schedules, power maintenance, civic alerts, and 24x7 emergency helplines.
+- **Workflow:** Load `authority_departments` and `authority_organizations` for current town → filter by department chips (Water, Power, Municipal Council, Police, Healthcare) → display active service announcements & outage advisories with severity badges (Critical, High, Medium, Low) → one-tap emergency call and visiting hours info.
+- **Security & Privacy:** Unencrypted municipal officer PII is stored exclusively in-memory during active sessions (never persisted in `localStorage`).
+- **Dependencies:** `authorityService.ts`, `authority_departments`, `authority_organizations`, `authority_announcements`.
+- **Status:** Active.
+
+### Listing request — 4-step multi-entity wizard (`src/components/RequestListingModal.tsx`, `src/components/ListShopModalHost.tsx`) — Updated 2026-11-05
+- **Purpose:** Let any visitor (no sign-in required) submit a shop, mess, PG hostel, or school for inclusion with specialized fields, multi-photo crop, and resumable state.
+- **Workflow:** Mounted once at the app root by `ListShopModalHost`; any surface opens it by dispatching `open-list-shop-modal`. Wizard: **Entity Type & Basics → Location & Address → Entity Details & Photos → Review & Submit**. Supports dynamic entity types (`shop`, `mess`, `pg`, `school`) with specialized sub-fields stored into `meta` JSONB. Segmented progress bar + weighted completion %. Per-step Zod validation gates **Next**. Debounced auto-save to `localStorage['mn-shop-request-draft-v2']`; prompts **Resume** or **Start fresh** on re-open. Multi-photo crop picker (`MultiImageCropPicker.tsx`) crops primary cover and gallery photos to WebP. On submit: uploads to `request-images/` bucket → INSERT `shop_requests` (`status='pending'`, `entity_type`, `photos`, `meta`, `submitter_user_id` if signed in).
+- **Dependencies:** `MultiImageCropPicker`, `ImageCropPicker`, `LocationMapPicker`, `AmenitiesPicker`, `MarathiMirrorField`, `TranslateAllButton`, `TimePickerField`; global `open-list-shop-modal` event contract.
 - **Status:** Active.
 
 ### Bookmarks (`src/components/BookmarkButton.tsx` + `src/pages/SavedShops.tsx`)
@@ -77,6 +88,36 @@
 - **Dependencies:** `useOnlineStatus`, React Query `initialData`/`dataUpdatedAt`, vite-plugin-pwa runtime caching.
 - **Status:** Active.
 
+### Multi-town location selector & routing (`src/hooks/useCity.tsx`, `LocationPill.tsx`, `CityPickerModal.tsx`) — 2026-10-24
+- **Purpose:** Regional platform scaling allowing users to browse listings across multiple towns (Muktainagar, Bhusawal, Varangaon, Bodwad, Pune/Maval) and their satellite villages.
+- **Workflow:** Header displays active town/village via `<LocationPill />`. Tapping opens `<CityPickerModal />` featuring instant search, quick district chips, child village chips, and HTML5 GPS nearest-town locator. Selection updates `CityContext`, URL path (`/:citySlug`), and syncs to signed-in `profiles.city_id`.
+- **Dependencies:** `geoService.ts`, `townConfig.ts`, `geo_cities`, `geo_villages`.
+- **Status:** Active.
+
+### Mess & Dining directory (`/:citySlug/mess`, `src/pages/Mess.tsx`) — 2026-10-29
+- **Purpose:** Dedicated vertical for local food messes, dining halls, and tiffin providers catering to students and daily workers.
+- **Workflow:** Lists active mess providers in the selected town. Displays dietary badges (`pure_veg`, `veg_nonveg`, `jain_available`), monthly rates, single thali prices, sunday feast alerts, and daily meal timings. Tapping today's menu reveals daily lunch/dinner items or photo menu boards.
+- **Dependencies:** `mess_profiles`, `mess_daily_menus`, `livingService.ts`, `CityPickerModal`.
+- **Status:** Active.
+
+### PG & Hostels directory (`/:citySlug/pg`, `src/pages/PG.tsx`) — 2026-10-29
+- **Purpose:** Accommodation and rental hostel finder with live vacant bed tracking for students and working professionals.
+- **Workflow:** Filter by gender (`boys`, `girls`, `both`), target occupancy (`students`, `professionals`, `any`), and immediate availability. Cards show live available beds count, deposit amount, gate closing curfew, sharing rate options (1/2/3/4 sharing matrix), and verified amenities tags. Direct Call and WhatsApp buttons connect users to hostel owners.
+- **Dependencies:** `pg_profiles`, `livingService.ts`, `CityPickerModal`.
+- **Status:** Active.
+
+### Customer reviews & ratings (`src/components/reviews/ShopReviewsSection.tsx`, `WriteReviewModal.tsx`)
+- **Purpose:** Verified crowd trust and community feedback for local businesses.
+- **Workflow:** Shop detail displays average star rating (1.0–5.0) and total review count with visual star breakdowns. Signed-in users write reviews via `WriteReviewModal` with star selector and feedback text, instantly refreshing the shop's review feed.
+- **Dependencies:** `reviews` table, `reviewsRepo.ts`, `RatingStars.tsx`, `RatingBadge.tsx`.
+- **Status:** Active.
+
+### Shared footer with Vibe Forge credit (`src/components/shared/Footer.tsx`) — 2026-11-04
+- **Purpose:** Clean, professional, theme-compliant footer credit and copyright display.
+- **Workflow:** Renders site copyright and hyperlocal tagline along with an accessible external credit link to [https://vibe-forge.in/](https://vibe-forge.in/) ("Developed by Vibe Forge" / "Vibe Forge द्वारे विकसित"). Responsive on mobile and desktop, deployed consistently across Home, Shops, Bus, Schools, Mess, PG, and the User Drawer.
+- **Dependencies:** `useT()` i18n, `en.json` & `mr.json` translations, `ExternalLink` icon.
+- **Status:** Active.
+
 ### Installable PWA (`vite.config.ts`, `src/lib/pwa/register.ts`) — 2026-06-28
 - **Purpose:** Add to Home Screen + offline app shell.
 - **Workflow:** `vite-plugin-pwa` (`generateSW`, `registerType: autoUpdate`, `injectRegister: null`) emits `/sw.js`. The only registrar is `src/lib/pwa/register.ts` which refuses dev, iframes, `id-preview--*`, `preview--*`, `*.lovableproject.com`, `*.beta.lovable.dev`, and `?sw=off` — and unregisters any stale `/sw.js` in those contexts so Lovable previews never get poisoned by the published worker. Runtime caching: `NetworkFirst` for HTML navigations (4s, denylist `/auth` / `/admin` / `/reset-password` / `/~oauth`), `NetworkFirst` for bus REST GETs, `CacheFirst` for `shop-images` (30 d / 200 entries), `StaleWhileRevalidate` for Google Fonts.
@@ -97,20 +138,23 @@
 - **Workflow:** SELECT `shop_requests WHERE submitter_user_id = me` (realtime subscribed).
 - **Status:** Active.
 
-## Admin Features (`src/pages/AdminDashboard.tsx` + tabs)
+## Admin Features (`src/components/admin/layout/AdminLayout.tsx` + Hub/Leaf Pages)
 
-| Tab | File | Capabilities |
+| Hub & Section | Route & Component | Capabilities |
 |---|---|---|
-| **Shops** | `ShopsTab.tsx` | Search, quick filters, category filter, toggle active/verified (two-tap), edit/delete, CSV export+import, Speed Add |
-| **Categories** | `CategoriesTab.tsx` | CRUD, toggle active, pre-flight linked-shops check on delete, **merge** via `CategoryMergeModal`, CSV |
-| **Inbox** (4 sub-tabs) | `InboxTab.tsx` | Requests / Claims / Owners / Direct-Assign |
-| Inbox › Requests | `RequestsTab.tsx` | Approve (dupe-phone check, category resolve, image rename), reject, delete, CSV export |
-| Inbox › Claims | `InboxTab.tsx` (PendingClaims) | Approve via `approve_shop_claim` RPC; reject via `reject_shop_claim` |
-| Inbox › Owners | `InboxTab.tsx` (OwnersGrouped) | List by user, search, reassign, revoke |
-| Inbox › Assign | `InboxTab.tsx` (DirectAssign) | Manual shop + user search → `assign_shop_owner` RPC |
-| **Analytics** | `AnalyticsTab.tsx` | 7d/30d/all, total taps, top shops, top categories; CSV export/import |
-| **Quality** | `DataQualityTab.tsx` | Duplicate phones, missing coords, inconsistent areas, orphaned owner links, rename shop images (plan→apply), storage audit (orphaned files) |
-| **Ads** | `AdvertisementsTab.tsx` | 8-placement banner CRUD, drag-reorder, bulk pause/resume, view/click stats, runtime "hide for me" toggle |
+| **Overview** | `/admin/overview` (`Overview.tsx`) | Directory KPI totals, quick activity feeds, fast entity jumpers |
+| **Directory › Shops** | `/admin/directory/shops` (`DirectoryShops.tsx`) | Search, quick filters, category filter, toggle active/verified (two-tap), edit/delete, CSV export+import, Speed Add |
+| **Directory › Mess** | `/admin/directory/mess` (`DirectoryMess.tsx`) | Manage dining & mess providers, thali rates, daily menu updates, dietary filter |
+| **Directory › PG & Hostels** | `/admin/directory/pg` (`DirectoryPG.tsx`) | Live bed vacancy manager, gender filters, sharing rates matrix, amenities |
+| **Directory › Categories** | `/admin/directory/categories` (`DirectoryCategories.tsx`) | CRUD, toggle active, pre-flight linked-shops check on delete, **merge** via `CategoryMergeModal`, CSV |
+| **Directory › Inbox** | `/admin/directory/inbox` (`DirectoryInbox.tsx`) | Moderation hub for Requests (Shops/Mess/PG/Schools), Claims, Owners, Direct-Assign |
+| **Directory › Quality** | `/admin/directory/quality` (`DirectoryQuality.tsx`) | Duplicate phones, missing coords, inconsistent areas, orphaned owner links, rename shop images (plan→apply), storage audit |
+| **Sections Hub** | `/admin/sections` (`SectionsHub.tsx`) & `/admin/sections/:key` | Dedicated editors for non-shop verticals (`bus`, `schools`, etc.) |
+| **Marketing › Ads** | `/admin/marketing/ads` (`MarketingAds.tsx`) | 8-placement banner CRUD across all towns, geo-targeting dropdown ("All Towns" or specific city), town badges, drag-reorder, bulk pause/resume, view/click stats, local admin "Hide/Show ads for me" preview toggle |
+| **Insights › Analytics** | `/admin/insights/analytics` (`InsightsAnalytics.tsx`) | 7d/30d/all, total taps, top shops, top categories; CSV export/import |
+| **System › Data** | `/admin/system/data` (`SystemData.tsx`) | Master database backup ZIP export and CSV/ZIP import |
+| **System › Marathi** | `/admin/system/marathi` (`SystemMarathi.tsx`) | Batch Marathi translation pipeline with zero-overwrite safeguard, 50k char/day MyMemory quota, 2-worker throttle with 100ms pacing, warning rejection, and schools backfill |
+| **System › MCP** | `/admin/system/mcp` (`SystemMcp.tsx`) | Model Context Protocol AI server endpoint status and OAuth configuration |
 
 ### Admin image verification (`src/components/admin/ShopsTab.tsx`, `src/lib/imageVerify.ts`, `src/components/SafeImage.tsx`) — 2026-06-29
 - **Purpose:** Detect shops whose `image_url` is set but the file is gone (deleted from storage, dead external link, fake URL).
@@ -141,7 +185,7 @@
 
 - **Master Export** (`MasterExportModal`) — ZIP of all 6 tables as CSVs.
 - **Master Import** (`MasterImportModal`) — ZIP or single CSV; skip-dupes (default) or upsert. **Engagement + ownership NOT importable** (safety).
-- **Marathi Backfill** (`MarathiBackfillModal`) — Scans `shop_translations` + `category_translations` for missing rows, batch-translates via MyMemory, **never overwrites existing translations**.
+- **Marathi Backfill** (`MarathiBackfillModal`) — Scans `shop_translations`, `category_translations`, and `schools` (`name_mr`, `address_mr`) for missing rows, batch-translates via MyMemory API with 50,000 char/day registered tier (`&de=admin@muktainagardaily.com`), paced with 2 concurrent workers and 100ms throttle delay, rejecting warning strings, and **never overwriting existing translations**.
 
 ## Hidden / Experimental Features
 

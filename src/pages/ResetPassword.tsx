@@ -6,10 +6,12 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { MapPin, Lock, CheckCircle2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
 
 export default function ResetPassword() {
   const { t } = useT();
+  const { townBrand } = useCity();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -55,7 +57,7 @@ export default function ResetPassword() {
 
   return (
     <div className="min-h-screen bg-muted flex items-center justify-center px-4 py-8">
-      <PageSeo title="Reset Password — Muktainagar Daily" path="/reset-password" noindex />
+      <PageSeo title={`Reset Password — ${townBrand}`} path="/reset-password" noindex />
 
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">

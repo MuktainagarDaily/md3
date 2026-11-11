@@ -1,12 +1,14 @@
 import { useState, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Loader2, X, Upload, Download, CheckCircle2, AlertTriangle, AlertCircle, SkipForward } from 'lucide-react';
+import { Loader2, X, Upload, Download, CheckCircle2, AlertTriangle, AlertCircle, SkipForward, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import { normalizePhone } from '@/lib/shopUtils';
 import { normalizeWhatsApp, isValidPhone } from './adminHelpers';
 import { parseCsv } from '@/lib/csvUtils';
 import { PRESET_AMENITIES } from '@/components/shared/AmenitiesPicker';
+import { useCity } from '@/hooks/useCity';
+import { fetchVillagesForCity } from '@/lib/geo/geoService';
 
 const MAX_AMENITY_LEN = 40;
 const MAX_AMENITIES_PER_ROW = 12;
@@ -66,22 +68,38 @@ interface ImportRow {
   longitude: string; is_active: string; is_verified: string; is_open: string;
   image_url: string; slug: string;
   amenities: string[];
+  city?: string;
+  village?: string;
+  resolvedCityId: string;
+  resolvedCityName: string;
+  resolvedVillageId: string | null;
+  resolvedVillageName: string | null;
   status: ImportRowStatus; messages: string[]; resolvedCategoryId: string | null;
 }
 interface ImportResult { imported: number; importedWithWarnings: number; skippedDupes: number; skippedErrors: number; failedInserts: number; }
 type ImportStep = 'upload' | 'preview' | 'result';
-const CSV_TEMPLATE_HEADERS = ['name','phone','whatsapp','address','area','sub_area','description','keywords','category','opening_time','closing_time','latitude','longitude','is_active','is_verified','is_open','amenities','image_url','slug'];
-const CSV_TEMPLATE_EXAMPLE = ['Sharma General Store','9876543210','9876543210','Near Bus Stand Station Road','Main Road','Main Bazaar','General merchandise and daily needs','grocery store daily needs','Grocery','09:00','21:00','21.0325','75.6920','true','false','true','Parking|UPI Accepted|Home Delivery','https://example.com/shop.jpg',''];
+const CSV_TEMPLATE_HEADERS = ['name','phone','whatsapp','address','area','sub_area','description','keywords','category','city','village','opening_time','closing_time','latitude','longitude','is_active','is_verified','is_open','amenities','image_url','slug'];
+const CSV_TEMPLATE_EXAMPLE = ['Sharma General Store','9876543210','9876543210','Near Main Chowk Station Road','Main Road','Main Bazaar','General merchandise and daily needs','grocery store daily needs','Grocery','maval','parandwadi','09:00','21:00','18.7247','73.6872','true','false','true','Parking|UPI Accepted|Home Delivery','https://example.com/shop.jpg',''];
 function downloadTemplate() {
   const rows = [CSV_TEMPLATE_HEADERS.join(','), CSV_TEMPLATE_EXAMPLE.join(',')].join('\n');
   const blob = new Blob([rows], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = 'muktainagar_shops_template.csv'; a.click(); URL.revokeObjectURL(url);
+  const a = document.createElement('a'); a.href = url; a.download = 'shops_import_template.csv'; a.click(); URL.revokeObjectURL(url);
 }
 
 interface CsvImportModalProps { onClose: () => void; onDone: () => void; }
 
 export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
+  const { currentCity, allCities } = useCity();
+  const [selectedCityId, setSelectedCityId] = useState<string>(currentCity.id);
+  const [selectedVillageId, setSelectedVillageId] = useState<string>('');
+
+  const { data: cityVillages = [] } = useQuery({
+    queryKey: ['admin-csv-import-villages', selectedCityId],
+    queryFn: () => fetchVillagesForCity(selectedCityId),
+    enabled: !!selectedCityId,
+  });
+
   const [step, setStep] = useState<ImportStep>('upload');
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [parsing, setParsing] = useState(false);
@@ -103,6 +121,10 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
     const catMap = new Map<string, string>();
     categories.forEach((c: any) => catMap.set(c.name.toLowerCase().trim(), c.id));
     const seenPhones = new Set<string>();
+
+    const targetCity = allCities.find((c) => c.id === selectedCityId) || currentCity;
+    const targetVillage = cityVillages.find((v) => v.id === selectedVillageId) || null;
+
     const processed: ImportRow[] = rawRows.map((raw) => {
       const name = (raw['name'] || '').trim(); const phone = (raw['phone'] || '').trim();
       const whatsapp = (raw['whatsapp'] || '').trim(); const address = (raw['address'] || '').trim();
@@ -118,6 +140,33 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
       const amenitiesRaw = (raw['amenities'] || '').trim();
       const amenitiesResult = validateAmenitiesCell(amenitiesRaw);
       const amenities = amenitiesResult.values;
+
+      const rawCity = (raw['city'] || '').trim().toLowerCase();
+      const rawVillage = (raw['village'] || '').trim().toLowerCase();
+
+      // Resolve City: CSV override > Modal selected city
+      const matchedCity = rawCity
+        ? allCities.find((c) => c.slug.toLowerCase() === rawCity || c.name.toLowerCase() === rawCity)
+        : null;
+      const finalCity = matchedCity || targetCity;
+      const resolvedCityId = finalCity.id;
+      const resolvedCityName = finalCity.name;
+
+      // Resolve Village: CSV override > Modal selected village
+      let resolvedVillageId = targetVillage?.id || null;
+      let resolvedVillageName = targetVillage?.name || null;
+      if (rawVillage) {
+        const matchedVillage = cityVillages.find(
+          (v) => v.slug.toLowerCase() === rawVillage || v.name.toLowerCase() === rawVillage
+        );
+        if (matchedVillage) {
+          resolvedVillageId = matchedVillage.id;
+          resolvedVillageName = matchedVillage.name;
+        } else {
+          resolvedVillageName = rawVillage;
+        }
+      }
+
       const messages: string[] = []; let status: ImportRowStatus = 'ready';
       if (!name) { messages.push('Shop name is required'); status = 'error'; }
       if (!phone) { messages.push('Phone number is required'); status = 'error'; }
@@ -145,7 +194,13 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
         }
       }
       if (status === 'ready' && messages.length === 0) messages.push('Ready to import');
-      return { name, phone, whatsapp, address, area, sub_area, description, keywords, category, opening_time, closing_time, latitude, longitude, is_active, is_verified, is_open, image_url, slug, amenities, status, messages, resolvedCategoryId };
+      return {
+        name, phone, whatsapp, address, area, sub_area, description, keywords, category,
+        opening_time, closing_time, latitude, longitude, is_active, is_verified, is_open,
+        image_url, slug, amenities, city: rawCity || undefined, village: rawVillage || undefined,
+        resolvedCityId, resolvedCityName, resolvedVillageId, resolvedVillageName,
+        status, messages, resolvedCategoryId,
+      };
     });
     setRows(processed); setParsing(false); setStep('preview');
     if (fileRef.current) fileRef.current.value = '';
@@ -175,29 +230,40 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
     const CHUNK = 100;
 
     type Pending = { row: ImportRow; payload: any };
-    const pending: Pending[] = importableRows.map((row) => ({
-      row,
-      payload: {
-        name: row.name,
-        phone: row.phone || null,
-        whatsapp: row.whatsapp ? normalizeWhatsApp(row.whatsapp) : null,
-        address: row.address || null,
-        area: row.area ? normalizeArea(row.area) : null,
-        sub_area: row.sub_area || null,
-        description: row.description || null,
-        keywords: row.keywords || null,
-        opening_time: row.opening_time || null,
-        closing_time: row.closing_time || null,
-        latitude: row.latitude ? parseFloat(row.latitude) : null,
-        longitude: row.longitude ? parseFloat(row.longitude) : null,
-        is_active: row.is_active !== '' ? row.is_active.toLowerCase() === 'true' : true,
-        is_verified: row.is_verified !== '' ? row.is_verified.toLowerCase() === 'true' : false,
-        is_open: row.is_open !== '' ? row.is_open.toLowerCase() === 'true' : true,
-        image_url: row.image_url && /^https?:\/\//i.test(row.image_url) ? row.image_url : null,
-        ...(row.slug ? { slug: row.slug } : {}),
-        amenities: row.amenities.length > 0 ? row.amenities : [],
-      },
-    }));
+    const pending: Pending[] = importableRows.map((row) => {
+      const resolvedCityId = (row.resolvedCityId && !row.resolvedCityId.startsWith('00000000-')) ? row.resolvedCityId : '644b68eb-472c-40d3-9f83-c7d26e121498';
+      const rowCity = allCities.find((c) => c.id === resolvedCityId) || currentCity;
+      const resolvedVillageId = (row.resolvedVillageId && !row.resolvedVillageId.startsWith('00000000-')) ? row.resolvedVillageId : null;
+      const resolvedDistrictId = (rowCity?.district_id && !rowCity.district_id.startsWith('00000000-')) ? rowCity.district_id : null;
+      const resolvedStateId = (rowCity?.state_id && !rowCity.state_id.startsWith('00000000-')) ? rowCity.state_id : null;
+      return {
+        row,
+        payload: {
+          name: row.name,
+          phone: row.phone || null,
+          whatsapp: row.whatsapp ? normalizeWhatsApp(row.whatsapp) : null,
+          address: row.address || null,
+          area: row.area ? normalizeArea(row.area) : null,
+          sub_area: row.sub_area || null,
+          description: row.description || null,
+          keywords: row.keywords || null,
+          opening_time: row.opening_time || null,
+          closing_time: row.closing_time || null,
+          latitude: row.latitude ? parseFloat(row.latitude) : null,
+          longitude: row.longitude ? parseFloat(row.longitude) : null,
+          is_active: row.is_active !== '' ? row.is_active.toLowerCase() === 'true' : true,
+          is_verified: row.is_verified !== '' ? row.is_verified.toLowerCase() === 'true' : false,
+          is_open: row.is_open !== '' ? row.is_open.toLowerCase() === 'true' : true,
+          image_url: row.image_url && /^https?:\/\//i.test(row.image_url) ? row.image_url : null,
+          ...(row.slug ? { slug: row.slug } : {}),
+          amenities: row.amenities.length > 0 ? row.amenities : [],
+          city_id: resolvedCityId,
+          village_id: resolvedVillageId,
+          district_id: resolvedDistrictId,
+          state_id: resolvedStateId,
+        },
+      };
+    });
 
     for (let i = 0; i < pending.length; i += CHUNK) {
       const slice = pending.slice(i, i + CHUNK);
@@ -297,7 +363,52 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
         </div>
 
         {step === 'upload' && (
-          <div className="p-6 space-y-6">
+          <div className="p-6 space-y-5">
+            {/* Target Location Card */}
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-primary shrink-0" />
+                <h3 className="text-sm font-semibold text-foreground">Target Location for Imported Shops</h3>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Shops in this CSV will be assigned to this City/Taluka and Village (unless the row explicitly specifies a &apos;city&apos; or &apos;village&apos; column).
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-foreground">City / Taluka *</label>
+                  <select
+                    value={selectedCityId}
+                    onChange={(e) => {
+                      setSelectedCityId(e.target.value);
+                      setSelectedVillageId('');
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm font-medium focus:ring-2 focus:ring-ring focus:outline-none"
+                  >
+                    {allCities.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.name_mr ? `(${c.name_mr})` : ''} — {c.type}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-foreground">Village / Locality (optional)</label>
+                  <select
+                    value={selectedVillageId}
+                    onChange={(e) => setSelectedVillageId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm font-medium focus:ring-2 focus:ring-ring focus:outline-none"
+                  >
+                    <option value="">Main City / No specific village</option>
+                    {cityVillages.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} {v.name_mr ? `(${v.name_mr})` : ''} {v.pincode ? `— ${v.pincode}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <p className="text-sm font-semibold text-foreground">How to use</p>
               <ol className="text-sm text-muted-foreground space-y-1 list-decimal list-inside">
@@ -335,6 +446,7 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
                     <tr className="bg-muted/80 border-b border-border">
                       <th className="text-left px-3 py-2.5 font-semibold text-foreground w-8">#</th>
                       <th className="text-left px-3 py-2.5 font-semibold text-foreground">Name</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-foreground hidden sm:table-cell">Location</th>
                       <th className="text-left px-3 py-2.5 font-semibold text-foreground hidden sm:table-cell">Phone</th>
                       <th className="text-left px-3 py-2.5 font-semibold text-foreground hidden md:table-cell">Area</th>
                       <th className="text-left px-3 py-2.5 font-semibold text-foreground hidden lg:table-cell">Category</th>
@@ -350,6 +462,12 @@ export function CsvImportModal({ onClose, onDone }: CsvImportModalProps) {
                           <td className="px-3 py-2.5">
                             <div className="font-semibold text-foreground">{row.name || <span className="text-destructive italic">missing</span>}</div>
                             <div className="text-xs text-muted-foreground mt-0.5">{row.messages.filter(m => m !== 'Ready to import').map((m, i) => <span key={i} className="block">{m}</span>)}</div>
+                          </td>
+                          <td className="px-3 py-2.5 hidden sm:table-cell">
+                            <div className="font-medium text-foreground text-xs">{row.resolvedCityName}</div>
+                            {row.resolvedVillageName && (
+                              <div className="text-[10px] text-muted-foreground">📍 {row.resolvedVillageName}</div>
+                            )}
                           </td>
                           <td className="px-3 py-2.5 text-muted-foreground hidden sm:table-cell">{row.phone || '—'}</td>
                           <td className="px-3 py-2.5 text-muted-foreground hidden md:table-cell">{row.area || row.address || '—'}</td>

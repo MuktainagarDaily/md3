@@ -2,39 +2,122 @@
 
 > For each flow: **entry → steps → data touched → exit**.
 
-## Visitor Browse
+## Multi-Town Location Selection & Routing
 
-**Entry:** `/` (Home) or external link.
+**Entry:** Top header `LocationPill` or root URL `/`.
 
 **Steps:**
-1. Home loads `shops_with_claim` (is_active=true) + `categories`.
-2. User searches (debounce 250 ms, Fuse.js EN+MR) → autocomplete suggestions.
-3. Pick category / search hit → `/shops?category=...` or `/shop/<slug>`.
-4. Shops page applies URL-persistent filters in-memory; paginates 10/page; auto-refreshes open/closed every 60 s.
-5. Shop detail page loads shop + categories + claim status + ownership; related shops strip queries shops sharing ≥1 active category.
-6. Action: Call / WhatsApp / Maps / Share / Bookmark / Claim.
+1. First visit to `/` triggers `RootCityRedirect` (or reads `localStorage['active_city_slug']`), falling back to default town (`muktainagar`) $\to$ `/muktainagar`.
+2. Any legacy flat route (`/shops`, `/categories`, etc.) is intercepted by `LegacyCityRedirect` and rerouted to `/:activeCitySlug/...`.
+3. User taps `LocationPill` in the header $\to$ opens `CityPickerModal`.
+4. Modal queries `geoService.getCities()` (filtered to `is_active = true`) with search bar and district groupings.
+5. On city selection: `CityContext.selectCity(citySlug)` writes to `localStorage['active_city_slug']` and triggers client-side redirect updating URL prefix to `/:citySlug/...`.
+6. All scoped queries (`useShops`, `useCategories`, `useMess`, `usePG`, `useSchools`) automatically invalidate and re-fetch for the new `city_id`.
 
-**Data touched:** `shops_with_claim`, `categories`, `shop_categories`, `shop_engagement` (INSERT on tap), `shop_bookmarks` (if bookmark), `shop_is_claimed` RPC, `shop_owners` (if signed in).
+**Data touched:** `geo_cities`, `localStorage['active_city_slug']`, React Router navigation state.
+
+**Exit:** Directory re-renders with listings localized to the newly selected town.
+
+---
+
+## Visitor Browse
+
+**Entry:** `/:citySlug/` (Home) or category/search link.
+
+**Steps:**
+1. Home loads `shops_with_claim` (scoped by `city_id` and `is_active=true`) + `categories`.
+2. User searches (debounce 250 ms, Fuse.js EN+MR) $\to$ autocomplete suggestions.
+3. Pick category / search hit $\to$ `/:citySlug/shops?category=...` or `/:citySlug/shop/<slug>`.
+4. Shops page applies URL-persistent filters in-memory; paginates 10/page; auto-refreshes open/closed every 60 s.
+5. Shop detail page loads shop + categories + photos + claim status + ratings/reviews + ownership; **Related Shops** strip queries other active shops in the **same city** (`shops.city_id`), sorting same-village shops first (`village_id` match) followed by town-wide competitors, capped at 12 items. If no local competitors exist, the section is completely omitted from the DOM.
+6. Action: Call / WhatsApp / Maps / Share / Bookmark / Claim / Write Review.
+
+**Data touched:** `shops_with_claim`, `categories`, `shop_categories`, `reviews`, `shop_engagement` (INSERT on tap), `shop_bookmarks` (if bookmark), `shop_is_claimed` RPC, `shop_owners` (if signed in).
 
 **Exit:** tel/wa.me/maps link, back-nav, or modal opens.
 
-## Visitor → Listing Request → Published Shop
+---
 
-**Entry:** UserMenuDrawer → "List a Shop" → `RequestListingModal`.
+## Visitor → Listing Request → Published Entity (Multi-Entity)
+
+**Entry:** UserMenuDrawer $\to$ "List a Shop / Business" $\to$ `RequestListingModal`.
 
 **Steps:**
-1. If not signed in: sessionStorage flag + `/auth` → after sign-in, modal auto-reopens via custom event `open-list-shop-modal`.
-2. Form: required name/phone/address/area; optional WA, description, keywords, category (free text), times, image (crop+compress), amenities, GPS/map pick.
-3. Zod validation + 3 s submit cooldown.
-4. Image upload → `shop-images/request-<slug>.webp`.
-5. INSERT `shop_requests` (`status='pending'`, `submitter_user_id` if signed in).
-6. Admin opens `InboxTab > Requests`, reviews, approves.
-7. Approval: normalize phone → duplicate check against `shops.phone + shops.whatsapp` → resolve `category_text` → INSERT `shops` + `shop_categories` → rename storage file (`request-<slug>.webp` → `<slug>.webp`) → UPDATE `shop_requests.status='approved'`.
-8. Submitter sees status update in `/my-shop` (realtime).
+1. If not signed in: `sessionStorage` flag + `/auth` $\to$ after sign-in, modal auto-reopens via custom event `open-list-shop-modal`.
+2. User selects **Entity Type**: Shop/Business, Mess & Dining, PG & Hostel, or School/Institute.
+3. Form fields adapt:
+   - Core: name, phone, WhatsApp, full address, city/area selection, latitude/longitude pin.
+   - Photos: `MultiImageCropPicker` allows selecting up to 5 photos, cropping with interactive canvas, and compressing to modern WebP.
+   - Mess-specific: meal types (lunch/dinner), monthly rate, pure-veg toggle.
+   - PG-specific: occupancy types (single/double/triple), monthly rent, gender rules, amenities.
+   - School-specific: school type, standards/grades offered, medium of instruction.
+4. Zod validation + 3 s submit cooldown.
+5. Images upload to `request-images` bucket.
+6. Row inserted into `shop_requests` (`status='pending'`, `entity_type`, `meta` JSONB, `photos: text[]`, `submitter_user_id`).
+7. Admin opens `/admin/directory/inbox` $\to$ `RequestsTab`.
+8. Admin inspects entity type badge, preview photos, and metadata:
+   - Normalizes phone $\to$ duplicate check against existing directory.
+   - Approves request $\to$ converts to live row in `shops`, `mess_profiles`, `pg_profiles`, or `schools`.
+   - Storage images copied/renamed to permanent bucket (`shop-images` or `school-images`).
+   - `shop_requests.status` updated to `'approved'`.
+9. Submitter sees status update in `/my-shop` or notifications.
 
-**Data touched:** `shop_requests`, `shops`, `shop_categories`, `categories`, `storage.objects`.
+**Data touched:** `shop_requests`, `shops`, `mess_profiles`, `pg_profiles`, `schools`, `storage.objects` (`request-images`, `shop-images`).
 
-**Exit:** real shop appears in directory; submitter notified.
+**Exit:** Real listing appears in town directory; submitter notified.
+
+---
+
+## Mess & Dining Discovery & Daily Menus
+
+**Entry:** `/:citySlug/mess`
+
+**Steps:**
+1. Visitors browse active mess listings filtered by the active `city_id`.
+2. Quick filters: Pure Veg, Monthly Price range, Lunch/Dinner timings.
+3. Daily Menu card highlights today's lunch and dinner items (fetched from `mess_daily_menus WHERE menu_date = CURRENT_DATE`).
+4. Detail view shows full photo gallery, meal pricing, weekly menu schedule, and direct phone/WhatsApp calling.
+5. Mess owners (authenticated via `/my-shop` or dedicated mess owner portal) can update today's menu in seconds without changing core profile details.
+
+**Data touched:** `mess_profiles`, `mess_daily_menus`, `geo_cities`.
+
+**Exit:** Direct call / WhatsApp order / physical navigation.
+
+---
+
+## PG & Hostels Discovery & Accommodation Inquiries
+
+**Entry:** `/:citySlug/pg`
+
+**Steps:**
+1. Visitors browse student and professional housing listings in the active town.
+2. Filters: Gender preference (Boys, Girls, Co-ed), Room sharing type (Single, Double, Triple), Budget range, Amenities (Wi-Fi, Food included, AC, CCTV, Power backup).
+3. PG cards display vacancy badges, monthly rent, deposit requirements, and thumbnail photos.
+4. Detail view displays multi-image photo gallery, house rules, gate closing time, and direct owner contact buttons.
+
+**Data touched:** `pg_profiles`, `geo_cities`.
+
+**Exit:** Phone call or WhatsApp inquiry with room vacancy confirmation.
+
+---
+
+## Customer Reviews & Ratings Submission
+
+**Entry:** Shop detail page (`ShopReviewsSection` $\to$ "Write a Review" button).
+
+**Steps:**
+1. Check authentication: If anonymous, toast alert prompts user to sign in via Auth modal.
+2. `WriteReviewModal` displays interactive star rating picker (1 to 5 stars via `RatingInput`).
+3. User enters review title and detailed review text.
+4. On submit: Upserts into `reviews` table (`user_id`, `entity_type='shop'`, `entity_id=shop.id`, `rating`, `comment`).
+5. DB unique constraint `reviews_entity_user_unique` ensures one review per user per listing (edits overwrite previous review).
+6. Local cache is invalidated; aggregate score (`RatingBadge`, `RatingBreakdown`) updates in real-time.
+
+**Data touched:** `reviews`, `profiles_public`.
+
+**Exit:** Review displays publicly in `ShopReviewsSection` with user name and relative timestamp.
+
+---
 
 ## User → Claim → Owner Access
 
@@ -43,82 +126,85 @@
 **Steps:**
 1. `ClaimShopModal` checks existing claim; if pending/approved, blocks resubmit.
 2. User enters phone (pre-filled from `profiles.phone`) + optional note.
-3. INSERT `shop_claims` → `trg_shop_claims_rate_limit` trigger enforces (1 pending/shop/user, 3/shop/user/24h, 3/user/1h).
-4. Admin reviews in `InboxTab > Claims`; sees claimant name, contact phone, shop's on-record phone.
-5. Admin clicks **Approve** → `approve_shop_claim` RPC → inserts `shop_owners` + grants `user_roles.role='shopkeeper'` + marks claim approved.
-6. Owner refreshes `/my-shop` → shop now editable.
+3. INSERT `shop_claims` $\to$ `trg_shop_claims_rate_limit` trigger enforces (1 pending/shop/user, 3/shop/user/24h, 3/user/1h).
+4. Admin reviews in `/admin/directory/inbox` $\to$ `Claims`; sees claimant name, contact phone, shop's on-record phone.
+5. Admin clicks **Approve** $\to$ `approve_shop_claim` RPC $\to$ inserts `shop_owners` + grants `user_roles.role='shopkeeper'` + marks claim approved.
+6. Owner refreshes `/my-shop` $\to$ listing now editable.
 
 **Data touched:** `shop_claims`, `shop_owners`, `user_roles`, `profiles`.
 
 **Exit:** Shopkeeper accesses MyShop editor.
+
+---
 
 ## Owner Shop Edit
 
 **Entry:** `/my-shop` (shop switcher if >1 owned).
 
 **Steps:**
-1. Load shop via `shop_owners` → `shops`; subscribe to realtime channel `postgres_changes` on the shop row.
+1. Load shop via `shop_owners` $\to$ `shops`; subscribe to realtime channel `postgres_changes` on the shop row.
 2. Editor renders form; dirty tracking triggers sticky save bar.
 3. Open/Closed quick-toggle saves immediately via `updateShopWithConcurrency`.
-4. Image replace queued in `pendingImageDeletionsRef`.
-5. Save: validate phone/WA → upload new image (if any) → `UPDATE shops … WHERE id=$1 AND updated_at=$2 RETURNING *` (concurrency guard) → if zero rows ⇒ conflict ⇒ rollback optimistic state, show server values.
+4. Multi-image management: Add, reorder, or delete photos via `MultiImageCropPicker`. Image deletions queued in `pendingImageDeletionsRef`.
+5. Save: validate phone/WA $\to$ upload new images $\to$ `UPDATE shops … WHERE id=$1 AND updated_at=$2 RETURNING *` (concurrency guard) $\to$ if zero rows returned $\implies$ conflict $\implies$ rollback optimistic state, show server values.
 6. On success: cleanup `pendingImageDeletions` from storage.
 
-**Data touched:** `shops`, `storage.objects`.
+**Data touched:** `shops`, `storage.objects` (`shop-images`).
 
 **Exit:** Save bar disappears; preview sheet available.
 
-## Admin Login + Dashboard
+---
 
-**Entry:** `/admin/login` (or `/admin` directly) → `/auth` if not signed in.
+## Admin Login + Modular Hub Dashboard
 
-**Steps:**
-1. Sign in → `useAuth.fetchRoles` → `user_roles.role` array populated.
-2. `ProtectedRoute requireRole="admin"` waits for `rolesLoading` to resolve.
-3. AdminDashboard renders: stats bar (totals + pending counts) → master export/import strip → Marathi backfill strip → tab bar (Shops / Categories / Analytics / Inbox / Quality / Ads).
-4. Each tab self-loads via TanStack Query.
-
-**Exit:** explicit tab navigation or sign-out.
-
-## Admin Moderation (Requests + Claims)
-
-See "Listing Request" and "Claim" flows above; both terminate in `InboxTab`.
-
-Additional admin actions:
-- **Owners sub-tab:** group by user; reassign (change a user's shop) or revoke ownership via RPCs.
-- **Direct Assign sub-tab:** search shop + user → `assign_shop_owner` RPC for cases where the user can't perform a claim themselves.
-
-## Banner Management
-
-**Entry:** `AdminDashboard > Ads`.
+**Entry:** `/admin/login` (or `/admin` directly) $\to$ `/auth` if not signed in.
 
 **Steps:**
-1. Admin clicks **Create** → `BannerModal` (title, image crop+upload to `banners/<uuid>.webp`, target URL, placement, popup-specific timings, date range, active toggle, live preview).
-2. INSERT `banners`.
-3. Drag-reorder within placement → `reorder_banners(_ids)` RPC.
-4. Toggle individual `is_active` per banner.
-5. Bulk pause/resume → `setAllBannersActive(false/true)` mass UPDATE.
-6. Runtime override: `localStorage['md_ads_runtime']=0` hides ads for *this admin only*.
+1. Sign in $\to$ `useAuth.fetchRoles` $\to$ `user_roles.role` array populated.
+2. `ProtectedRoute requireRole="admin"` verifies `isAdmin` after roles resolve.
+3. `AdminLayout` mounts with responsive `AdminSidebar` and top status header.
+4. Routes are organized into Hubs (`Overview`, `Directory`, `Sections`, `Marketing`, `Insights`, `System`) with `BranchTabs` for sub-navigation.
+5. Navigation between directory leaves (`Shops`, `Mess`, `PG`, `Categories`, `Inbox`) preserves fast cached state via TanStack Query.
+
+**Exit:** Explicit sidebar navigation, sub-branch switching, or sign-out.
+
+---
+
+## Banner Management & Multi-Town Geo-Targeting
+
+**Entry:** `/admin/marketing/ads`.
+
+**Steps:**
+1. Admin clicks **New banner** $\to$ `BannerModal` (title, image crop+upload to `banners/<uuid>.webp`, target URL, town target selection ["All Towns (Global)" or specific city], placement across 8 slots, popup-specific timings, date range, active toggle, live preview).
+2. INSERT `banners` with `target_level`, `target_district_id`, `target_city_id`.
+3. In `AdvertisementsTab`, each banner row displays a location badge ("Muktainagar", "Maval", or "All Towns").
+4. Drag-reorder within placement $\to$ `reorder_banners(_ids)` RPC.
+5. Toggle individual `is_active` per banner.
+6. Bulk pause/resume $\to$ `setAllBannersActive(false/true)` mass UPDATE.
+7. Runtime override: "Hide ads for me" local toggle writes to `localStorage['md_ads_runtime']=0`, hiding ads for *this admin only* during audits without affecting public citizens.
 
 **Public serve flow:**
 1. `BannerSlot(placement, fallback?)` calls `useBannersForPlacement`.
 2. Checks `adsEnabled() = buildFlag() && runtimeAdsEnabled()`.
 3. SELECT `banners WHERE is_active=true AND today BETWEEN start_date AND end_date`.
-4. Filters to placement (or fallback if empty); per-route dedupe.
-5. `InlineBanner` mounts → Intersection Observer (40 % threshold) → `increment_banner_view` RPC.
-6. Click → `increment_banner_click` RPC + open `target_url`.
+4. Filters by town: matches global banners (`target_level='all'`) or town-targeted banners matching `currentCity.id` (`target_city_id` or legacy `city_id`).
+5. Filters to placement (or fallback if empty); per-route dedupe.
+6. `InlineBanner` mounts $\to$ Intersection Observer (40% threshold) $\to$ `increment_banner_view` RPC.
+7. Click $\to$ `increment_banner_click` RPC + open `target_url`.
 
 **Popup-specific:**
 - Gate: `!wasPopupSeenToday && !wasPopupShownThisSession`.
-- Timer: `max(20s, popup_delay_seconds)` + scroll depth ≥ 30 % or 600 px.
+- Timer: `max(20s, popup_delay_seconds)` + scroll depth $\ge$ 30% or 600 px.
 - Close button disabled for `close_enable_seconds` countdown.
 - On show: `markPopupSeen` (localStorage 7-day TTL) + `increment_banner_view`.
 
 **Data touched:** `banners`, `storage.objects` (`banners/`).
 
-## Analytics
+---
 
-**Entry:** `AdminDashboard > Analytics`.
+## Analytics & Insights
+
+**Entry:** `/admin/insights/analytics`.
 
 **Steps:**
 1. SELECT up to 5000 rows from `shop_engagement` for chosen window (7d/30d/all).
@@ -127,9 +213,11 @@ Additional admin actions:
 
 **Data touched:** `shop_engagement`, `shops`, `shop_categories`, `categories`.
 
+---
+
 ## CSV Import (Shops)
 
-**Entry:** `ShopsTab > Import CSV` → `CsvImportModal`.
+**Entry:** `/admin/system/data` $\to$ `CsvImportModal` (or `DirectoryShops > Import CSV`).
 
 **Steps:**
 1. Parse `.csv` (`csvUtils.parseCsv`).
@@ -139,9 +227,11 @@ Additional admin actions:
 
 **Data touched:** `shops`, `categories`, `shop_categories`.
 
+---
+
 ## Category Merge
 
-**Entry:** `CategoriesTab` (GitMerge icon shown only when `shopCount > 0`).
+**Entry:** `/admin/directory/categories` (GitMerge icon shown only when `shopCount > 0`).
 
 **Steps:**
 1. Pick target category (excludes self) + optional "disable source after merge" (default on).
@@ -156,28 +246,54 @@ Additional admin actions:
 
 **Data touched:** `shop_categories`, `categories`.
 
+---
+
 ## Auth Lifecycle
 
-**Sign-up:** `supabase.auth.signUp` → email confirm → DB trigger inserts `profiles` row → first registered user can call `claim_first_admin` RPC.
+**Sign-up:** `supabase.auth.signUp` $\to$ email confirm $\to$ DB trigger inserts `profiles` row $\to$ first registered user can call `claim_first_admin` RPC.
 
-**Sign-in:** `signInWithPassword` → `AuthProvider.onAuthStateChange` → `fetchRoles(userId)` (deferred via `setTimeout(0)` to avoid deadlock) → defaults to `['user']` on error.
+**Sign-in:** `signInWithPassword` $\to$ `AuthProvider.onAuthStateChange` $\to$ `fetchRoles(userId)` (deferred via `setTimeout(0)` to avoid deadlock) $\to$ defaults to `['user']` on error.
 
-**Password reset:** `/auth?mode=forgot` → `resetPasswordForEmail` → email link → `/reset-password` → `updateUser({password})`.
+**Password reset:** `/auth?mode=forgot` $\to$ `resetPasswordForEmail` $\to$ email link $\to$ `/reset-password` $\to$ `updateUser({password})`.
 
 **Role grants:**
 - `shopkeeper`: via `approve_shop_claim` or `assign_shop_owner` RPCs.
 - `admin`: via `claim_first_admin` RPC (one-shot) or migration seed (`the seeded admin account`).
 
+---
+
 ## Bookmark / SavedShops
 
-**Bookmark toggle:** `BookmarkButton` → if anon, toast + `/auth?next=…`; else INSERT/DELETE `shop_bookmarks`; invalidate `['saved-shops', userId]`.
+**Bookmark toggle:** `BookmarkButton` $\to$ if anon, toast + `/auth?next=…`; else INSERT/DELETE `shop_bookmarks`; invalidate `['saved-shops', userId]`.
 
-**SavedShops page:** SELECT `shop_bookmarks ORDER BY created_at DESC` → SELECT `shops IN (ids)` → preserve bookmark order (Map sort); search/sort/bulk-remove.
+**SavedShops page:** SELECT `shop_bookmarks ORDER BY created_at DESC` $\to$ SELECT `shops IN (ids)` $\to$ preserve bookmark order (Map sort); search/sort/bulk-remove.
 
-## Marathi Translation Pipeline
+---
 
-**Inline (per shop, admin):** `MarathiMirrorField` for manual Devanagari entry; `TranslateAllButton` batch-translates EN fields via `translateEnToMr` → MyMemory API (cached 3-tier: memory → `localStorage` → `translation_cache` table).
+## Essential Services & Civic Authorities
 
-**Bulk backfill (admin):** `MarathiBackfillModal` scans for shops/categories with missing `mr` rows in `shop_translations`/`category_translations`; translates field-by-field; **never overwrites existing translations**; cancellable.
+**Entry:** Top header pill or direct path `/:citySlug/services`.
+
+**Steps:**
+1. Loads `authority_departments` and `authority_organizations` for active town.
+2. Citizen filters by department (Water, Electricity, Municipal Council, Police, Health).
+3. Active broadcasts & outage announcements render at top with severity banners (Critical, High, Medium, Low) and scheduled restoration times.
+4. Tapping **Emergency Helpline** launches `tel:` dialer. Tapping **Location** launches GPS navigation to civic office.
+5. Officer roster displays designated departmental heads and visiting hours.
+6. **Security & Privacy:** Officer contact lists are cached strictly in-memory during the browser session, with zero unencrypted PII written to persistent `localStorage`.
+
+---
+
+## Marathi Translation Pipeline & Quota Management
+
+**Inline (per shop, admin):** `MarathiMirrorField` for manual Devanagari entry; `TranslateAllButton` batch-translates EN fields via `translateEnToMr` $\to$ MyMemory API (cached 3-tier: memory $\to$ `localStorage` $\to$ `translation_cache` table).
+
+**Bulk backfill (admin):** `/admin/system/marathi` (`MarathiBackfillModal`):
+1. Scans for shops, categories, and schools with missing `mr` entries (`shop_translations`, `category_translations`, `schools.name_mr`, `schools.address_mr`).
+2. Displays 3 distinct progress counters: Categories, Shops, and Schools to fill.
+3. Unlocks the 50,000 char/day registered tier via `&de=admin@muktainagardaily.com`.
+4. Throttle pacing: runs 2 concurrent worker streams with a 100ms pause between translations to prevent rate limits.
+5. Defensive validation: rejects any MyMemory warning leakage strings or repeated identical source text.
+6. Safe early stop via `cancelRef.current = true`. **Never overwrites existing translations.**
 
 **User read:** `useLocalizedShop(rawShop)` overlays `mr` translation values when `locale === 'mr'`. `useLocalizeCategoryName(id, fallback)` returns localized name.

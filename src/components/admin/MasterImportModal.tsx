@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Upload, Loader2, CheckCircle2, AlertTriangle, FileArchive, Database, Store, Tag, Inbox } from 'lucide-react';
+import { Upload, Loader2, CheckCircle2, AlertTriangle, FileArchive, Database, Store, Tag, Inbox, MapPin, UtensilsCrossed, BedDouble } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { parseCsv } from '@/lib/csvUtils';
+import { useCity } from '@/hooks/useCity';
 import JSZip from 'jszip';
 
 /**
@@ -22,12 +23,14 @@ import JSZip from 'jszip';
  *    to protect data integrity.
  */
 
-type DatasetKey = 'shops' | 'categories' | 'shop_categories' | 'requests' | 'claims';
+type DatasetKey = 'shops' | 'categories' | 'shop_categories' | 'mess_profiles' | 'pg_profiles' | 'requests' | 'claims';
 
 const TABLE_FOR: Record<DatasetKey, string> = {
   shops: 'shops',
   categories: 'categories',
   shop_categories: 'shop_categories',
+  mess_profiles: 'mess_profiles',
+  pg_profiles: 'pg_profiles',
   requests: 'shop_requests',
   claims: 'shop_claims',
 };
@@ -36,16 +39,19 @@ const LABEL: Record<DatasetKey, { label: string; icon: React.ReactNode }> = {
   shops:           { label: 'Shops',            icon: <Store className="w-4 h-4" /> },
   categories:      { label: 'Categories',       icon: <Tag className="w-4 h-4" /> },
   shop_categories: { label: 'Shop ↔ Category',  icon: <Database className="w-4 h-4" /> },
+  mess_profiles:   { label: 'Mess Profiles',    icon: <UtensilsCrossed className="w-4 h-4" /> },
+  pg_profiles:     { label: 'PG & Hostels',     icon: <BedDouble className="w-4 h-4" /> },
   requests:        { label: 'Listing Requests', icon: <Inbox className="w-4 h-4" /> },
   claims:          { label: 'Ownership Claims', icon: <Database className="w-4 h-4" /> },
 };
 
 const ARRAY_COLUMNS: Record<string, string[]> = {
   shops: ['amenities'],
+  pg_profiles: ['amenities'],
   shop_requests: ['amenities'],
 };
 
-function coerceRow(table: string, row: Record<string, string>): Record<string, any> {
+function coerceRow(table: string, row: Record<string, string>, defaultCityId?: string): Record<string, any> {
   const out: Record<string, any> = {};
   const arrCols = ARRAY_COLUMNS[table] ?? [];
   for (const [k, v] of Object.entries(row)) {
@@ -61,17 +67,23 @@ function coerceRow(table: string, row: Record<string, string>): Record<string, a
   delete out.updated_at;
   // Keep id so upsert works; drop empty ids
   if (!out.id) delete out.id;
+  // Assign fallback city_id for shops if not present in the CSV
+  if ((table === 'shops' || table === 'shop_requests') && !out.city_id && defaultCityId) {
+    out.city_id = defaultCityId;
+  }
   return out;
 }
 
-// Tables that use a composite primary key — `id`-based upsert would fail.
+// Tables that use a composite or custom primary key — `id`-based upsert would fail.
 const CONFLICT_TARGETS: Record<string, string> = {
   shop_categories: 'shop_id,category_id',
+  mess_profiles: 'shop_id',
+  pg_profiles: 'shop_id',
 };
 
-async function importDataset(table: string, rows: Record<string, string>[], upsert: boolean) {
+async function importDataset(table: string, rows: Record<string, string>[], upsert: boolean, defaultCityId?: string) {
   if (rows.length === 0) return { inserted: 0, errors: 0 };
-  const payload = rows.map((r) => coerceRow(table, r));
+  const payload = rows.map((r) => coerceRow(table, r, defaultCityId));
   const onConflict = CONFLICT_TARGETS[table] ?? 'id';
   let inserted = 0, errors = 0;
   const CHUNK = 200;
@@ -98,6 +110,8 @@ async function importDataset(table: string, rows: Record<string, string>[], upse
 interface Props { onClose: () => void; onDone: () => void; }
 
 export function MasterImportModal({ onClose, onDone }: Props) {
+  const { currentCity, allCities } = useCity();
+  const [targetCityId, setTargetCityId] = useState<string>(currentCity.id);
   const [file, setFile] = useState<File | null>(null);
   const [singleKey, setSingleKey] = useState<DatasetKey>('shops');
   const [upsert, setUpsert] = useState(false);
@@ -126,7 +140,7 @@ export function MasterImportModal({ onClose, onDone }: Props) {
           const text = await entry.async('string');
           const rows = parseCsv(text);
           const table = TABLE_FOR[k];
-          const r = await importDataset(table, rows, upsert);
+          const r = await importDataset(table, rows, upsert, targetCityId);
           out.push({ table: k, ...r });
         }
         if (out.length === 0) {
@@ -137,7 +151,7 @@ export function MasterImportModal({ onClose, onDone }: Props) {
         const text = await file.text();
         const rows = parseCsv(text);
         const table = TABLE_FOR[singleKey];
-        const r = await importDataset(table, rows, upsert);
+        const r = await importDataset(table, rows, upsert, targetCityId);
         out.push({ table: singleKey, ...r });
       } else {
         toast({ title: 'Unsupported file', description: 'Upload a .csv or .zip from Master Export.', variant: 'destructive' as any });
@@ -180,6 +194,24 @@ export function MasterImportModal({ onClose, onDone }: Props) {
               className="mt-1 block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-muted file:px-3 file:py-2 file:text-xs file:font-semibold"
             />
           </label>
+
+          <div className="space-y-1">
+            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-primary" /> Target Town for Imported Data (if missing in CSV)
+            </span>
+            <select
+              value={targetCityId}
+              onChange={(e) => setTargetCityId(e.target.value)}
+              disabled={busy}
+              className="w-full rounded-lg border bg-background px-2.5 py-2 text-xs font-medium"
+            >
+              {allCities.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} {c.name_mr ? `(${c.name_mr})` : ''} — {c.type}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {isCsv && (
             <label className="block">

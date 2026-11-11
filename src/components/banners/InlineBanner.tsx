@@ -3,6 +3,7 @@ import { Banner } from '@/lib/banners/types';
 import { trackView, trackClick } from '@/lib/banners/store';
 import { useT } from '@/i18n';
 import { isSafeHttpUrl } from '@/lib/utils';
+import { optimizedImage, optimizedSrcSet } from '@/lib/uxUtils';
 
 interface Props { banner: Banner; }
 
@@ -38,6 +39,8 @@ export function InlineBanner({ banner }: Props) {
   // that isn't safely http/https so a compromised admin row cannot ship
   // `javascript:` / `data:` XSS to every public visitor.
   const safeHref = isSafeHttpUrl(banner.target_url) ? banner.target_url : '#';
+  const sized = optimizedImage(banner.image_url, { width: 800 }) || banner.image_url;
+  const srcSet = optimizedSrcSet(banner.image_url, 800);
 
   return (
     <a
@@ -50,9 +53,11 @@ export function InlineBanner({ banner }: Props) {
       className="block relative w-full overflow-hidden rounded-2xl border border-dashed border-border/80 shadow-sm hover:shadow-md transition-shadow group aspect-[16/9] sm:aspect-[3/1]"
     >
       <img
-        src={banner.image_url}
+        src={sized}
+        srcSet={srcSet}
         alt={banner.title}
         loading="lazy"
+        decoding="async"
         className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
       />
       {/* Visible to users: clear "Sponsored" label distinguishes paid ads

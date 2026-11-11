@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ImageOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +27,10 @@ export function SafeImage({
   const clean = typeof src === 'string' ? src.trim() : '';
   const showFallback = !clean || errored;
 
+  useEffect(() => {
+    setErrored(false);
+  }, [clean]);
+
   return (
     <div
       className={cn(
@@ -49,6 +53,7 @@ export function SafeImage({
           src={clean}
           alt={alt}
           loading={loading}
+          decoding="async"
           onError={() => setErrored(true)}
           className={cn('w-full h-full object-cover', imgClassName)}
         />

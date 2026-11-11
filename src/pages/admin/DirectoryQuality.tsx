@@ -9,12 +9,11 @@ import { useAdminOutletInbox } from './_useAdminOutlet';
 export default function DirectoryQuality() {
   const qc = useQueryClient();
   const [shopForm, setShopForm] = useState<any>(null);
-  const inbox = useAdminOutletInbox();
-  const directory = ADMIN_NAV.find((h) => h.key === 'directory')!;
+  const system = ADMIN_NAV.find((h) => h.key === 'system')!;
 
   return (
     <div>
-      <BranchTabs leaves={directory.leaves} badges={{ inbox: inbox.total }} />
+      <BranchTabs leaves={system.leaves} />
       <DataQualityTab onEditShop={(s) => setShopForm(s)} />
       {shopForm !== null && (
         <ShopModal

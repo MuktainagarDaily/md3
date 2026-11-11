@@ -11,13 +11,17 @@
  *  - Mobile card render (with per-shop dropdown)
  */
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { useInfiniteQuery, useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { fetchVillagesForCity } from '@/lib/geo/geoService';
+import { filterRetailShops, isSpecializedCategoryName } from '@/lib/shopUtils';
 import {
   Plus, Pencil, Trash2, Eye, EyeOff, Search, Filter, Loader2, ShieldCheck, ShieldOff,
-  Upload, Download, ExternalLink, Zap, MoreHorizontal, Phone as PhoneIcon, ScanLine,
+  Upload, Download, ExternalLink, Zap, MoreHorizontal, Phone as PhoneIcon, ScanLine, MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useCity } from '@/hooks/useCity';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -47,12 +51,34 @@ interface ShopsTabProps {
 }
 
 export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
+  const { currentCity, allCities } = useCity();
   const qc = useQueryClient();
   const [searchText, setSearchText] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [cityFilter, setCityFilter] = useState<string>(() => currentCity?.slug || 'all');
+  const [villageFilter, setVillageFilter] = useState<string>('all');
   const [quick, setQuick] = useState<QuickFilter>('all');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [scanning, setScanning] = useState(false);
+
+  // Keep table's town filter synchronized when admin switches town in the top header
+  useEffect(() => {
+    if (currentCity?.slug) {
+      setCityFilter(currentCity.slug);
+      setVillageFilter('all');
+    }
+  }, [currentCity?.slug]);
+
+  const selectedCityObj = useMemo(() => {
+    if (!cityFilter || cityFilter === 'all') return null;
+    return allCities.find((c) => c.slug === cityFilter || c.id === cityFilter) || null;
+  }, [allCities, cityFilter]);
+
+  const { data: cityVillages = [] } = useQuery({
+    queryKey: ['admin-shops-villages', selectedCityObj?.id],
+    queryFn: () => (selectedCityObj ? fetchVillagesForCity(selectedCityObj.id) : Promise.resolve([])),
+    enabled: !!selectedCityObj?.id,
+  });
 
   const debouncedSearch = useDebouncedValue(searchText, 300);
 
@@ -64,18 +90,32 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ['admin-shops', { quick, search: debouncedSearch.trim(), categoryFilter }],
+    queryKey: ['admin-shops', { quick, search: debouncedSearch.trim(), categoryFilter, cityFilter, villageFilter }],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const from = (pageParam as number) * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
       const select = categoryFilter
-        ? '*, shop_categories!inner(categories(id, name, icon))'
-        : '*, shop_categories(categories(id, name, icon))';
+        ? '*, shop_categories!inner(categories(id, name, icon)), mess_profiles(shop_id), pg_profiles(shop_id)'
+        : '*, shop_categories(categories(id, name, icon)), mess_profiles(shop_id), pg_profiles(shop_id)';
       let q = supabase
         .from('shops')
         .select(select, { count: 'estimated' })
         .order('created_at', { ascending: false });
+
+      if (villageFilter && villageFilter !== 'all') {
+        q = q.eq('village_id', villageFilter);
+      } else if (cityFilter && cityFilter !== 'all') {
+        const targetCity = allCities.find((c) => c.slug === cityFilter || c.id === cityFilter);
+        if (targetCity) {
+          if (targetCity.slug === 'muktainagar') {
+            q = q.or(`city_id.eq.${targetCity.id},city_id.is.null`);
+          } else {
+            q = q.eq('city_id', targetCity.id);
+          }
+        }
+      }
+
       if (quick === 'active') q = q.eq('is_active', true);
       else if (quick === 'hidden') q = q.eq('is_active', false);
       else if (quick === 'verified') q = q.eq('is_verified', true);
@@ -102,7 +142,7 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
       }
       const { data, error, count } = await q.range(from, to);
       if (error) throw error;
-      return { rows: data ?? [], count: count ?? 0, page: pageParam as number };
+      return { rows: filterRetailShops(data ?? []), count: count ?? 0, page: pageParam as number };
     },
     getNextPageParam: (last) =>
       (last.rows?.length ?? 0) === PAGE_SIZE ? (last.page as number) + 1 : undefined,
@@ -133,7 +173,9 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
     const map = new Map<string, { id: string; name: string; icon: string }>();
     shops.forEach((s: any) => {
       s.shop_categories?.forEach((sc: any) => {
-        if (sc.categories) map.set(sc.categories.id, sc.categories);
+        if (sc.categories && !isSpecializedCategoryName(sc.categories.name)) {
+          map.set(sc.categories.id, sc.categories);
+        }
       });
     });
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -286,11 +328,19 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
       ...ShopEntity.columns.filter((c) => c.key !== 'area'),
       {
         key: 'area',
-        header: 'Area',
+        header: 'Location / Area',
         hideOnMobile: true,
-        render: (shop) => (
-          <span className="text-muted-foreground text-sm">{shop.area || '—'}</span>
-        ),
+        render: (shop) => {
+          const shopCity = allCities.find((c) => c.id === shop.city_id);
+          return (
+            <div className="flex flex-col">
+              <span className="text-foreground font-semibold text-xs">
+                {shopCity ? `📍 ${shopCity.name}` : '📍 Muktainagar'}
+              </span>
+              <span className="text-muted-foreground text-xs truncate max-w-[160px]">{shop.area || shop.address || '—'}</span>
+            </div>
+          );
+        },
       },
       {
         key: 'status',
@@ -348,9 +398,10 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
         title={
           <>
             Shops{' '}
-            <span className="text-muted-foreground font-medium text-sm">
-              ({filtered.length}/{shops.length}
-              {hasNextPage ? ` of ~${totalEstimate}` : ''})
+            <span className="text-muted-foreground font-medium text-xs sm:text-sm">
+              ({filtered.length !== shops.length
+                ? `Showing ${filtered.length} of ${shops.length}`
+                : `Showing ${shops.length}${hasNextPage ? ` of ~${totalEstimate}` : ''} shops`})
             </span>
           </>
         }
@@ -366,7 +417,7 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
                 <Download className="w-4 h-4" /> Export
               </button>
               <button onClick={onSpeedAdd} className="flex items-center gap-2 bg-secondary text-secondary-foreground px-3 py-2 rounded-lg font-semibold text-sm hover:bg-secondary/90">
-                <Zap className="w-4 h-4" /> Speed Add
+                <Zap className="w-4 h-4" /> Speed Add (Quick)
               </button>
             </div>
             <DropdownMenu>
@@ -412,6 +463,43 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
                   </select>
                 </div>
               )}
+              <div className="relative">
+                <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                <select
+                  value={cityFilter}
+                  onChange={(e) => {
+                    setCityFilter(e.target.value);
+                    setVillageFilter('all');
+                  }}
+                  className="pl-9 pr-2 h-10 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring appearance-none cursor-pointer max-w-[150px]"
+                  title="Filter shops by town"
+                >
+                  <option value="all">All Towns</option>
+                  {allCities.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {cityVillages.length > 0 && (
+                <div className="relative">
+                  <select
+                    value={villageFilter}
+                    onChange={(e) => setVillageFilter(e.target.value)}
+                    className="px-3 h-10 rounded-lg border border-input bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring appearance-none cursor-pointer max-w-[160px]"
+                    title="Filter shops by village"
+                  >
+                    <option value="all">All Villages / Wards</option>
+                    {cityVillages.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
             <QuickFilters<QuickFilter>
               value={quick}
@@ -443,6 +531,23 @@ export function ShopsTab({ onEdit, onImport, onSpeedAdd }: ShopsTabProps) {
                 {scanning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ScanLine className="w-3.5 h-3.5" />}
                 {scanning ? 'Scanning…' : 'Scan broken images'}
               </button>
+            </div>
+          ) : /mess|hotel|restaurant|dhaba|tiffin|pg|hostel|school|hospital|doctor/i.test(debouncedSearch.trim()) ? (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-primary/20 bg-primary/5 text-xs">
+              <span className="text-foreground font-medium">
+                Looking for Mess, Hotels, PG, or Schools? These specialized directories are managed in dedicated modules:
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link to="/admin/directory/mess" className="px-2.5 py-1 rounded bg-background border border-border text-foreground hover:border-primary font-semibold transition-colors">
+                  🍽️ Mess & Hotels
+                </Link>
+                <Link to="/admin/directory/pg" className="px-2.5 py-1 rounded bg-background border border-border text-foreground hover:border-primary font-semibold transition-colors">
+                  🛏️ PG & Hostels
+                </Link>
+                <Link to="/admin/sections/schools" className="px-2.5 py-1 rounded bg-background border border-border text-foreground hover:border-primary font-semibold transition-colors">
+                  🎓 Schools
+                </Link>
+              </div>
             </div>
           ) : undefined
         }

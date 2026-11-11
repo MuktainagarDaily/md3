@@ -3,12 +3,12 @@ import { initWebVitals } from '@/lib/perf/webVitals';
 import { PageSeo } from '@/components/seo/PageSeo';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, TrendingUp, Store, ShieldCheck, ChevronRight, Check } from 'lucide-react';
+import { Search, TrendingUp, Store, ShieldCheck, ChevronRight, Check, Sparkles, MapPin, Plus, AlertTriangle } from 'lucide-react';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { isShopOpen } from '@/lib/shopUtils';
+import { isShopOpen, filterRetailShops } from '@/lib/shopUtils';
 import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { SectionIcon, type SectionKey } from '@/components/shared/SectionIcon';
 import { BannerPopup } from '@/components/banners/BannerPopup';
@@ -16,7 +16,12 @@ import { BannerSlot } from '@/components/banners/BannerSlot';
 import { HomeSearch } from '@/components/home/HomeSearch';
 import { CategoryGrid } from '@/components/home/CategoryGrid';
 import { ShopList } from '@/components/home/ShopList';
+import { useCity } from '@/hooks/useCity';
+import { LocationPill } from '@/components/shared/LocationPill';
+import { DesktopNav } from '@/components/DesktopNav';
+import { Footer } from '@/components/shared/Footer';
 import logoIcon from '@/assets/logo-icon.png';
+import { fetchActiveCriticalAlerts } from '@/lib/services/authorityService';
 import {
   Drawer,
   DrawerContent,
@@ -24,6 +29,7 @@ import {
   DrawerTitle,
   DrawerDescription,
 } from '@/components/ui/drawer';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { useT } from '@/i18n';
 import { useLocalizeCategoryName, useShopTranslations, useCategoryTranslations } from '@/hooks/useTranslationsCache';
 import { buildShopFuse, fuzzySearchShops } from '@/lib/fuzzySearch';
@@ -42,8 +48,12 @@ export default function Home() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [filterOpen, setFilterOpen] = useState(false);
+  const { ref: filterSwipeRef } = useSwipeDownToClose({
+    isOpen: filterOpen,
+    onClose: () => setFilterOpen(false),
+  });
   const [showAllCats, setShowAllCats] = useState(false);
-  const CATS_PER_PAGE = 6;
+  const CATS_PER_PAGE = 8;
   const [areaSearch, setAreaSearch] = useState('');
 
   // Applied filter state
@@ -60,6 +70,7 @@ export default function Home() {
 
   const navigate = useNavigate();
   const { t, locale } = useT();
+  const { currentCity, currentVillage, townBrand, townName, districtName, stateName, branding, getPageTitle } = useCity();
   const localizeCat = useLocalizeCategoryName();
   const searchRef = useRef<HTMLInputElement>(null);
   const categorySectionRef = useRef<HTMLElement>(null);
@@ -84,21 +95,41 @@ export default function Home() {
   });
 
   const { data: shops = [] } = useQuery({
-    queryKey: ['shops', 'all'],
+    queryKey: ['shops', 'all', currentCity.id, currentVillage?.id],
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
-      // MPULSE Rec #2 — slim initial projection. Search-only fields
-      // (keywords, description, latitude, longitude) fetched lazily below
-      // once the user actually interacts with search.
-      const { data, error } = await (supabase as any)
-        .from('shops_with_claim')
+      // Scoped by active town + optional village.
+      // For Muktainagar, matches city_id = id OR city_id IS NULL (legacy data compatibility)
+      let query = (supabase as any)
+        .from('shops')
         .select(
-          'id, name, slug, area, sub_area, address, image_url, phone, whatsapp, opening_time, closing_time, is_open, is_verified, is_claimed, created_at, shop_categories(category_id, categories(name, icon, is_active))'
+          'id, name, slug, area, sub_area, address, image_url, photos, phone, whatsapp, opening_time, closing_time, is_open, is_verified, created_at, shop_owners(id), shop_categories(category_id, categories(name, icon, is_active)), mess_profiles(shop_id), pg_profiles(shop_id)'
         )
         .eq('is_active', true);
+
+      if (currentVillage?.id) {
+        query = query.eq('village_id', currentVillage.id);
+      } else if (currentCity.slug === 'muktainagar') {
+        query = query.or(`city_id.eq.${currentCity.id},city_id.is.null`);
+      } else {
+        query = query.eq('city_id', currentCity.id);
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
-      return data;
+      const mapped = (data || []).map((s: any) => ({
+        ...s,
+        is_claimed: Boolean(s.is_claimed || (s.shop_owners && s.shop_owners.length > 0)),
+      }));
+      // Strictly exclude specialized non-shop entities (Mess, PG, etc.)
+      return filterRetailShops(mapped);
     },
+  });
+
+  const { data: criticalAlerts = [] } = useQuery({
+    queryKey: ['authority-critical-alerts', currentCity.id],
+    queryFn: () => fetchActiveCriticalAlerts(currentCity.id),
+    staleTime: 60_000,
   });
 
   const openNowCount = useMemo(() => shops.filter((s) => isShopOpen(s)).length, [shops]);
@@ -197,7 +228,7 @@ export default function Home() {
       [...(shops as any[])]
         .filter((s) => s.name && s.phone && s.area)
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-        .slice(0, 4),
+        .slice(0, 16),
     [shops]
   );
 
@@ -296,7 +327,7 @@ export default function Home() {
     areas.forEach((a) => params.append('area', a));
     cats.forEach((c) => params.append('category', c));
     const qs = params.toString();
-    return `/shops${qs ? `?${qs}` : ''}`;
+    return `/${currentCity.slug}/shops${qs ? `?${qs}` : ''}`;
   };
 
   // Quick chip toggles — navigate immediately so the filter actually takes effect
@@ -322,17 +353,95 @@ export default function Home() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = search.trim();
-    if (!q) { navigate('/shops'); return; }
-    // If query exactly matches a category name (case-insensitive), filter by category
+    if (!q) { navigate(`/${currentCity.slug}/shops`); return; }
+
+    const lower = q.toLowerCase();
+    // Intelligent redirect to dedicated specialized modules
+    if (
+      lower.includes('mess') ||
+      lower.includes('मेस') ||
+      lower.includes('भोजनालय') ||
+      lower.includes('tiffin') ||
+      lower.includes('टिफिन') ||
+      lower.includes('thali') ||
+      lower.includes('थाळी') ||
+      lower.includes('hotel') ||
+      lower.includes('हॉटेल') ||
+      lower.includes('restaurant') ||
+      lower.includes('रेस्टॉरंट') ||
+      lower.includes('dhaba') ||
+      lower.includes('ढाबा') ||
+      lower.includes('khanawal') ||
+      lower.includes('खानावळ') ||
+      lower.includes('जेवण')
+    ) {
+      toast.message(locale === 'mr' ? 'मेस, हॉटेल्स व जेवण विभाग उघडत आहे...' : 'Opening Mess, Hotels & Dining...');
+      navigate(`/${currentCity.slug}/mess`);
+      return;
+    }
+
+    if (
+      lower.includes('pg') ||
+      lower.includes('पीजी') ||
+      lower.includes('hostel') ||
+      lower.includes('वसतिगृह') ||
+      lower.includes('room') ||
+      lower.includes('खोली') ||
+      lower.includes('bed')
+    ) {
+      toast.message(locale === 'mr' ? 'पीजी व वसतिगृह विभाग उघडत आहे...' : 'Opening PG & Hostels...');
+      navigate(`/${currentCity.slug}/pg`);
+      return;
+    }
+
+    if (
+      lower.includes('school') ||
+      lower.includes('शाळा') ||
+      lower.includes('college') ||
+      lower.includes('कॉलेज') ||
+      lower.includes('institute')
+    ) {
+      toast.message(locale === 'mr' ? 'शाळा व कॉलेज विभाग उघडत आहे...' : 'Opening Schools & Colleges...');
+      navigate(`/${currentCity.slug}/schools`);
+      return;
+    }
+
+    if (
+      lower.includes('bus') ||
+      lower.includes('बस') ||
+      lower.includes('timetable') ||
+      lower.includes('वेळापत्रक')
+    ) {
+      toast.message(locale === 'mr' ? 'बस वेळापत्रक उघडत आहे...' : 'Opening Bus Timetable...');
+      navigate(`/${currentCity.slug}/bus-timetable`);
+      return;
+    }
+
+    // If query matches a category name
     const matchedCat = categories.find(
       (c) => c.name.toLowerCase() === q.toLowerCase()
     );
     if (matchedCat) {
+      const mcLower = matchedCat.name.toLowerCase();
+      if (
+        mcLower.includes('mess') ||
+        mcLower.includes('dining') ||
+        mcLower.includes('restaurant') ||
+        mcLower.includes('hotel')
+      ) {
+        toast.message(locale === 'mr' ? 'मेस, हॉटेल्स व जेवण विभाग उघडत आहे...' : 'Opening Mess, Hotels & Dining...');
+        navigate(`/${currentCity.slug}/mess`);
+        return;
+      }
+      if (mcLower.includes('pg') || mcLower.includes('hostel')) {
+        navigate(`/${currentCity.slug}/pg`);
+        return;
+      }
       toast.message(t('home.openingCategory', { name: matchedCat.name }));
-      navigate(`/shops?category=${encodeURIComponent(matchedCat.name)}`);
+      navigate(`/${currentCity.slug}/shops?category=${encodeURIComponent(matchedCat.name)}`);
     } else {
       toast.message(t('home.searching', { q }));
-      navigate(`/shops?search=${encodeURIComponent(q)}`);
+      navigate(`/${currentCity.slug}/shops?search=${encodeURIComponent(q)}`);
     }
   };
 
@@ -355,31 +464,34 @@ export default function Home() {
     <div className="min-h-screen bg-background">
       <BannerPopup />
       <PageSeo
-        title="Muktainagar Daily — Local Business Directory"
-        description="Find local shops and services in Muktainagar. Browse grocery, medical, restaurants and more — call, WhatsApp or get directions in one tap."
-        path="/"
+        title={getPageTitle(t('common.businessDirectory', { defaultValue: 'Local Business Directory' }))}
+        description={branding.metaDescription}
+        path={`/${currentCity.slug}`}
         jsonLd={[
           {
             '@context': 'https://schema.org',
             '@type': 'WebSite',
-            name: 'Muktainagar Daily',
-            url: 'https://muktainagar-daily.lovable.app',
+            name: townBrand,
+            url: `https://muktainagar-daily.lovable.app/${currentCity.slug}`,
             potentialAction: {
               '@type': 'SearchAction',
-              target: 'https://muktainagar-daily.lovable.app/shops?search={search_term_string}',
+              target: `https://muktainagar-daily.lovable.app/${currentCity.slug}/shops?search={search_term_string}`,
               'query-input': 'required name=search_term_string',
             },
           },
           {
             '@context': 'https://schema.org',
             '@type': 'Organization',
-            name: 'Muktainagar Daily',
-            url: 'https://muktainagar-daily.lovable.app',
+            name: townBrand,
+            url: `https://muktainagar-daily.lovable.app/${currentCity.slug}`,
             logo: 'https://muktainagar-daily.lovable.app/icons/icon-512.png',
             areaServed: {
               '@type': 'City',
-              name: 'Muktainagar',
-              containedInPlace: { '@type': 'AdministrativeArea', name: 'Jalgaon, Maharashtra, India' },
+              name: currentCity.name,
+              containedInPlace: {
+                '@type': 'AdministrativeArea',
+                name: `${districtName}, ${stateName}, India`,
+              },
             },
           },
         ]}
@@ -412,49 +524,68 @@ export default function Home() {
           />
         </div>
 
-        {/* Language switcher — pinned to the very top-right corner. */}
-        <div className="absolute top-2 right-3 sm:top-3 sm:right-4 z-30">
+        {/* Language switcher & User menu for mobile only — pinned to top-right */}
+        <div className="absolute top-2 right-3 sm:top-3 sm:right-4 z-30 md:hidden">
           <LanguageSwitcher />
         </div>
-        {/* User menu — moved down to the right of the brand row so it never
-            collides with the language switcher above it. Reserved spacing on
-            the brand title block (pr-12) guarantees no overlap on any width. */}
-        <div className="absolute right-3 sm:right-4 top-[58px] sm:top-[72px] z-30">
+        <div className="absolute right-3 sm:right-4 top-[58px] sm:top-[72px] z-30 md:hidden">
           <UserMenuDrawer />
         </div>
 
-        <div className="max-w-lg mx-auto relative z-10">
-          {/* Brand Row — logo + title centered. `pr-12` reserves space on the
-              right so the absolutely-positioned UserMenuDrawer never overlaps
-              the title text, regardless of screen width. */}
-          <div className="relative flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-1 pr-12 sm:pr-14">
+        {/* Desktop Header Topbar (>= md screens) */}
+        <div className="hidden md:flex items-center justify-between max-w-6xl xl:max-w-7xl mx-auto px-4 lg:px-6 mb-5 pb-3 border-b border-primary-foreground/15 relative z-20">
+          <div className="flex items-center gap-3">
+            <span className="font-extrabold text-lg text-primary-foreground tracking-tight">
+              {locale === 'mr' ? 'अपनाLocal' : 'ApnaLocal'}
+            </span>
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary-foreground/15 text-primary-foreground border border-primary-foreground/20">
+              {townName}
+            </span>
+          </div>
+
+          <DesktopNav variant="primary" />
+
+          <div className="flex items-center gap-2.5">
+            <LanguageSwitcher />
+            <UserMenuDrawer />
+          </div>
+        </div>
+
+        <div className="max-w-lg md:max-w-2xl lg:max-w-3xl mx-auto relative z-10">
+          {/* Brand Row — master brand ApnaLocal + dynamic town badge + canonical tagline */}
+          <div className="relative flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 mb-1 pr-12 sm:pr-14 md:pr-0">
             <div className="shrink-0 drop-shadow-md animate-[logo-enter_0.6s_cubic-bezier(0.34,1.56,0.64,1)_both]">
               <img
                 src={logoIcon}
-                alt="Muktainagar Daily Logo"
-                className="w-11 h-11 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-2xl border-2 border-primary-foreground/20 shadow-lg"
+                alt="ApnaLocal Logo"
+                width={80}
+                height={80}
+                loading="eager"
+                decoding="async"
+                // @ts-ignore
+                fetchpriority="high"
+                className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl border-2 border-primary-foreground/20 shadow-lg"
               />
             </div>
             <div className="flex flex-col min-w-0">
-              <h1 className="text-base sm:text-xl md:text-2xl font-bold tracking-tight leading-tight text-primary-foreground truncate">
-                Muktainagar Daily
-                <span className="sr-only"> — Local Business Directory for Muktainagar, Jalgaon</span>
-              </h1>
-              <span
-                className="text-[9px] sm:text-[10px] md:text-[11px] font-semibold tracking-widest uppercase leading-none mt-0.5 truncate"
-                style={{ color: 'hsl(var(--secondary))' }}
-              >
-                Local Business Directory
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight leading-tight text-primary-foreground">
+                  {locale === 'mr' ? 'अपनाLocal' : 'ApnaLocal'}
+                </h1>
+                <span className="text-xs sm:text-sm font-semibold px-2.5 py-0.5 rounded-full bg-primary-foreground/15 text-primary-foreground border border-primary-foreground/20 backdrop-blur-xs">
+                  {townName}
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs font-medium text-primary-foreground/90 mt-0.5 tracking-wide">
+                {branding.tagline}
+              </p>
             </div>
           </div>
 
-          <p className="text-primary-foreground/80 text-xs sm:text-sm text-center mb-0.5">
-            आपल्या गावातील सर्व दुकाने एकाच ठिकाणी
-          </p>
-          <p className="text-primary-foreground/70 text-[10px] sm:text-xs text-center mb-4 font-medium tracking-wide">
-            MUKTAINAGAR · JALGAON DISTRICT · MAHARASHTRA
-          </p>
+          {/* Active Town / Village Picker Pill */}
+          <div className="flex justify-center mt-1.5 mb-3">
+            <LocationPill />
+          </div>
 
           {/* Search Bar */}
           <HomeSearch
@@ -473,32 +604,67 @@ export default function Home() {
             }}
           />
 
-
-          {/* Compact stats ribbon — single scannable line, tappable */}
-          {shops.length > 0 && (
-            // Trust strip — bumped contrast: solid primary-foreground text
-            // (no 75-85% opacity wash), brighter separators, and stronger
-            // accent chips for the live "Open now" and "Verified" counts so
-            // they stay legible in both light and dark themes.
-            <div className="flex items-center gap-2.5 overflow-x-auto whitespace-nowrap scrollbar-none text-[11px] font-semibold pt-0.5 text-primary-foreground">
+          {/* "Useful Today" (आजचे महत्त्वाचे) Section — 4 Rounded Action Pills */}
+          <div className="mt-2.5 mb-2">
+            <div className="flex items-center justify-between text-[11px] text-primary-foreground/80 font-medium px-1 mb-1.5">
+              <span>{locale === 'mr' ? 'आजचे महत्त्वाचे' : 'Useful Today'}</span>
+              <span className="text-[10px] text-primary-foreground/60">{locale === 'mr' ? 'थेट प्रवेश' : 'Quick Access'}</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
-                onClick={() => navigate('/shops')}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 hover:bg-primary-foreground/15 transition-colors"
-                style={{ background: 'hsl(var(--primary-foreground) / 0.08)' }}
+                type="button"
+                onClick={() => navigate(`/${currentCity.slug}/mess`)}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-primary-foreground/10 hover:bg-primary-foreground/20 text-primary-foreground border border-primary-foreground/15 transition-all active:scale-95 text-xs font-semibold backdrop-blur-xs shadow-xs"
+              >
+                <span>🍲</span>
+                <span className="truncate">{locale === 'mr' ? 'आजचा मेनू' : "Today's Menu"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/${currentCity.slug}/bus-timetable`)}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-primary-foreground/10 hover:bg-primary-foreground/20 text-primary-foreground border border-primary-foreground/15 transition-all active:scale-95 text-xs font-semibold backdrop-blur-xs shadow-xs"
+              >
+                <span>🚌</span>
+                <span className="truncate">{locale === 'mr' ? 'बस वेळापत्रक' : 'Bus Timetable'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/${currentCity.slug}/pg`)}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-primary-foreground/10 hover:bg-primary-foreground/20 text-primary-foreground border border-primary-foreground/15 transition-all active:scale-95 text-xs font-semibold backdrop-blur-xs shadow-xs"
+              >
+                <span>🛏️</span>
+                <span className="truncate">{locale === 'mr' ? 'पीजी व खोल्या' : 'PG Availability'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/${currentCity.slug}/shops?filter=open`)}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 border border-emerald-400/30 transition-all active:scale-95 text-xs font-semibold backdrop-blur-xs shadow-xs"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="truncate">
+                  {locale === 'mr' ? `उघडी दुकाने (${openNowCount})` : `Open Now (${openNowCount})`}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Compact trust cues ribbon — scannable trust cues, tappable */}
+          {shops.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none text-[11px] font-semibold pt-1 text-primary-foreground">
+              <button
+                onClick={() => navigate(`/${currentCity.slug}/shops`)}
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 hover:bg-primary-foreground/15 transition-colors"
+                style={{ background: 'hsl(var(--primary-foreground) / 0.10)' }}
               >
                 <Store className="w-3 h-3" />
-                <span className="font-bold tabular-nums">{shops.length}</span>
-                <span>{t('home.stats.shops', { count: shops.length }).replace(/^\S+\s*/, '')}</span>
-              </button>
-              <span className="w-1 h-1 rounded-full bg-primary-foreground/50 shrink-0" />
-              <button
-                onClick={() => navigate('/shops?filter=open')}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 transition-opacity hover:opacity-90"
-                style={{ background: 'hsl(var(--success) / 0.18)', color: 'hsl(var(--success))' }}
-              >
-                <span className="w-1.5 h-1.5 rounded-full shrink-0 animate-pulse-open" style={{ background: 'hsl(var(--success))' }} />
-                <span className="font-bold tabular-nums">{openNowCount}</span>
-                <span>{t('home.stats.openNow', { count: openNowCount }).replace(/^\S+\s*/, '')}</span>
+                {shops.length >= 50 ? (
+                  <>
+                    <span className="font-bold tabular-nums">{shops.length}</span>
+                    <span>{t('home.stats.shops', { count: shops.length }).replace(/^\S+\s*/, '')}</span>
+                  </>
+                ) : (
+                  <span className="font-bold">{locale === 'mr' ? 'स्थानिक व्यवसाय' : 'Local Directory'}</span>
+                )}
               </button>
               <span className="w-1 h-1 rounded-full bg-primary-foreground/50 shrink-0" />
               <button
@@ -510,26 +676,91 @@ export default function Home() {
                 <span className="font-bold tabular-nums">{categories.length}</span>
                 <span>{t('home.stats.categories', { count: categories.length }).replace(/^\S+\s*/, '')}</span>
               </button>
-              {verifiedCount > 0 && verifiedCount < shops.length && (
+              {verifiedCount > 0 && (
                 <>
                   <span className="w-1 h-1 rounded-full bg-primary-foreground/50 shrink-0" />
                   <button
-                    onClick={() => navigate('/shops?filter=verified')}
+                    onClick={() => navigate(`/${currentCity.slug}/shops?filter=verified`)}
                     className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 transition-opacity hover:opacity-90"
                     style={{ background: 'hsl(var(--secondary) / 0.20)', color: 'hsl(var(--secondary))' }}
                   >
                     <ShieldCheck className="w-3 h-3" />
-                    <span className="font-bold">{t('home.stats.verified', { count: verifiedCount }).replace(/^\d+\s*/, '')}</span>
+                    <span className="font-bold">{t('home.stats.verified', { count: verifiedCount })}</span>
                   </button>
                 </>
               )}
+              <span className="w-1 h-1 rounded-full bg-primary-foreground/50 shrink-0" />
+              <span className="shrink-0 text-primary-foreground/80 text-[10px]">
+                {t('trust.noMiddlemen')}
+              </span>
             </div>
           )}
         </div>
       </header>
 
 
-      <main className="max-w-lg mx-auto px-3 sm:px-4 py-5 pb-16">
+      <main className="max-w-lg md:max-w-4xl lg:max-w-6xl xl:max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-5 pb-16">
+        {/* Homepage Emergency Critical Alert Banner */}
+        {criticalAlerts.length > 0 && (
+          <div
+            onClick={() => navigate(`/${currentCity.slug}/services`)}
+            className="cursor-pointer mb-5 rounded-2xl border-2 border-rose-500/40 bg-gradient-to-r from-rose-500/20 via-rose-500/10 to-card p-3.5 sm:p-4 shadow-sm hover:border-rose-500/60 transition-all active:scale-[0.99] group"
+          >
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-rose-500/25 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5 animate-pulse">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-600 text-white tracking-wider">
+                      {locale === 'mr' ? 'नागरी तातडीची सूचना' : 'Civic Emergency Alert'}
+                    </span>
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30">
+                      [DEMO]
+                    </span>
+                  </div>
+                  <h3 className="text-xs sm:text-sm font-extrabold text-foreground mt-1 leading-snug line-clamp-1 group-hover:text-primary transition-colors">
+                    {locale === 'mr' ? criticalAlerts[0].title_mr || criticalAlerts[0].title : criticalAlerts[0].title}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
+                    {locale === 'mr' ? criticalAlerts[0].description_mr || criticalAlerts[0].description : criticalAlerts[0].description}
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-0.5 shrink-0 self-center">
+                <span>{locale === 'mr' ? 'पहा' : 'View'}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Empty Town Onboarding Banner — transforms zero-data towns into merchant onboarding funnels */}
+        {shops.length === 0 && (
+          <div className="bg-gradient-to-br from-primary/10 via-primary/5 to-card rounded-2xl border border-primary/20 p-5 text-center mb-5 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-3">
+              <MapPin className="w-6 h-6" />
+            </div>
+            <h2 className="text-base sm:text-lg font-bold text-foreground mb-1">
+              {locale === 'mr' ? `${townName} मध्ये आपले स्वागत आहे!` : `Welcome to ${townName}!`}
+            </h2>
+            <p className="text-xs sm:text-sm text-muted-foreground max-w-sm mx-auto mb-4">
+              {locale === 'mr'
+                ? `आम्ही ${townName} परिसरातील दुकाने व स्थानिक व्यवसाय जोडत आहोत. आपले दुकान किंवा व्यवसाय येथे मोफत नोंदवा!`
+                : `We are expanding the local directory to ${townName}. Are you a business owner or service provider here? List your shop for free.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open-list-shop-modal'))}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 transition-all active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{locale === 'mr' ? '+ आपले दुकान मोफत जोडा' : '+ List Your Business Free'}</span>
+            </button>
+          </div>
+        )}
+
         {/* Homepage inline banner */}
         <BannerSlot placement="homepage_inline" className="mb-5" />
 
@@ -541,50 +772,44 @@ export default function Home() {
         <ShopList shops={recentShops} />
 
 
-        {/* Browse by Section — hub for all content types (shops, bus, schools, …) */}
+        {/* Explore Your Locality — clean live modules only */}
         <section className="mb-6">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-base sm:text-lg font-bold text-foreground">{t('home.browseSection')}</h2>
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
             {([
-              { k: 'shops',     to: '/shops' },
-              { k: 'bus',       to: '/bus-timetable' },
-              { k: 'schools',   to: '/schools' },
-              { k: 'banks',     to: '/sections/banks' },
-              { k: 'gov',       to: '/sections/government' },
-              { k: 'hospitals', to: '/sections/hospitals' },
-              { k: 'lostfound', to: '/sections/lost-found' },
-              { k: 'news',      to: '/sections/news' },
-            ] as { k: SectionKey; to: string }[]).map((s) => {
-              const live = s.k === 'shops' || s.k === 'bus';
-              return (
-                <button
-                  key={s.k}
-                  onClick={() => navigate(s.to)}
-                  className="group relative flex flex-col items-center gap-1.5 bg-card rounded-xl p-2.5 sm:p-3 border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 active:scale-[0.96]"
+              { k: 'shops',   to: `/${currentCity.slug}/shops`, title: locale === 'mr' ? 'दुकाने' : 'Shops', sub: locale === 'mr' ? 'स्थानिक व्यवसाय' : 'Local Businesses' },
+              { k: 'mess',    to: `/${currentCity.slug}/mess`, title: locale === 'mr' ? 'खाद्य व मेस' : 'Food & Mess', sub: locale === 'mr' ? 'आजचा मेनू व डबा' : "Today's Menu & Tiffin" },
+              { k: 'pg',      to: `/${currentCity.slug}/pg`, title: locale === 'mr' ? 'पीजी व हॉस्टेल' : 'PG & Hostels', sub: locale === 'mr' ? 'खोल्या व जागा' : 'Rooms & Vacancy' },
+              { k: 'bus',     to: `/${currentCity.slug}/bus-timetable`, title: locale === 'mr' ? 'बस वेळापत्रक' : 'Bus & Transit', sub: locale === 'mr' ? 'एसटी बसेस' : 'ST Bus Schedule' },
+              { k: 'schools', to: `/${currentCity.slug}/schools`, title: locale === 'mr' ? 'शाळा-कॉलेज' : 'Education', sub: locale === 'mr' ? 'शिक्षण संस्था' : 'Schools & Colleges' },
+              { k: 'gov',     to: `/${currentCity.slug}/services`, title: locale === 'mr' ? 'नागरी सेवा' : 'Civic Services', sub: locale === 'mr' ? 'पाणी, वीज, प्रशासन' : 'Water, Power & Local' },
+            ] as { k: SectionKey; to: string; title: string; sub: string }[]).map((s) => (
+              <button
+                key={s.k}
+                onClick={() => navigate(s.to)}
+                className="group relative flex flex-col items-center justify-start gap-1 bg-card rounded-xl p-2.5 sm:p-3 border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 active:scale-[0.96] h-full min-h-[136px] sm:min-h-[146px]"
+              >
+                <div
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform duration-200"
+                  style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.12), hsl(var(--primary) / 0.04))' }}
                 >
-                  {!live && (
-                    <span
-                      className="absolute top-1 right-1 text-[8px] sm:text-[9px] font-bold px-1 sm:px-1.5 py-0.5 rounded-full leading-none"
-                      style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
-                    >
-                      {t('home.soon')}
-                    </span>
-                  )}
-                  <div
-                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-primary group-hover:scale-110 transition-transform duration-200"
-                    style={{ background: 'linear-gradient(135deg, hsl(var(--primary) / 0.12), hsl(var(--primary) / 0.04))' }}
-                  >
-                    <SectionIcon name={s.k} className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
-                  </div>
-                  <span className={cn("font-semibold text-foreground text-center leading-tight line-clamp-2 w-full", locale === 'mr' ? "text-xs sm:text-sm" : "text-[10px] sm:text-xs")}>
-                    {t(`home.sections.${s.k}`)}
-                  </span>
-                </button>
-              );
-            })}
+                  <SectionIcon name={s.k} className="w-6 h-6 sm:w-7 sm:h-7" strokeWidth={1.75} />
+                </div>
+                <span className="font-bold text-foreground text-center leading-tight line-clamp-2 w-full text-xs sm:text-sm min-h-[2rem] flex items-center justify-center px-0.5">
+                  {s.title}
+                </span>
+                <span className="text-[10px] text-muted-foreground text-center leading-tight line-clamp-2 w-full min-h-[1.75rem] flex items-center justify-center px-0.5">
+                  {s.sub}
+                </span>
+              </button>
+            ))}
           </div>
+          <p className="text-[11px] text-muted-foreground/80 text-center mt-2.5 flex items-center justify-center gap-1.5">
+            <Sparkles className="w-3 h-3 text-secondary shrink-0" />
+            <span>{locale === 'mr' ? 'अधिक स्थानिक सेवा लवकरच: रुग्णालये, बँका, शासकीय कार्यालये' : 'More local services launching soon: Hospitals, Banks, Govt Offices'}</span>
+          </p>
         </section>
 
         {/* Browse by Shop Category (existing — demoted under the Section hub) */}
@@ -600,12 +825,43 @@ export default function Home() {
           localizeCat={localizeCat}
         />
 
+        {/* Community Growth Self-Serve Merchant Banner */}
+        <section className="mt-6 mb-4">
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/10 via-card to-secondary/10 border border-primary/20 p-4 sm:p-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/15 text-primary">
+                  <Sparkles className="w-3 h-3" />
+                  <span>{locale === 'mr' ? 'मोफत नोंदणी' : 'Free Listing'}</span>
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-foreground">
+                  {locale === 'mr'
+                    ? `${townName} मध्ये आपला व्यवसाय आहे का? ApnaLocal वर मोफत जोडा`
+                    : `Own a business in ${townName}? List it on ApnaLocal for free`}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {locale === 'mr'
+                    ? 'थेट कॉल व व्हॉट्सॲप — कोणतेही मध्यस्थ नाहीत. केवळ २ मिनिटांत ग्राहकांपर्यंत पोहोचा.'
+                    : 'Direct Call & WhatsApp — No Middlemen. Reach hundreds of local customers in 2 minutes.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('open-list-shop-modal'))}
+                className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-primary text-primary-foreground shadow-md hover:bg-primary/90 transition-all active:scale-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{locale === 'mr' ? 'आपला व्यवसाय जोडा' : 'List Your Business Free'}</span>
+              </button>
+            </div>
+          </div>
+        </section>
 
         {/* All Shops CTA */}
-        <section className="mt-5">
+        <section className="mt-4 flex justify-center">
           <button
-            onClick={() => navigate('/shops')}
-            className="w-full py-4 rounded-xl font-bold text-sm sm:text-base transition-all duration-200 active:scale-[0.97] flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
+            onClick={() => navigate(`/${currentCity.slug}/shops`)}
+            className="w-full max-w-md py-4 rounded-xl font-bold text-sm sm:text-base transition-all duration-200 active:scale-[0.97] flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
             style={{ background: 'linear-gradient(135deg, hsl(var(--primary)), hsl(214 85% 30%))', color: 'hsl(var(--primary-foreground))' }}
           >
             <Store className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
@@ -617,13 +873,11 @@ export default function Home() {
 
       </main>
 
-      <footer className="text-center text-[11px] text-muted-foreground py-5 border-t border-border px-4">
-        {t('home.footer')}
-      </footer>
+      <Footer />
 
       {/* Filter Bottom Sheet */}
       <Drawer open={filterOpen} onOpenChange={setFilterOpen}>
-        <DrawerContent className="max-h-[85vh]">
+        <DrawerContent ref={filterSwipeRef} className="max-h-[85vh]">
           <DrawerHeader className="flex items-center justify-between px-5 pt-4 pb-2">
             <DrawerTitle className="text-base font-bold">{t('filters.title')}</DrawerTitle>
             <DrawerDescription className="sr-only">{t('shops.filtersDrawerDesc')}</DrawerDescription>

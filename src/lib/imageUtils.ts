@@ -19,7 +19,7 @@ export function compressImage(file: File, maxWidth = 800, quality = 0.75): Promi
       canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
       canvas.toBlob((blob) => {
         if (blob) resolve(blob);
-        else resolve(new Blob([], { type: 'image/webp' })); // empty blob fallback
+        else resolve(file); // Fall back to original file if canvas.toBlob fails instead of empty 0-byte blob
       }, 'image/webp', quality);
     };
     // Without onerror a corrupt / unreadable image would hang the upload

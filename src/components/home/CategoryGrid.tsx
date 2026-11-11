@@ -10,6 +10,7 @@ import { CategoryIcon } from '@/components/shared/CategoryIcon';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { useT } from '@/i18n';
+import { useCity } from '@/hooks/useCity';
 
 interface CategoryGridProps {
   categories: any[];
@@ -24,8 +25,8 @@ interface CategoryGridProps {
 
 function CategorySkeleton() {
   return (
-    <div className="grid grid-cols-3 gap-2.5">
-      {[1, 2, 3, 4, 5, 6].map((i) => (
+    <div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3.5">
+      {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
         <div key={i} className="rounded-xl p-3 border border-border skeleton-shimmer h-[88px]" />
       ))}
     </div>
@@ -37,6 +38,7 @@ export const CategoryGrid = forwardRef<HTMLElement, CategoryGridProps>(function 
   ref,
 ) {
   const navigate = useNavigate();
+  const { currentCity } = useCity();
   const { t, locale } = useT();
   const scrollRafRef = useRef<number | null>(null);
 
@@ -81,15 +83,31 @@ export const CategoryGrid = forwardRef<HTMLElement, CategoryGridProps>(function 
       ) : visibleCategories.length === 0 ? (
         <div className="text-center py-8 text-muted-foreground text-sm">{t('home.noCategories')}</div>
       ) : (
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3.5">
           {visibleCategories.map((cat) => {
             const count = catShopCounts[cat.id] || 0;
             return (
               <button
                 key={cat.id}
                 onClick={() => {
+                  const lower = (cat.name || '').toLowerCase();
+                  if (
+                    lower.includes('mess') ||
+                    lower.includes('dining') ||
+                    lower.includes('restaurant') ||
+                    lower.includes('hotel')
+                  ) {
+                    toast.message(locale === 'mr' ? 'मेस, हॉटेल्स व जेवण विभाग उघडत आहे...' : 'Opening Mess, Hotels & Dining...');
+                    navigate(`/${currentCity.slug}/mess`);
+                    return;
+                  }
+                  if (lower.includes('pg') || lower.includes('hostel')) {
+                    toast.message(locale === 'mr' ? 'पीजी व वसतिगृह विभाग उघडत आहे...' : 'Opening PG & Hostels...');
+                    navigate(`/${currentCity.slug}/pg`);
+                    return;
+                  }
                   toast.message(t('home.openingCategory', { name: cat.name }));
-                  navigate(`/shops?category=${encodeURIComponent(cat.name)}`);
+                  navigate(`/${currentCity.slug}/shops?category=${encodeURIComponent(cat.name)}`);
                 }}
                 className="group relative flex flex-col items-center gap-1.5 bg-card rounded-xl p-2.5 sm:p-3 border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 active:scale-[0.96]"
               >

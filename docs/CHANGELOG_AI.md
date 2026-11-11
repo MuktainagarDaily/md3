@@ -4,6 +4,50 @@
 
 ---
 
+## 2026-10-24 — Multi-Town / Village Regional Directory Platform Transformation
+
+### Architecture & Routing (Option B Implementation)
+- **Path-based multi-town routing (`src/App.tsx`).** Enabled path-scoped routing (`/:citySlug`, `/:citySlug/shops`, `/:citySlug/shop/:id`, `/:citySlug/bus-timetable`, `/:citySlug/schools`, `/:citySlug/sections/:key`).
+- **Clean backward-compatible redirects.** Root `/` dynamically redirects to active town (`/${currentCity.slug}`). Legacy non-prefixed bookmarks (`/shops`, `/schools`, `/bus-timetable`, `/shop/:id`) automatically upgrade and redirect to `/${currentCity.slug}/...` with intact query parameters.
+- **Route guard (`CityRouteGuard`).** Validates `:citySlug` against active cities in the database (with fallback seeds), returning a 404 for unknown slugs.
+
+### Client Geo State & Dynamic Branding Engine
+- **`src/lib/geo/types.ts`:** Strongly-typed definitions for `GeoCountry`, `GeoState`, `GeoDistrict`, `GeoCity`, `GeoVillage`, and `TownBranding`.
+- **`src/lib/geo/geoService.ts`:** Data access layer fetching active cities and villages from Supabase with resilient built-in offline seeds (Maharashtra -> Jalgaon -> Muktainagar + 8 surrounding villages + Bhusawal, Varangaon, Bodwad, Jalgaon City).
+- **`src/lib/geo/townConfig.ts`:** Dynamic town branding generator ensuring uniform typography, color palette, and logo icon while customizing brand name (`<Town> Daily` / `<Town_mr> डेली`), taglines, and metadata.
+- **`src/hooks/useCity.tsx`:** Application-wide `CityProvider` and `useCity()` hook managing active city/village, route synchronization, localStorage persistence, and profile sync.
+- **`src/components/shared/CityPickerModal.tsx`:** High-contrast, responsive location picker modal with fuzzy search, quick district town chips, child village chips, and GPS nearest-town locator.
+- **`src/components/shared/LocationPill.tsx`:** Interactive top-bar location chip displaying active town/village with one-tap location switcher modal trigger.
+
+### Scoped Data & Page Adaptations
+- **Home (`src/pages/Home.tsx`):** Scoped shop directory queries to `city_id` and optional `village_id` (with Muktainagar legacy null compatibility). Replaced hardcoded text with dynamic `townBrand`, `townName`, and `<LocationPill />`. Town-prefixed all category, section, and navigation links.
+- **Shops (`src/pages/Shops.tsx`):** Scoped queries by active town and village. Added dynamic village filter chip bar for instantaneous locality filtering. Dynamically adapted SEO titles and metadata.
+- **Shop Detail (`src/pages/ShopDetail.tsx`):** Updated slug redirects, share dialogue titles, and LocalBusiness JSON-LD schema with town context.
+- **Bus Timetable (`src/pages/BusTimetable.tsx`):** Filtered MSRTC bus departures and bus stand contact info by `city_id`.
+- **Schools (`src/pages/Schools.tsx`):** Filtered schools list by `city_id` via enhanced `schoolsRepo.list({ cityId, citySlug })`.
+- **User Drawer & Profile (`src/components/UserMenuDrawer.tsx`, `src/components/EditProfileDrawer.tsx`):** Replaced placeholder "My Area" with live location selector. Added Home Town / City dropdown to `EditProfileDrawer` persisting user preference to `profiles.city_id` and `profiles.village_id`.
+- **Ad Targeting (`src/hooks/useBanners.ts`):** Added town targeting for advertisements — banners with `city_id` render strictly in target town; unassigned banners serve globally.
+- **SEO & Sitemaps (`scripts/generate-sitemap.ts`, `scripts/prerender.ts`, `src/components/seo/PageSeo.tsx`):** Pre-generates town-scoped sitemap entries for all active cities and prerenders static town landing pages.
+
+### Database Migration Patch
+- **`docs/patches/2026-10-24_multi_town_hierarchy.sql`:** Full SQL migration defining `geo_countries`, `geo_states`, `geo_districts`, `geo_cities`, `geo_villages`, seeding baseline hierarchy, adding foreign keys to `profiles`, `shops`, `schools`, `bus_timetable`, `bus_stand_info`, `banners`, `shop_requests`, performing zero-downtime backfill to Muktainagar, and creating RLS policies.
+
+---
+
+## 2026-10-24 — Vercel compatibility, universal build scripts, and production migration runbook
+
+### Platform / Deployment
+- **Vercel native compatibility (`vercel.json`, `.vercelignore`).** Added production `vercel.json` configuring Vite framework preset, SPA routing fallback (`/(.*) -> /index.html`), `cleanUrls: true` for prerendered `/shop/<slug>` static files, and granular HTTP caching headers (`max-age=0` for `/sw.js`, 1-year immutable for `/assets/*`, security headers `nosniff`, `SAMEORIGIN`, `strict-origin-when-cross-origin`). Added `.vercelignore` to optimize build upload size.
+- **Universal build runner (`package.json`).** Switched `predev`, `prebuild`, and `postbuild` from `bunx tsx` to `tsx` directly. Enables builds to execute out-of-the-box across Node.js, standard `npm run build`, Vercel CI, and Bun environments without `bunx: command not found` errors.
+- **Environment variable flexibility with zero-config fallbacks (`src/integrations/supabase/client.ts`, `scripts/generate-sitemap.ts`, `scripts/prerender.ts`).** Supabase client and build-time sitemap/prerender scripts now read `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_SITE_URL` from runtime/build environment variables if defined (e.g. Vercel dashboard), while preserving the fallback credentials for zero-config offline/local use.
+- **PWA Service Worker registration guard updated (`src/lib/pwa/register.ts`).** Extended preview refusal logic to exclude transient Vercel preview branch deployments (`*-git-*.vercel.app` / `*-preview-*.vercel.app`) to avoid cache-poisoning preview environments, while keeping full PWA registration active on production domains.
+
+### Documentation
+- **Created `docs/VERCEL_MIGRATION_PLAN.md`.** Comprehensive migration plan covering target architecture, environment variables checklist, `vercel.json` breakdown, Git/CLI setup steps, Supabase Auth callback whitelisting, custom domain DNS records, and post-migration verification checklist.
+- **Updated `README.md`, `ARCHITECTURE.md`, `PROJECT_BIBLE.md`, `TECHNICAL_DEBT.md`.** Documented Vercel as a primary first-class deployment target alongside Lovable.
+
+---
+
 ## 2026-07-08 — Archivist run: security hardening, MCP OAuth, search synonyms, Phase 2 closeouts
 
 ### Features
@@ -443,3 +487,32 @@ None (MCP tools read the existing `shops`, `shop_categories`, `categories`, `bus
 1. When `Home.tsx` migrates to `shops_list_public`, update `FEATURES.md > Shop directory` and `ARCHITECTURE.md > Data-flow` to show the split (list view for render, `shops_with_claim` for detail).
 2. When the image-compression backfill tool lands, promote `reprocess_shop_image` from "marker RPC" to a documented admin action in `ADMIN_SYSTEM.md`.
 3. Add a short `MPULSE_REPORT.md` cross-link from `TECHNICAL_DEBT.md` and `ARCHITECTURE.md` so the report is discoverable from the doc set (currently only linked from itself).
+
+
+---
+
+## 2026-11-07 — Living Verticals (Mess & PG), Multi-Image Support, Reviews, Modular Admin, and Vibe Forge Attribution
+
+### Features
+- **Shared Footer & Vibe Forge Attribution (`src/components/shared/Footer.tsx`).** Standardized a global footer across `Home`, `Shops`, `ShopDetail`, `Mess`, `PG`, and `Schools`. Features bilingual credits ("Developed by Vibe Forge" linking to `https://vibe-forge.in/` / "Vibe Forge द्वारे विकसित"), directory links, and platform badges.
+- **Mess & Dining Vertical (`src/pages/Mess.tsx`, `src/pages/admin/DirectoryMess.tsx`).** Added discovery and dedicated management for student mess and dining services, including monthly subscription rates, meal schedules, pure-veg filtering, and daily menu feeds (`mess_daily_menus`).
+- **PG & Student Hostels Vertical (`src/pages/PG.tsx`, `src/pages/admin/DirectoryPG.tsx`).** Added housing discovery for students and migrant workers with room type filtering (single, double, triple), gender preferences, budget range sliders, and amenities lists.
+- **Multi-Image Selection & Cropping (`src/components/shared/MultiImageCropPicker.tsx`).** Interactive multi-photo uploader supporting drag-and-drop, interactive canvas cropping, and compression to modern WebP format for up to 5 photos per listing.
+- **Customer Ratings & Reviews (`src/components/reviews/*`, `src/lib/reviewsApi.ts`).** Full review submission and display system backed by `reviews` table and `get_shop_rating` RPC. Supports 1-5 star ratings, title, comments, and star breakdown visualizations (`RatingBadge`, `RatingBreakdown`).
+- **Expanded Education Types (`supabase/migrations/20261106000000_expand_school_type_check.sql`).** Expanded school type constraint to support `'junior_college'`, `'degree_college'`, and `'coaching_institute'` in addition to traditional schools.
+
+### Modular Admin Navigation
+- **Hub & Leaf Admin Layout (`src/components/admin/layout/AdminLayout.tsx`, `adminNav.ts`).** Transformed the admin experience into a clean modular tree:
+  - Overview (`/admin/overview`)
+  - Directory (`/admin/directory/*`: Shops, Mess & Dining, PG & Hostels, Categories, Inbox)
+  - Sections (`/admin/sections/*`: Bus Timetable, Education & Institutes / Schools)
+  - Marketing (`/admin/marketing/ads`)
+  - Insights (`/admin/insights/analytics`)
+  - System (`/admin/system/*`: Data, Quality, Marathi, MCP)
+- **Multi-Entity Moderation (`src/components/admin/RequestsTab.tsx`).** Inbox moderation directly supports approving listing requests for `shop`, `mess`, `pg`, and `school` with entity-specific metadata inspection and multi-image galleries.
+
+### Bug Fixes
+- **UserMenuDrawer ReferenceError (`src/components/UserMenuDrawer.tsx`).** Fixed uncaught runtime error where `locale` was referenced in JSX without destructuring from `useT()`. Added regression unit test in `src/test/UserMenuDrawer.test.tsx`.
+
+### Documentation Synchronization
+- Synchronized all 12 primary project documents (`PROJECT_BIBLE.md`, `ARCHITECTURE.md`, `DATABASE_REFERENCE.md`, `FEATURES.md`, `COMPONENT_CATALOG.md`, `ADMIN_SYSTEM.md`, `WORKFLOWS.md`, `API_REFERENCE.md`, `TECHNICAL_DEBT.md`, `SENTINEL_CONTEXT.md`, `MULTI_LOCATION_ARCHITECTURE.md`, and `CHANGELOG_AI.md`) to reflect the true, live state of the codebase.
