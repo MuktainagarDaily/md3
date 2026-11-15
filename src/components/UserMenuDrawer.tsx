@@ -8,6 +8,7 @@ import {
   Building2, Landmark, Stethoscope, Truck, Search, Users, Award, Coins,
   ClipboardCheck, Zap, MapPinned, Megaphone, Pencil, UserCog,
   UtensilsCrossed, BedDouble, Bus, Globe, Bot, CheckCircle2, RefreshCw, Loader2,
+  ExternalLink,
 } from 'lucide-react';
 import { EditProfileDrawer } from '@/components/EditProfileDrawer';
 import { CityPickerModal } from '@/components/shared/CityPickerModal';
@@ -881,37 +882,17 @@ export function UserMenuDrawer({ tone = 'onPrimary' }: UserMenuDrawerProps = {})
             <div className="text-center pt-2 pb-1 space-y-0.5">
               <p className="text-[10px] text-muted-foreground">{t('user.about.footer').replace('❤', '')}<Heart className="w-3 h-3 inline text-destructive mx-1" /></p>
               <p className="text-[9px] text-muted-foreground/60">{t('user.about.copyright', { year: new Date().getFullYear() })}</p>
-              {/* Temporarily hidden: "Built for Vibe Forge Hackathon" attribution
               <p className="text-[9px] text-muted-foreground/75 inline-flex items-center justify-center gap-1">
-                {locale === 'mr' ? (
-                  <>
-                    <a
-                      href="https://vibe-forge.in/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/60 hover:decoration-primary underline-offset-2 inline-flex items-center gap-0.5"
-                    >
-                      <span>{t('footer.hackathon')}</span>
-                      <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
-                    </a>
-                    <span>{t('footer.builtFor')}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{t('footer.builtFor')}</span>
-                    <a
-                      href="https://vibe-forge.in/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/60 hover:decoration-primary underline-offset-2 inline-flex items-center gap-0.5"
-                    >
-                      <span>{t('footer.hackathon')}</span>
-                      <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
-                    </a>
-                  </>
-                )}
+                <a
+                  href="https://vibe-forge.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/60 hover:decoration-primary underline-offset-2 inline-flex items-center gap-0.5"
+                >
+                  <span>Built for Vibe Forge by Harsh Jain</span>
+                  <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
+                </a>
               </p>
-              */}
             </div>
           </div>
         </DrawerContent>

@@ -2,8 +2,8 @@
  * Live preview surface for BannerModal — renders the banner the way
  * the public site does (popup vs inline mobile/desktop), without view/click tracking.
  */
-import { useState } from 'react';
-import { Monitor, Smartphone, X } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Monitor, Smartphone, X, AlertTriangle } from 'lucide-react';
 import { BannerPlacement } from '@/lib/banners/types';
 
 interface Props {
@@ -15,7 +15,12 @@ interface Props {
 
 export function BannerPreview({ title, imageUrl, placement, closeEnableSeconds }: Props) {
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [imgError, setImgError] = useState(false);
   const safeTitle = title.trim() || 'Untitled banner';
+
+  useEffect(() => {
+    setImgError(false);
+  }, [imageUrl]);
 
   if (!imageUrl) {
     return (
@@ -37,14 +42,22 @@ export function BannerPreview({ title, imageUrl, placement, closeEnableSeconds }
             )}
           </div>
           <div className="aspect-[3/4] w-full overflow-hidden bg-muted">
-            <img
-              src={imageUrl}
-              alt={safeTitle}
-              width={220}
-              height={293}
-              decoding="async"
-              className="w-full h-full object-cover"
-            />
+            {imgError ? (
+              <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center gap-1.5 bg-destructive/5 text-destructive">
+                <AlertTriangle className="w-6 h-6 shrink-0" />
+                <span className="text-[10px] font-semibold">Image missing from storage (404)</span>
+              </div>
+            ) : (
+              <img
+                src={imageUrl}
+                alt={safeTitle}
+                width={220}
+                height={293}
+                decoding="async"
+                onError={() => setImgError(true)}
+                className="w-full h-full object-cover"
+              />
+            )}
           </div>
           <div className="p-2.5 flex items-center gap-2 border-t border-border/50">
             <div className="flex-1 min-w-0">
@@ -93,14 +106,22 @@ export function BannerPreview({ title, imageUrl, placement, closeEnableSeconds }
           viewport === 'mobile' ? 'w-full max-w-[280px] aspect-[16/9]' : 'w-full aspect-[3/1]'
         }`}
       >
-        <img
-          src={imageUrl}
-          alt={safeTitle}
-          width={900}
-          height={300}
-          decoding="async"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
+        {imgError ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center gap-1.5 bg-destructive/5 text-destructive">
+            <AlertTriangle className="w-6 h-6 shrink-0" />
+            <span className="text-[10px] font-semibold">Image missing from storage (404)</span>
+          </div>
+        ) : (
+          <img
+            src={imageUrl}
+            alt={safeTitle}
+            width={900}
+            height={300}
+            decoding="async"
+            onError={() => setImgError(true)}
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        )}
         <span className="absolute top-1.5 left-1.5 text-[10px] font-bold tracking-wide uppercase px-1.5 py-0.5 rounded-md bg-background/85 text-foreground backdrop-blur-sm border border-border/60">
           Sponsored
         </span>

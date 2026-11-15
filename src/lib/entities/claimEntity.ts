@@ -27,12 +27,17 @@ export interface ClaimRow {
   admin_notes: string | null;
   role_claimed?: string | null;
   udise_or_id?: string | null;
+  targetCityName?: string | null;
+  targetVillageName?: string | null;
   profiles: { full_name: string | null; phone?: string | null } | null;
-  shops: { name: string | null; phone?: string | null; area?: string | null; is_verified?: boolean } | null;
+  shops: { name: string | null; phone?: string | null; area?: string | null; sub_area?: string | null; city_id?: string | null; village_id?: string | null; is_verified?: boolean } | null;
   schools?: {
     name: string | null;
     phone?: string | null;
     area?: string | null;
+    sub_area?: string | null;
+    city_id?: string | null;
+    village_id?: string | null;
     is_verified?: boolean;
     udise_aishe_code?: string | null;
   } | null;
@@ -82,6 +87,9 @@ const columns: EntityColumn<ClaimRow>[] = [
       const isSchool = row.entity_kind === 'school' || !!row.school_id;
       const targetName = isSchool ? row.schools?.name : row.shops?.name;
       const targetArea = isSchool ? row.schools?.area : row.shops?.area;
+      const targetSubArea = isSchool ? (row.schools as any)?.sub_area : (row.shops as any)?.sub_area;
+      const locLine = [row.targetCityName ? `📍 ${row.targetCityName}` : null, row.targetVillageName || null].filter(Boolean).join(' · ');
+      const areaLine = [targetArea, targetSubArea].filter(Boolean).join(' · ');
 
       return createElement(
         'div',
@@ -103,8 +111,8 @@ const columns: EntityColumn<ClaimRow>[] = [
           { className: 'font-semibold text-foreground' },
           targetName ?? '—',
         ),
-        targetArea &&
-          createElement('div', { className: 'text-xs text-muted-foreground' }, targetArea),
+        locLine && createElement('div', { className: 'text-xs font-semibold text-foreground' }, locLine),
+        areaLine && createElement('div', { className: 'text-xs text-muted-foreground truncate max-w-[170px]' }, areaLine),
       );
     },
   },

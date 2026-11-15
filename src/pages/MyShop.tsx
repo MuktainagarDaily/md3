@@ -27,6 +27,7 @@ import { AmenitiesPicker, parseAmenities } from '@/components/shared/AmenitiesPi
 import { LocationMapPicker, MUKTAINAGAR_CENTER } from '@/components/shared/LocationMapPicker';
 import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
+import { Footer } from '@/components/shared/Footer';
 import { MessMenuManager } from '@/components/myshop/MessMenuManager';
 import { PGVacancyManager } from '@/components/myshop/PGVacancyManager';
 import { MessOwnerHub } from '@/components/myshop/MessOwnerHub';
@@ -554,6 +555,7 @@ export default function MyShop() {
           </div>
         )}
       </div>
+      <Footer />
     </div>
   );
 }

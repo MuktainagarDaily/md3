@@ -4,6 +4,7 @@ import { useT } from '@/i18n';
 import { useCity } from '@/hooks/useCity';
 import { SectionIcon, type SectionKey } from '@/components/shared/SectionIcon';
 import { ChevronLeft } from 'lucide-react';
+import { Footer } from '@/components/shared/Footer';
 
 const KNOWN: Record<string, SectionKey> = {
   schools: 'schools',
@@ -64,6 +65,7 @@ export default function SectionComingSoon() {
           </button>
         </div>
       </main>
+      <Footer />
     </div>
   );
 }

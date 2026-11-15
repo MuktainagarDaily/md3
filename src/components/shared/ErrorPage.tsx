@@ -6,6 +6,7 @@ import {
   AlertTriangle, Lock, ShieldAlert, SearchX, ServerCrash,
   Unplug, TimerOff, Home, ArrowLeft, RefreshCw, WifiOff,
 } from 'lucide-react';
+import { Footer } from '@/components/shared/Footer';
 
 export type ErrorCode = 400 | 401 | 403 | 404 | 500 | 502 | 503 | 'offline';
 
@@ -109,8 +110,9 @@ export default function ErrorPage({ code }: ErrorPageProps) {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-background px-6 py-12">
-      <div className="relative w-full max-w-md text-center">
+    <div className="min-h-[100dvh] flex flex-col justify-between bg-background">
+      <div className="flex-1 flex flex-col items-center justify-center px-6 py-12">
+        <div className="relative w-full max-w-md text-center">
         {/* Large faded code background — only for numeric HTTP codes */}
         {!isOffline && (
           <span
@@ -171,6 +173,8 @@ export default function ErrorPage({ code }: ErrorPageProps) {
         )}
       </div>
     </div>
+    <Footer />
+  </div>
   );
 }
 

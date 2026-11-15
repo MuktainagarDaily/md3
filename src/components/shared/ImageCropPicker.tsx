@@ -14,7 +14,7 @@ import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react'
 import Cropper, { Area } from 'react-easy-crop';
 import {
   Loader2, Crop as CropIcon, RefreshCw, RotateCw, ZoomIn, ZoomOut, Pencil,
-  Monitor, Smartphone, Image as ImageIcon, AlertTriangle, Check,
+  Monitor, Smartphone, Image as ImageIcon, AlertTriangle, Check, Upload, Trash2,
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import { useT } from '@/i18n';
@@ -141,6 +141,12 @@ export function ImageCropPicker({
   const [previewTab, setPreviewTab] = useState<PreviewTab>('desktop');
   const [cropping, setCropping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewLoadError, setPreviewLoadError] = useState(false);
+
+  useEffect(() => {
+    setPreviewLoadError(false);
+    setError(null);
+  }, [previewUrl]);
 
   // Reset transient state on new image
   const resetTransforms = useCallback(() => {
@@ -256,7 +262,10 @@ export function ImageCropPicker({
       setError(null);
       try {
         const res = await fetch(previewUrl, { mode: 'cors', cache: 'no-cache' });
-        if (!res.ok) throw new Error('fetch failed');
+        if (!res.ok) {
+          setPreviewLoadError(true);
+          throw new Error(`HTTP_${res.status}`);
+        }
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         if (srcUrl) URL.revokeObjectURL(srcUrl);
@@ -265,35 +274,81 @@ export function ImageCropPicker({
         const i = new Image();
         i.onload = () => setNaturalSize({ w: i.naturalWidth, h: i.naturalHeight });
         i.src = url;
-      } catch {
-        setError(t('imageCrop.error.editLoadFailed'));
+      } catch (err: any) {
+        setPreviewLoadError(true);
+        if (err?.message === 'HTTP_400' || err?.message === 'HTTP_404') {
+          setError(
+            'The image file is missing or deleted from storage (HTTP 400/404). Please click "Change photo" to upload a replacement.',
+          );
+        } else {
+          setError(t('imageCrop.error.editLoadFailed'));
+        }
       }
     };
     return (
       <div className="space-y-2">
-        <img
-          src={previewUrl}
-          alt="Preview"
-          className="w-full max-h-64 object-cover rounded-xl border border-border"
-          style={{ aspectRatio: String(aspect) }}
-        />
+        {previewLoadError ? (
+          <div className="w-full rounded-xl border border-dashed border-destructive/40 bg-destructive/5 p-5 flex flex-col items-center justify-center text-center gap-2">
+            <AlertTriangle className="w-7 h-7 text-destructive shrink-0" />
+            <p className="text-xs font-semibold text-destructive">
+              Image file not found on storage server (HTTP 400/404)
+            </p>
+            <p className="text-[11px] text-muted-foreground max-w-sm">
+              The previously referenced file does not exist in the bucket. Please upload a replacement image.
+            </p>
+            <button
+              type="button"
+              onClick={handleChange}
+              disabled={uploading}
+              className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors shadow-xs"
+            >
+              <Upload className="w-3.5 h-3.5" /> Choose Replacement Photo
+            </button>
+          </div>
+        ) : (
+          <img
+            src={previewUrl}
+            alt="Preview"
+            onError={() => setPreviewLoadError(true)}
+            className="w-full max-h-64 object-cover rounded-xl border border-border"
+            style={{ aspectRatio: String(aspect) }}
+          />
+        )}
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={handleEditExisting}
-            disabled={uploading}
-            className="flex items-center gap-1.5 text-sm text-primary font-semibold hover:underline disabled:opacity-50"
-          >
-            <Pencil className="w-3.5 h-3.5" /> {t('imageCrop.editPhoto')}
-          </button>
+          {!previewLoadError && (
+            <button
+              type="button"
+              onClick={handleEditExisting}
+              disabled={uploading}
+              className="flex items-center gap-1.5 text-sm text-primary font-semibold hover:underline disabled:opacity-50"
+            >
+              <Pencil className="w-3.5 h-3.5" /> {t('imageCrop.editPhoto')}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleChange}
             disabled={uploading}
-            className="flex items-center gap-1.5 text-sm text-muted-foreground font-medium hover:underline disabled:opacity-50"
+            className={`flex items-center gap-1.5 text-sm font-semibold hover:underline disabled:opacity-50 ${
+              previewLoadError ? 'text-primary' : 'text-muted-foreground font-medium'
+            }`}
           >
             <RefreshCw className="w-3.5 h-3.5" /> {t('imageCrop.changePhoto')}
           </button>
+          {onClear && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setPreviewLoadError(false);
+                onClear();
+              }}
+              disabled={uploading}
+              className="flex items-center gap-1.5 text-sm text-destructive font-medium hover:underline disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Remove
+            </button>
+          )}
         </div>
         {error && <p className="text-xs text-destructive">{error}</p>}
         <input ref={fileInputRef} type="file" accept="image/*" onChange={onFileChange} className="sr-only" />

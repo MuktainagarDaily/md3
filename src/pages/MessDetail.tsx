@@ -603,7 +603,7 @@ export default function MessDetail() {
         </div>
       </div>
 
-      <Footer />
+      <Footer className="pb-24 sm:pb-20" />
 
       {/* Photo Lightbox Dialog */}
       <Dialog open={!!previewPhotoUrl} onOpenChange={() => setPreviewPhotoUrl(null)}>

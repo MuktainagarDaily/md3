@@ -11,6 +11,7 @@ import { useT } from '@/i18n';
 import { useCity } from '@/hooks/useCity';
 import { checkCooldown } from '@/lib/rateLimit';
 import { EXAMINER_MODE_ENABLED } from '@/lib/devHelpers';
+import { Footer } from '@/components/shared/Footer';
 
 type Mode = 'signin' | 'signup' | 'forgot';
 
@@ -231,10 +232,11 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen bg-muted flex items-center justify-center px-4 py-8">
-      <PageSeo title={`Sign in — ${townBrand}`} path="/auth" noindex />
+    <div className="min-h-screen bg-muted flex flex-col justify-between">
+      <div className="flex-1 flex items-center justify-center px-4 py-8">
+        <PageSeo title={`Sign in — ${townBrand}`} path="/auth" noindex />
 
-      <div className="w-full max-w-sm">
+        <div className="w-full max-w-sm">
         {/* Brand header */}
         <div className="text-center mb-6">
           <div className="flex items-center justify-center gap-2 mb-1.5">
@@ -479,6 +481,8 @@ export default function Auth() {
           )}
         </p>
       </div>
+      </div>
+      <Footer />
     </div>
   );
 }

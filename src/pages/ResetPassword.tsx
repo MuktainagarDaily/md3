@@ -8,6 +8,7 @@ import { MapPin, Lock, CheckCircle2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
+import { Footer } from '@/components/shared/Footer';
 
 export default function ResetPassword() {
   const { t } = useT();
@@ -56,10 +57,11 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-muted flex items-center justify-center px-4 py-8">
-      <PageSeo title={`Reset Password — ${townBrand}`} path="/reset-password" noindex />
+    <div className="min-h-screen bg-muted flex flex-col justify-between">
+      <div className="flex-1 flex items-center justify-center px-4 py-8">
+        <PageSeo title={`Reset Password — ${townBrand}`} path="/reset-password" noindex />
 
-      <div className="w-full max-w-sm">
+        <div className="w-full max-w-sm">
         <div className="text-center mb-6">
           <div className="flex items-center justify-center gap-2 mb-1.5">
             <MapPin className="w-6 h-6 text-primary" />
@@ -150,6 +152,8 @@ export default function ResetPassword() {
           )}
         </div>
       </div>
+      </div>
+      <Footer />
     </div>
   );
 }

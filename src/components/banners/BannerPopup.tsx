@@ -167,7 +167,7 @@ export function BannerPopup() {
             alt={banner.title}
             width={384}
             height={512}
-            decoding="async"
+            decoding="async" onError={() => setOpen(false)}
             className="w-full h-full object-cover"
           />
         </button>

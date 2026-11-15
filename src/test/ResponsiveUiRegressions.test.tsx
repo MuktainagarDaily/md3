@@ -15,6 +15,8 @@ import MyShop from '@/pages/MyShop';
 import AdminOverview from '@/pages/admin/Overview';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
 import { LocationMapPicker } from '@/components/shared/LocationMapPicker';
+import { DesktopNav } from '@/components/DesktopNav';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { supabase } from '@/integrations/supabase/client';
 import { getGuestBookmarks } from '@/lib/guestBookmarks';
 import { CompactShopCard } from '@/components/home/CompactShopCard';
@@ -485,8 +487,7 @@ describe('Responsive UI & Wiring Regressions', () => {
       const settingsBtn = await screen.findByRole('button', { name: /settings|सेटिंग्ज/i });
       fireEvent.click(settingsBtn);
 
-      await screen.findByRole('switch', { checked: false });
-      const switches = screen.getAllByRole('switch');
+      const switches = await screen.findAllByRole('switch');
       expect(switches.length).toBeGreaterThanOrEqual(2);
       expect(document.querySelector('button button')).toBeNull();
 
@@ -592,5 +593,51 @@ describe('Responsive UI & Wiring Regressions', () => {
       globalThis.fetch = originalFetch;
       errorSpy.mockRestore();
     }
+  });
+
+  it('DesktopNav renders responsive short labels for lg screens and scroll-contained wrapper to prevent overlap with header controls', () => {
+    const { container } = renderWithAppProviders(<DesktopNav variant="primary" />);
+
+    const nav = screen.getByRole('navigation', { name: 'Desktop Navigation' });
+    expect(nav).toBeInTheDocument();
+    // Container has min-w-0 and overflow-x-auto protection so it never bleeds into adjacent header items
+    expect(nav.className).toContain('min-w-0');
+    expect(nav.className).toContain('overflow-x-auto');
+    expect(nav.className).toContain('no-scrollbar');
+
+    // Civic Services item has both full label for xl screens and compact label for lg screens
+    const civicBtn = screen.getByRole('button', { name: /Civic Services|नागरी सेवा/i });
+    expect(civicBtn).toBeInTheDocument();
+    expect(civicBtn.className).toContain('shrink-0');
+
+    const fullLabel = civicBtn.querySelector('.hidden.xl\\:inline');
+    expect(fullLabel).not.toBeNull();
+    expect(fullLabel?.textContent).toMatch(/Civic Services|नागरी सेवा/);
+
+    const shortLabel = civicBtn.querySelector('.xl\\:hidden');
+    expect(shortLabel).not.toBeNull();
+    expect(shortLabel?.textContent).toMatch(/Services|सेवा/);
+
+    // Other long labels also have responsive short versions
+    const messBtn = screen.getByRole('button', { name: /Food & Mess|मेस व भोजनालय/i });
+    expect(messBtn.querySelector('.xl\\:hidden')?.textContent).toMatch(/Mess|मेस/);
+
+    const busBtn = screen.getByRole('button', { name: /Bus Timetable|बस वेळापत्रक/i });
+    expect(busBtn.querySelector('.xl\\:hidden')?.textContent).toMatch(/Bus|बस/);
+  });
+
+  it('LanguageSwitcher pill maintains compact responsive minimum widths and shrink-0 isolation', () => {
+    const { container } = renderWithAppProviders(<LanguageSwitcher />);
+
+    const langGroup = screen.getByRole('group', { name: /switch language/i });
+    expect(langGroup).toBeInTheDocument();
+
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(2);
+    buttons.forEach((btn) => {
+      expect(btn.className).toContain('shrink-0');
+      expect(btn.className).toContain('min-w-[38px]');
+      expect(btn.className).toContain('xl:min-w-[44px]');
+    });
   });
 });

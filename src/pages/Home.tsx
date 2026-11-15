@@ -846,21 +846,23 @@ export default function Home() {
         </div>
 
         {/* Desktop Header Topbar (>= lg screens, aligned with DesktopNav) */}
-        <div className="hidden lg:flex items-center justify-between gap-3 max-w-6xl xl:max-w-7xl mx-auto px-4 lg:px-6 mb-5 pb-3 border-b border-primary-foreground/15 relative z-20">
-          <div className="flex items-center gap-2.5 shrink-0">
+        <div className="hidden lg:flex items-center justify-between gap-2 xl:gap-4 max-w-6xl xl:max-w-7xl mx-auto px-4 lg:px-6 mb-5 pb-3 border-b border-primary-foreground/15 relative z-20">
+          <div className="flex items-center gap-2 xl:gap-2.5 shrink-0">
             <img src="/icons/icon-192.png" alt="" width={36} height={36} className="w-9 h-9 rounded-xl shadow-md" />
-            <span className="font-extrabold text-lg text-primary-foreground tracking-tight">
+            <span className="font-extrabold text-base xl:text-lg text-primary-foreground tracking-tight whitespace-nowrap">
               {locale === 'mr' ? 'अपना टाउन' : 'ApnaTown'}
             </span>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary-foreground/15 text-primary-foreground border border-primary-foreground/20">
+            <span className="text-xs font-semibold px-2 xl:px-2.5 py-0.5 rounded-full bg-primary-foreground/15 text-primary-foreground border border-primary-foreground/20 max-w-[100px] xl:max-w-[150px] truncate shrink-0" title={townName}>
               {townName}
             </span>
           </div>
 
-          <DesktopNav variant="primary" />
+          <div className="flex-1 flex justify-center min-w-0 mx-1 xl:mx-2 overflow-hidden">
+            <DesktopNav variant="primary" />
+          </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <LanguageSwitcher />
+          <div className="flex items-center gap-2 xl:gap-2.5 shrink-0">
+            <LanguageSwitcher className="shrink-0" />
             <UserMenuDrawer />
           </div>
         </div>

@@ -12,6 +12,89 @@ import {
 } from './livingTypes';
 import { DEMO_MESSES, DEMO_PGS } from './demoLivingData';
 
+export const FALLBACK_PG_PHOTOS: Record<string, { image_url: string; photos: string[] }> = {
+  'gurukrupa-boys-hostel-parandwadi': {
+    image_url: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1200&auto=format&fit=crop&q=80',
+    photos: [
+      'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=1200&auto=format&fit=crop&q=80',
+      '/images/demo/gurukrupa-executive-pg.jpg',
+    ],
+  },
+  'd1111111-1111-4111-8111-111111111111': {
+    image_url: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1200&auto=format&fit=crop&q=80',
+    photos: [
+      'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=1200&auto=format&fit=crop&q=80',
+      '/images/demo/gurukrupa-executive-pg.jpg',
+    ],
+  },
+  'saikrupa-girls-pg-parandwadi': {
+    image_url: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=1200&auto=format&fit=crop&q=80',
+    photos: [
+      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=1200&auto=format&fit=crop&q=80',
+      '/images/demo/matoshree-girls-pg.jpg',
+    ],
+  },
+  'd2222222-2222-4222-8222-222222222222': {
+    image_url: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=1200&auto=format&fit=crop&q=80',
+    photos: [
+      'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=1200&auto=format&fit=crop&q=80',
+      '/images/demo/matoshree-girls-pg.jpg',
+    ],
+  },
+};
+
+export function enrichPgPhotos(shop: any, profile?: any): { image_url: string; photos: string[] } {
+  const existingPhotos = Array.isArray(shop?.photos) && shop.photos.length > 0 ? shop.photos : [];
+  const existingImg = shop?.image_url;
+
+  if (existingImg && existingPhotos.length > 0) {
+    return { image_url: existingImg, photos: existingPhotos };
+  }
+
+  const match = (shop?.slug && FALLBACK_PG_PHOTOS[shop.slug]) || (shop?.id && FALLBACK_PG_PHOTOS[shop.id]);
+  if (match) {
+    return {
+      image_url: existingImg || match.image_url,
+      photos: existingPhotos.length > 0 ? existingPhotos : match.photos,
+    };
+  }
+
+  const isGirls = profile?.gender === 'girls' || /girls|महिला|मुलीं/i.test(shop?.name || '');
+  if (isGirls) {
+    return {
+      image_url: existingImg || 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=1200&auto=format&fit=crop&q=80',
+      photos: existingPhotos.length > 0 ? existingPhotos : [
+        'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?w=1200&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1200&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?w=1200&auto=format&fit=crop&q=80',
+        '/images/demo/matoshree-girls-pg.jpg',
+      ],
+    };
+  }
+
+  return {
+    image_url: existingImg || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1200&auto=format&fit=crop&q=80',
+    photos: existingPhotos.length > 0 ? existingPhotos : [
+      'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?w=1200&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=1200&auto=format&fit=crop&q=80',
+      '/images/demo/sai-boys-hostel.jpg',
+    ],
+  };
+}
+
 export { getTodayDateString };
 export const REGULAR_MENU_DATE = '1970-01-01';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -136,8 +219,12 @@ export async function fetchPGBySlugOrId(
         .eq('shop_id', shop.id)
         .maybeSingle();
 
+      const photoData = enrichPgPhotos(shop, profile);
+
       return {
         ...(shop as any),
+        image_url: photoData.image_url,
+        photos: photoData.photos,
         pg_profile: (profile as PGProfile) || null,
       } as PGWithDetails;
     }
@@ -364,16 +451,29 @@ export async function fetchPGsForCity(
 
     const targetShops = shops.filter((s: any) => pgShopIds.has(s.id));
     if (targetShops.length === 0) {
+      if (import.meta.env.DEV) {
+        return DEMO_PGS.filter((p) => {
+          if (p.city_id !== cityId) return false;
+          if (villageId && p.village_id && p.village_id !== villageId) return false;
+          return true;
+        });
+      }
       return [];
     }
 
     const profileMap = new Map<string, PGProfile>();
     (profiles || []).forEach((p: any) => profileMap.set(p.shop_id, p as PGProfile));
 
-    return targetShops.map((shop: any) => ({
-      ...shop,
-      pg_profile: profileMap.get(shop.id) || null,
-    }));
+    return targetShops.map((shop: any) => {
+      const profile = profileMap.get(shop.id) || null;
+      const photoData = enrichPgPhotos(shop, profile);
+      return {
+        ...shop,
+        image_url: photoData.image_url,
+        photos: photoData.photos,
+        pg_profile: profile,
+      };
+    });
   } catch (err) {
     console.warn('Error fetching PGs:', err);
     return [];

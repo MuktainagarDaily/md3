@@ -92,7 +92,7 @@ export function LanguageSwitcher({ variant = 'pill', tone = 'onPrimary', classNa
             type="button"
             onClick={() => pick(code)}
             aria-pressed={active}
-            className="relative z-10 min-w-[46px] text-[11px] font-bold px-2.5 py-1 rounded-full transition-colors text-center"
+            className="relative z-10 min-w-[38px] xl:min-w-[44px] text-[11px] font-bold px-2 xl:px-2.5 py-1 rounded-full transition-colors text-center shrink-0"
             style={{ color: active ? palette.activeText : palette.inactiveText }}
           >
             {code === 'en' ? 'EN' : 'मराठी'}

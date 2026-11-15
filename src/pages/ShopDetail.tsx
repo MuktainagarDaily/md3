@@ -30,6 +30,7 @@ import { DemoBadge, isParandwadiDemoListing } from '@/components/shared/DemoBadg
 import { RatingStars } from '@/components/shared/rating/RatingStars';
 import { ReviewsSection } from '@/components/reviews/ReviewsSection';
 import { useShopRating } from '@/lib/reviewsApi';
+import { Footer } from '@/components/shared/Footer';
 
 /** Fire-and-forget engagement log — routed through the shared helper so the
  *  500ms dedupe (MPULSE Rec #5) applies here too. */
@@ -713,6 +714,8 @@ export default function ShopDetail() {
           </section>
         )}
       </main>
+
+      <Footer className="pb-24 sm:pb-20" />
 
 
       {showClaim && shop && (

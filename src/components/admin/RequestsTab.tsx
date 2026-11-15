@@ -34,16 +34,36 @@ type ShopRequest = RequestRow;
 
 interface RequestsTabProps {
   onShopCreated: () => void;
+  cityFilter?: string;
+  villageFilter?: string;
+  areaFilter?: string;
+  selectedCityObj?: any;
+  cityNameById?: Map<string, string>;
+  villageNameById?: Map<string, string>;
 }
 
-export function RequestsTab({ onShopCreated }: RequestsTabProps) {
+export function RequestsTab({
+  onShopCreated,
+  cityFilter = 'all',
+  villageFilter = 'all',
+  areaFilter = '',
+  selectedCityObj: propSelectedCityObj,
+  cityNameById: propCityNameById,
+  villageNameById: propVillageNameById,
+}: RequestsTabProps) {
   const qc = useQueryClient();
   const { allCities } = useCity();
   const [statusFilter, setStatusFilter] = useState<RequestStatus | 'all'>('pending');
   const [viewRequest, setViewRequest] = useState<ShopRequest | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  const cityNameById = useMemo(() => {
+  const computedSelectedCityObj = useMemo(() => {
+    if (!cityFilter || cityFilter === 'all') return null;
+    return allCities.find((c) => c.slug === cityFilter || c.id === cityFilter) || null;
+  }, [allCities, cityFilter]);
+  const selectedCityObj = propSelectedCityObj !== undefined ? propSelectedCityObj : computedSelectedCityObj;
+
+  const internalCityNameById = useMemo(() => {
     const map = new Map<string, string>();
     allCities.forEach((c) => map.set(c.id, c.name));
     return map;
@@ -55,14 +75,17 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
     staleTime: 5 * 60_000,
   });
 
-  const villageNameById = useMemo(() => {
+  const internalVillageNameById = useMemo(() => {
     const map = new Map<string, string>();
     allVillages.forEach((v) => map.set(v.id, v.name));
     return map;
   }, [allVillages]);
 
-  const { data: requests = [], isLoading } = useQuery({
-    queryKey: ['admin-requests', statusFilter],
+  const cityNameById = propCityNameById || internalCityNameById;
+  const villageNameById = propVillageNameById || internalVillageNameById;
+
+  const { data: rawRequests = [], isLoading } = useQuery({
+    queryKey: ['admin-requests', statusFilter, cityFilter, villageFilter],
     queryFn: async () => {
       return fetchAllPaged<ShopRequest>((from, to) => {
         let query = supabase
@@ -71,22 +94,58 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
           .order('created_at', { ascending: false })
           .range(from, to);
         if (statusFilter !== 'all') query = query.eq('status', statusFilter);
+        if (selectedCityObj) {
+          if (selectedCityObj.slug === 'muktainagar') {
+            query = query.or(`city_id.eq.${selectedCityObj.id},city_id.is.null`);
+          } else {
+            query = query.eq('city_id', selectedCityObj.id);
+          }
+        }
+        if (villageFilter && villageFilter !== 'all') {
+          query = query.eq('village_id', villageFilter);
+        }
         return query as any;
       });
     },
   });
 
-  // Independent pending count
+  // Independent pending count for current geography
   const { data: pendingCount = 0 } = useQuery({
-    queryKey: ['admin-requests-pending-count'],
+    queryKey: ['admin-requests-pending-count', cityFilter, villageFilter],
     queryFn: async () => {
-      const { count } = await supabase
+      let query = supabase
         .from('shop_requests')
         .select('*', { count: 'exact', head: true })
         .eq('status', 'pending');
+      if (selectedCityObj) {
+        if (selectedCityObj.slug === 'muktainagar') {
+          query = query.or(`city_id.eq.${selectedCityObj.id},city_id.is.null`);
+        } else {
+          query = query.eq('city_id', selectedCityObj.id);
+        }
+      }
+      if (villageFilter && villageFilter !== 'all') {
+        query = query.eq('village_id', villageFilter);
+      }
+      const { count } = await query;
       return count ?? 0;
     },
   });
+
+  const requests = useMemo(() => {
+    const enriched = rawRequests.map((r) => ({
+      ...r,
+      cityName: r.city_id ? cityNameById.get(r.city_id) : (r.city_id === null ? 'Muktainagar' : null),
+      villageName: r.village_id ? villageNameById.get(r.village_id) : null,
+    }));
+    const needle = (areaFilter || '').trim().toLowerCase();
+    if (!needle) return enriched;
+    return enriched.filter((r) =>
+      (r.area || '').toLowerCase().includes(needle) ||
+      (r.sub_area || '').toLowerCase().includes(needle) ||
+      (r.address || '').toLowerCase().includes(needle)
+    );
+  }, [rawRequests, cityNameById, villageNameById, areaFilter]);
 
   const handleApprove = async (req: ShopRequest) => {
     setActionLoadingId(req.id);
@@ -475,7 +534,7 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
                   req.created_at,
                 ];
               });
-              downloadCsv(townCsvFilename(null, 'requests'), headers, rows);
+              downloadCsv(townCsvFilename(selectedCityObj?.slug || null, 'requests'), headers, rows);
             }}
             className="flex items-center gap-2 bg-card border border-border text-foreground px-4 py-2 rounded-lg font-semibold text-sm hover:bg-muted transition-colors shrink-0"
           >
@@ -652,9 +711,11 @@ export function RequestsTab({ onShopCreated }: RequestsTabProps) {
 
               {/* Standard Rows */}
               {[
+                { label: 'Town / City', value: viewRequest.city_id ? (cityNameById.get(viewRequest.city_id) ?? 'Muktainagar') : 'Muktainagar' },
+                { label: 'Village', value: viewRequest.village_id ? (villageNameById.get(viewRequest.village_id) ?? null) : null },
                 { label: 'Phone', value: viewRequest.phone },
                 { label: 'WhatsApp', value: viewRequest.whatsapp },
-                { label: 'Area', value: viewRequest.area },
+                { label: 'Area', value: [viewRequest.area, viewRequest.sub_area].filter(Boolean).join(' · ') || viewRequest.area },
                 { label: 'Address', value: viewRequest.address },
                 { label: 'Category', value: viewRequest.category_text },
                 { label: 'Opening', value: viewRequest.opening_time ? formatTime(viewRequest.opening_time) : null },

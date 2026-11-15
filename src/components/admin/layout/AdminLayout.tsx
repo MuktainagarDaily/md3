@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { AdminSidebar } from './AdminSidebar';
 import { findActive } from './adminNav';
 import { isMissingRelationErr } from '@/lib/entities/claimEntity';
+import { Footer } from '@/components/shared/Footer';
 
 export function AdminLayout() {
   const { townBrand, currentCity, allCities, setCity } = useCity();
@@ -164,6 +165,7 @@ export function AdminLayout() {
           <main className="flex-1 min-w-0 overflow-x-clip px-3 sm:px-4 py-4 max-w-6xl w-full mx-auto">
             <Outlet context={{ inboxStats }} />
           </main>
+          <Footer />
         </div>
       </div>
     </SidebarProvider>

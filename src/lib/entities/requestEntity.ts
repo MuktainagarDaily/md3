@@ -21,6 +21,8 @@ export interface RequestRow {
   description?: string | null;
   city_id?: string | null;
   village_id?: string | null;
+  cityName?: string | null;
+  villageName?: string | null;
   category_text: string | null;
   opening_time: string | null;
   closing_time: string | null;
@@ -127,10 +129,27 @@ const columns: EntityColumn<RequestRow>[] = [
   },
   {
     key: 'area',
-    header: 'Area',
+    header: 'Location & Area',
     hideOnMobile: true,
-    render: (req) =>
-      createElement('span', { className: 'text-muted-foreground text-sm' }, req.area || '—'),
+    render: (req) => {
+      const townLabel = req.cityName || (req.city_id ? 'Town' : null);
+      return createElement(
+        'div',
+        { className: 'flex flex-col text-xs leading-tight' },
+        townLabel && createElement(
+          'span',
+          { className: 'text-foreground font-semibold flex items-center gap-1 mb-0.5' },
+          '📍 ',
+          townLabel,
+          req.villageName ? ` · ${req.villageName}` : '',
+        ),
+        createElement(
+          'span',
+          { className: 'text-muted-foreground truncate max-w-[170px]' },
+          [req.area, req.sub_area].filter(Boolean).join(' · ') || req.address || '—',
+        ),
+      );
+    },
   },
   {
     key: 'category',

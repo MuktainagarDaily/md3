@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
 import { getGuestBookmarks, removeGuestBookmark } from '@/lib/guestBookmarks';
+import { Footer } from '@/components/shared/Footer';
 
 type SortKey = 'recent' | 'name' | 'open';
 
@@ -308,6 +309,8 @@ export default function SavedShops() {
           </>
         )}
       </main>
+
+      <Footer className="pb-20 sm:pb-12" />
 
       {/* Bulk action bar */}
       {selectMode && selected.size > 0 && (

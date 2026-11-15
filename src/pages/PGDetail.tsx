@@ -574,7 +574,7 @@ export default function PGDetail() {
         </div>
       </div>
 
-      <Footer />
+      <Footer className="pb-24 sm:pb-20" />
 
       <CityPickerModal open={cityPickerOpen} onOpenChange={setCityPickerOpen} />
     </div>

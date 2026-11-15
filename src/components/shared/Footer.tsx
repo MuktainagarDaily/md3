@@ -1,5 +1,5 @@
 import { useT } from '@/i18n';
-// import { ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 
 interface FooterProps {
   className?: string;
@@ -7,7 +7,7 @@ interface FooterProps {
 }
 
 export function Footer({ className = '', hideBorder = false }: FooterProps) {
-  const { t /*, locale */ } = useT();
+  const { t } = useT();
 
   return (
     <footer
@@ -18,40 +18,18 @@ export function Footer({ className = '', hideBorder = false }: FooterProps) {
     >
       <div className="max-w-lg mx-auto flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 leading-relaxed">
         <span>{t('home.footer')}</span>
-        {/* Temporarily hidden: "Built for Vibe Forge Hackathon" attribution
         <span className="hidden sm:inline text-muted-foreground/40" aria-hidden="true">
           •
         </span>
-        <span className="inline-flex items-center gap-1 text-muted-foreground">
-          {locale === 'mr' ? (
-            <>
-              <a
-                href="https://vibe-forge.in/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/70 hover:decoration-primary underline-offset-4 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
-              >
-                <span>{t('footer.hackathon')}</span>
-                <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
-              </a>
-              <span>{t('footer.builtFor')}</span>
-            </>
-          ) : (
-            <>
-              <span>{t('footer.builtFor')}</span>
-              <a
-                href="https://vibe-forge.in/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/70 hover:decoration-primary underline-offset-4 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
-              >
-                <span>{t('footer.hackathon')}</span>
-                <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
-              </a>
-            </>
-          )}
-        </span>
-        */}
+        <a
+          href="https://vibe-forge.in/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-foreground hover:text-primary transition-colors underline decoration-border/70 hover:decoration-primary underline-offset-4 inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-xs"
+        >
+          <span>Built for Vibe Forge by Harsh Jain</span>
+          <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" aria-hidden="true" />
+        </a>
       </div>
     </footer>
   );

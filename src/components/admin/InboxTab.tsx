@@ -3,10 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import {
   Loader2, Check, X, UserCog, Search, Plus, Trash2, Inbox as InboxIcon,
-  Mail, Users, ArrowRightLeft, ChevronDown, ChevronRight, Phone, Download,
+  Mail, Users, ArrowRightLeft, ChevronDown, ChevronRight, Phone, Download, MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { downloadCsv, townCsvFilename } from '@/lib/csvUtils';
+import { useCity } from '@/hooks/useCity';
+import { fetchVillagesForCity, fetchAllActiveVillages } from '@/lib/geo/geoService';
 import { RequestsTab } from './RequestsTab';
 import { EmptyState } from './_shared/EmptyState';
 import { ConfirmTapButton } from './_shared/ConfirmTapButton';
@@ -35,6 +37,7 @@ interface InboxTabProps {
 }
 
 export function InboxTab({ pendingRequests, pendingClaims, onShopCreated }: InboxTabProps) {
+  const { currentCity, allCities } = useCity();
   const [branch, setBranchState] = useState<Branch>(() => {
     const saved = sessionStorage.getItem(SS_KEY) as Branch | null;
     if (saved && ['requests','claims','owners','assign'].includes(saved)) return saved;
@@ -43,14 +46,74 @@ export function InboxTab({ pendingRequests, pendingClaims, onShopCreated }: Inbo
     return 'owners';
   });
 
+  const [cityFilter, setCityFilter] = useState<string>(() => currentCity?.slug || 'all');
+  const [villageFilter, setVillageFilter] = useState<string>('all');
+  const [areaFilter, setAreaFilter] = useState<string>('');
+
+  // Keep cityFilter synchronized if admin switches town from top header dropdown
+  useEffect(() => {
+    if (currentCity?.slug) {
+      setCityFilter(currentCity.slug);
+      setVillageFilter('all');
+      setAreaFilter('');
+    }
+  }, [currentCity?.slug]);
+
+  const selectedCityObj = useMemo(() => {
+    if (!cityFilter || cityFilter === 'all') return null;
+    return allCities.find((c) => c.slug === cityFilter || c.id === cityFilter) || null;
+  }, [allCities, cityFilter]);
+
+  const { data: cityVillages = [] } = useQuery({
+    queryKey: ['admin-inbox-city-villages', selectedCityObj?.id],
+    queryFn: () => (selectedCityObj ? fetchVillagesForCity(selectedCityObj.id) : Promise.resolve([])),
+    enabled: !!selectedCityObj?.id,
+    staleTime: 5 * 60_000,
+  });
+
+  const { data: allVillages = [] } = useQuery({
+    queryKey: ['geo-villages-all'],
+    queryFn: fetchAllActiveVillages,
+    staleTime: 5 * 60_000,
+  });
+
+  const cityNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    allCities.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [allCities]);
+
+  const villageNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    allVillages.forEach((v) => map.set(v.id, v.name));
+    return map;
+  }, [allVillages]);
+
   const setBranch = (b: Branch) => {
     setBranchState(b);
     sessionStorage.setItem(SS_KEY, b);
   };
 
+  const isGeoFiltered = cityFilter !== 'all' || villageFilter !== 'all' || !!areaFilter.trim();
+
+  const resetGeoFilters = () => {
+    setCityFilter('all');
+    setVillageFilter('all');
+    setAreaFilter('');
+  };
+
+  const geoScopeLabel = useMemo(() => {
+    if (cityFilter === 'all') return 'All Towns';
+    const cName = selectedCityObj?.name || cityFilter;
+    const vObj = cityVillages.find((v) => v.id === villageFilter);
+    const parts = [cName, vObj ? vObj.name : null, areaFilter.trim() ? `"${areaFilter.trim()}"` : null].filter(Boolean);
+    return parts.join(' · ');
+  }, [cityFilter, selectedCityObj, villageFilter, cityVillages, areaFilter]);
+
   return (
     <div>
-      <div className="flex gap-2 mb-4 overflow-x-auto pb-1 scrollbar-none -mx-3 sm:-mx-4 px-3 sm:px-4">
+      {/* ─── 1. Sub-navigation tabs (Requests, Claims, Owners, Assign) ─── */}
+      <div className="flex gap-2 mb-3 overflow-x-auto pb-1 scrollbar-none -mx-3 sm:-mx-4 px-3 sm:px-4">
         <SubBtn active={branch==='requests'} onClick={() => setBranch('requests')}
           icon={<Mail className="w-3.5 h-3.5" />} label="Requests" badge={pendingRequests} />
         <SubBtn active={branch==='claims'} onClick={() => setBranch('claims')}
@@ -61,10 +124,128 @@ export function InboxTab({ pendingRequests, pendingClaims, onShopCreated }: Inbo
           icon={<Plus className="w-3.5 h-3.5" />} label="Assign" />
       </div>
 
-      {branch === 'requests' && <RequestsTab onShopCreated={onShopCreated} />}
-      {branch === 'claims' && <PendingClaims />}
-      {branch === 'owners' && <OwnersGrouped />}
-      {branch === 'assign' && <DirectAssign />}
+      {/* ─── 2. Unified Geography Filter Bar ─── */}
+      <div className="bg-card rounded-xl border border-border p-2.5 mb-4 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          {/* Town / City Select */}
+          <div className="relative">
+            <MapPin className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+            <select
+              value={cityFilter}
+              onChange={(e) => {
+                setCityFilter(e.target.value);
+                setVillageFilter('all');
+                setAreaFilter('');
+              }}
+              className="pl-8 pr-7 h-9 rounded-lg border border-input bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-ring appearance-none cursor-pointer"
+              title="Filter by town/city"
+            >
+              <option value="all">All Towns</option>
+              {allCities.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Village / Ward Select */}
+          {cityVillages.length > 0 && (
+            <div className="relative">
+              <select
+                value={villageFilter}
+                onChange={(e) => {
+                  setVillageFilter(e.target.value);
+                  setAreaFilter('');
+                }}
+                className="px-2.5 pr-7 h-9 rounded-lg border border-input bg-background text-foreground text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-ring appearance-none cursor-pointer max-w-[170px]"
+                title="Filter by village/ward"
+              >
+                <option value="all">All Villages / Wards</option>
+                {cityVillages.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Area / Locality Search */}
+          <div className="relative flex-1 min-w-[130px] max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+            <input
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value)}
+              placeholder="Filter area / locality…"
+              className="w-full pl-8 pr-3 h-9 rounded-lg border border-input bg-background text-foreground text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+
+          {/* Reset button */}
+          {isGeoFiltered && (
+            <button
+              type="button"
+              onClick={resetGeoFilters}
+              className="inline-flex items-center gap-1 px-2.5 h-9 rounded-lg text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors border border-border"
+              title="Reset geography filters to All Towns"
+            >
+              <X className="w-3.5 h-3.5" />
+              Reset
+            </button>
+          )}
+        </div>
+
+        <div className="shrink-0 text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+          <span>Scope:</span>
+          <span className="font-semibold text-primary px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 max-w-[220px] truncate" title={geoScopeLabel}>
+            📍 {geoScopeLabel}
+          </span>
+        </div>
+      </div>
+
+      {/* ─── 3. Branch Content with Scoped Geography ─── */}
+      {branch === 'requests' && (
+        <RequestsTab
+          onShopCreated={onShopCreated}
+          cityFilter={cityFilter}
+          villageFilter={villageFilter}
+          areaFilter={areaFilter}
+          selectedCityObj={selectedCityObj}
+          cityNameById={cityNameById}
+          villageNameById={villageNameById}
+        />
+      )}
+      {branch === 'claims' && (
+        <PendingClaims
+          cityFilter={cityFilter}
+          villageFilter={villageFilter}
+          areaFilter={areaFilter}
+          selectedCityObj={selectedCityObj}
+          cityNameById={cityNameById}
+          villageNameById={villageNameById}
+        />
+      )}
+      {branch === 'owners' && (
+        <OwnersGrouped
+          cityFilter={cityFilter}
+          villageFilter={villageFilter}
+          areaFilter={areaFilter}
+          selectedCityObj={selectedCityObj}
+          cityNameById={cityNameById}
+          villageNameById={villageNameById}
+        />
+      )}
+      {branch === 'assign' && (
+        <DirectAssign
+          cityFilter={cityFilter}
+          villageFilter={villageFilter}
+          areaFilter={areaFilter}
+          selectedCityObj={selectedCityObj}
+          cityNameById={cityNameById}
+          villageNameById={villageNameById}
+        />
+      )}
     </div>
   );
 }
@@ -91,7 +272,23 @@ function SubBtn({
 }
 
 /* ─── Pending Claims (migrated to <ModerationQueue/>, Forge rec #12) ── */
-function PendingClaims() {
+interface GeoFilterProps {
+  cityFilter: string;
+  villageFilter: string;
+  areaFilter: string;
+  selectedCityObj?: any;
+  cityNameById: Map<string, string>;
+  villageNameById: Map<string, string>;
+}
+
+function PendingClaims({
+  cityFilter,
+  villageFilter,
+  areaFilter,
+  selectedCityObj,
+  cityNameById,
+  villageNameById,
+}: GeoFilterProps) {
   const qc = useQueryClient();
   const { data = [], isLoading } = useQuery({
     queryKey: ['admin-claims-pending'],
@@ -131,10 +328,10 @@ function PendingClaims() {
       const [{ data: profs }, { data: shops }, { data: schools }] = await Promise.all([
         supabase.from('profiles').select('id, full_name, phone').in('id', userIds),
         shopIds.length > 0
-          ? supabase.from('shops').select('id, name, phone, area, is_verified').in('id', shopIds)
+          ? supabase.from('shops').select('id, name, phone, area, sub_area, city_id, village_id, is_verified').in('id', shopIds)
           : Promise.resolve({ data: [] as any[] }),
         schoolIds.length > 0
-          ? (supabase.from('schools') as any).select('id, name, phone, area, is_verified, udise_aishe_code').in('id', schoolIds)
+          ? (supabase.from('schools') as any).select('id, name, phone, area, sub_area, city_id, village_id, is_verified, udise_aishe_code').in('id', schoolIds)
           : Promise.resolve({ data: [] as any[] }),
       ]);
 
@@ -145,15 +342,70 @@ function PendingClaims() {
       const schoolsById: Record<string, any> = {};
       (schools || []).forEach((s: any) => { schoolsById[s.id] = s; });
 
-      return combined.map((r: any) => ({
-        ...r,
-        profiles: profilesById[r.user_id] || null,
-        shops: r.shop_id ? (shopsById[r.shop_id] || null) : null,
-        schools: r.school_id ? (schoolsById[r.school_id] || null) : null,
-      })) as ClaimRow[];
+      return combined.map((r: any) => {
+        const target = r.shop_id ? (shopsById[r.shop_id] || null) : (schoolsById[r.school_id] || null);
+        const targetCityId = target?.city_id ?? null;
+        const targetVillageId = target?.village_id ?? null;
+        const targetCityName = (targetCityId && cityNameById?.get(targetCityId)) || (targetCityId ? null : 'Muktainagar');
+        const targetVillageName = (targetVillageId && villageNameById?.get(targetVillageId)) || null;
+
+        return {
+          ...r,
+          profiles: profilesById[r.user_id] || null,
+          shops: r.shop_id ? (shopsById[r.shop_id] || null) : null,
+          schools: r.school_id ? (schoolsById[r.school_id] || null) : null,
+          targetCityName,
+          targetVillageName,
+        };
+      }) as ClaimRow[];
     },
   });
   const [reviewing, setReviewing] = useState<ClaimRow | null>(null);
+
+  const filteredClaims = useMemo(() => {
+    return data
+      .filter((row) => {
+        const target = row.entity_kind === 'school' || !!row.school_id ? row.schools : row.shops;
+        const targetCityId = target?.city_id ?? null;
+        const targetVillageId = target?.village_id ?? null;
+        const targetArea = `${target?.area || ''} ${target?.sub_area || ''}`.toLowerCase();
+
+        // City filter
+        if (selectedCityObj) {
+          const isMuktai = selectedCityObj.slug === 'muktainagar';
+          if (isMuktai) {
+            if (targetCityId !== null && targetCityId !== selectedCityObj.id) return false;
+          } else {
+            if (targetCityId !== selectedCityObj.id) return false;
+          }
+        }
+
+        // Village filter
+        if (villageFilter && villageFilter !== 'all') {
+          if (targetVillageId !== villageFilter) return false;
+        }
+
+        // Area filter
+        if (areaFilter && areaFilter.trim()) {
+          const term = areaFilter.trim().toLowerCase();
+          if (!targetArea.includes(term)) return false;
+        }
+
+        return true;
+      })
+      .map((row) => {
+        const target = row.entity_kind === 'school' || !!row.school_id ? row.schools : row.shops;
+        const targetCityId = target?.city_id ?? null;
+        const targetVillageId = target?.village_id ?? null;
+        const targetCityName = (targetCityId && cityNameById?.get(targetCityId)) || (targetCityId ? null : 'Muktainagar');
+        const targetVillageName = (targetVillageId && villageNameById?.get(targetVillageId)) || null;
+        return {
+          ...row,
+          targetCityName,
+          targetVillageName,
+        };
+      });
+  }, [data, selectedCityObj, villageFilter, areaFilter, cityNameById, villageNameById]);
 
   const handleReject = async (row: ClaimRow) => {
     setReviewing(row);
@@ -174,12 +426,14 @@ function PendingClaims() {
   };
 
   const handleExportClaimsCsv = () => {
-    if (!data.length) {
-      toast.info('No pending claims to export');
+    if (!filteredClaims.length) {
+      toast.info('No pending claims in this scope to export');
       return;
     }
     const headers = [
       'Claim Type',
+      'Town / City',
+      'Village',
       'Listing Name',
       'Area',
       'Claimant Name',
@@ -192,12 +446,14 @@ function PendingClaims() {
       'Status',
       'Submitted At',
     ];
-    const csvRows = data.map((row) => {
+    const csvRows = filteredClaims.map((row) => {
       const isSchool = row.entity_kind === 'school' || !!row.school_id;
       const targetName = (isSchool ? row.schools?.name : row.shops?.name) || '';
       const targetArea = (isSchool ? row.schools?.area : row.shops?.area) || '';
       return [
         isSchool ? 'school' : 'shop',
+        row.targetCityName || 'Muktainagar',
+        row.targetVillageName || '',
         targetName,
         targetArea,
         row.profiles?.full_name || '',
@@ -211,7 +467,7 @@ function PendingClaims() {
         row.created_at,
       ];
     });
-    downloadCsv(townCsvFilename(null, 'pending-claims'), headers, csvRows);
+    downloadCsv(townCsvFilename(selectedCityObj?.slug || null, 'pending-claims'), headers, csvRows);
     toast.success(`Exported ${csvRows.length} claim${csvRows.length === 1 ? '' : 's'} to CSV`);
   };
 
@@ -219,13 +475,13 @@ function PendingClaims() {
     <>
       <ModerationQueue<ClaimRow>
         entity={ClaimEntity}
-        dataOverride={{ rows: data, isLoading }}
+        dataOverride={{ rows: filteredClaims, isLoading }}
         isPending={(r) => r.status === 'pending'}
         toolbarExtras={
           <button
             type="button"
             onClick={handleExportClaimsCsv}
-            disabled={!data.length}
+            disabled={!filteredClaims.length}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
@@ -261,7 +517,7 @@ function PendingClaims() {
           <EmptyState
             icon={<InboxIcon className="w-6 h-6" />}
             title="No pending claims"
-            hint="When shopkeepers or school principals request to claim a listing, they appear here."
+            hint="When shopkeepers or school principals request to claim a listing in this area, they appear here."
           />
         }
         skeletonRows={3}
@@ -280,33 +536,52 @@ function PendingClaims() {
 
 
 /* ─── Direct Assign ───────────────────────────────────────────────── */
-function DirectAssign() {
+function DirectAssign({
+  cityFilter,
+  villageFilter,
+  areaFilter,
+  selectedCityObj,
+  cityNameById,
+  villageNameById,
+}: GeoFilterProps) {
   const qc = useQueryClient();
   const [targetKind, setTargetKind] = useState<'shop' | 'school'>('shop');
   const [targetQ, setTargetQ] = useState('');
   const [userQ, setUserQ] = useState('');
   const [targetId, setTargetId] = useState<string | null>(null);
   const [pickedTargetLabel, setPickedTargetLabel] = useState<string>('');
+  const [pickedTargetLoc, setPickedTargetLoc] = useState<string>('');
   const [userId, setUserId] = useState<string | null>(null);
   const [roleTitle, setRoleTitle] = useState('Principal / Owner');
   const [busy, setBusy] = useState(false);
 
   const { data: candidates } = useQuery({
-    queryKey: ['admin-assign-search', targetKind, targetQ],
+    queryKey: ['admin-assign-search', targetKind, targetQ, selectedCityObj?.id || 'all', villageFilter, areaFilter],
     enabled: targetQ.length >= 2,
     queryFn: async () => {
-      if (targetKind === 'school') {
-        const { data } = await (supabase.from('schools') as any)
-          .select('id, name, area')
-          .ilike('name', `%${targetQ}%`)
-          .limit(8);
-        return data || [];
+      const table = targetKind === 'school' ? 'schools' : 'shops';
+      let q = (supabase.from(table as any) as any)
+        .select('id, name, area, sub_area, city_id, village_id')
+        .ilike('name', `%${targetQ}%`);
+
+      if (selectedCityObj) {
+        const isMuktai = selectedCityObj.slug === 'muktainagar';
+        if (isMuktai) {
+          q = q.or(`city_id.eq.${selectedCityObj.id},city_id.is.null`);
+        } else {
+          q = q.eq('city_id', selectedCityObj.id);
+        }
       }
-      const { data } = await supabase
-        .from('shops')
-        .select('id, name, area')
-        .ilike('name', `%${targetQ}%`)
-        .limit(8);
+
+      if (villageFilter && villageFilter !== 'all') {
+        q = q.eq('village_id', villageFilter);
+      }
+
+      if (areaFilter && areaFilter.trim()) {
+        q = q.ilike('area', `%${areaFilter.trim()}%`);
+      }
+
+      const { data } = await q.limit(10);
       return data || [];
     },
   });
@@ -342,6 +617,7 @@ function DirectAssign() {
     toast.success(targetKind === 'school' ? 'Institute assigned to user.' : 'Shop assigned to user.');
     setTargetId(null);
     setPickedTargetLabel('');
+    setPickedTargetLoc('');
     setUserId(null);
     setTargetQ('');
     setUserQ('');
@@ -363,7 +639,7 @@ function DirectAssign() {
           <div className="inline-flex flex-wrap rounded-lg border border-border bg-muted/40 p-0.5 text-xs font-semibold max-w-full">
             <button
               type="button"
-              onClick={() => { setTargetKind('shop'); setTargetId(null); setTargetQ(''); }}
+              onClick={() => { setTargetKind('shop'); setTargetId(null); setPickedTargetLabel(''); setPickedTargetLoc(''); setTargetQ(''); }}
               className={`px-2.5 py-1 rounded-md inline-flex items-center gap-1 transition-colors ${
                 targetKind === 'shop' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
@@ -372,7 +648,7 @@ function DirectAssign() {
             </button>
             <button
               type="button"
-              onClick={() => { setTargetKind('school'); setTargetId(null); setTargetQ(''); }}
+              onClick={() => { setTargetKind('school'); setTargetId(null); setPickedTargetLabel(''); setPickedTargetLoc(''); setTargetQ(''); }}
               className={`px-2.5 py-1 rounded-md inline-flex items-center gap-1 transition-colors ${
                 targetKind === 'school' ? 'bg-purple-600 text-white' : 'text-muted-foreground hover:text-foreground'
               }`}
@@ -384,10 +660,21 @@ function DirectAssign() {
 
         {targetId ? (
           <div className="flex items-center justify-between bg-muted rounded-lg px-3 py-2">
-            <span className="text-sm font-semibold text-foreground">
-              {pickedTargetLabel || candidates?.find((s: any) => s.id === targetId)?.name || targetId}
-            </span>
-            <button onClick={() => { setTargetId(null); setPickedTargetLabel(''); }} className="text-xs text-muted-foreground">
+            <div className="min-w-0">
+              <span className="text-sm font-semibold text-foreground block truncate">
+                {pickedTargetLabel || targetId}
+              </span>
+              {pickedTargetLoc && (
+                <span className="text-[11px] text-muted-foreground block truncate">
+                  📍 {pickedTargetLoc}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => { setTargetId(null); setPickedTargetLabel(''); setPickedTargetLoc(''); }}
+              className="text-xs text-muted-foreground hover:text-foreground shrink-0 ml-2"
+            >
               Change
             </button>
           </div>
@@ -404,17 +691,39 @@ function DirectAssign() {
             </div>
             {candidates && candidates.length > 0 && (
               <div className="mt-2 space-y-1 max-h-48 overflow-y-auto">
-                {candidates.map((s: any) => (
-                  <button
-                    key={s.id}
-                    onClick={() => { setTargetId(s.id); setPickedTargetLabel(s.name); }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-muted text-sm"
-                  >
-                    <span className="font-semibold text-foreground">{s.name}</span>
-                    <span className="text-muted-foreground"> · {s.area ?? '—'}</span>
-                  </button>
-                ))}
+                {candidates.map((s: any) => {
+                  const cName = (s.city_id && cityNameById?.get(s.city_id)) || (s.city_id ? null : 'Muktainagar');
+                  const vName = (s.village_id && villageNameById?.get(s.village_id)) || null;
+                  const locStr = [cName, vName, s.area, s.sub_area].filter(Boolean).join(' · ');
+
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setTargetId(s.id);
+                        setPickedTargetLabel(s.name);
+                        setPickedTargetLoc(locStr);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-muted text-sm transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground truncate">{s.name}</span>
+                        {locStr && (
+                          <span className="text-[11px] font-medium text-primary shrink-0">
+                            📍 {locStr}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
+            )}
+            {candidates && candidates.length === 0 && targetQ.length >= 2 && (
+              <p className="text-xs text-muted-foreground mt-2">
+                No {targetKind === 'school' ? 'institutes' : 'shops'} found matching "{targetQ}" in this scope.
+              </p>
             )}
           </>
         )}
@@ -485,8 +794,16 @@ type OwnerRow = {
   user_id: string;
   assigned_at: string;
   role_title?: string | null;
-  target: { name: string; area: string | null } | null;
+  target: {
+    name: string;
+    area: string | null;
+    sub_area?: string | null;
+    city_id?: string | null;
+    village_id?: string | null;
+  } | null;
   profiles: { full_name: string | null; phone: string | null } | null;
+  cityName?: string | null;
+  villageName?: string | null;
 };
 type Group = {
   user_id: string;
@@ -495,7 +812,14 @@ type Group = {
   items: OwnerRow[];
 };
 
-function OwnersGrouped() {
+function OwnersGrouped({
+  cityFilter,
+  villageFilter,
+  areaFilter,
+  selectedCityObj,
+  cityNameById,
+  villageNameById,
+}: GeoFilterProps) {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -537,10 +861,10 @@ function OwnersGrouped() {
       const [{ data: profs }, { data: shops }, { data: schools }] = await Promise.all([
         supabase.from('profiles').select('id, full_name, phone').in('id', userIds),
         shopIds.length > 0
-          ? supabase.from('shops').select('id, name, area').in('id', shopIds)
+          ? supabase.from('shops').select('id, name, area, sub_area, city_id, village_id').in('id', shopIds)
           : Promise.resolve({ data: [] as any[] }),
         schoolIds.length > 0
-          ? (supabase.from('schools') as any).select('id, name, area').in('id', schoolIds)
+          ? (supabase.from('schools') as any).select('id, name, area, sub_area, city_id, village_id').in('id', schoolIds)
           : Promise.resolve({ data: [] as any[] }),
       ]);
 
@@ -551,26 +875,40 @@ function OwnersGrouped() {
       const schoolsById: Record<string, any> = {};
       (schools || []).forEach((s: any) => { schoolsById[s.id] = s; });
 
-      const mappedShops: OwnerRow[] = shopOwnerRows.map((r: any) => ({
-        id: r.id,
-        entity_kind: 'shop',
-        target_id: r.shop_id,
-        user_id: r.user_id,
-        assigned_at: r.assigned_at,
-        profiles: profilesById[r.user_id] || null,
-        target: shopsById[r.shop_id] || null,
-      }));
+      const mappedShops: OwnerRow[] = shopOwnerRows.map((r: any) => {
+        const target = shopsById[r.shop_id] || null;
+        const cityName = (target?.city_id && cityNameById?.get(target.city_id)) || (target?.city_id ? null : 'Muktainagar');
+        const villageName = (target?.village_id && villageNameById?.get(target.village_id)) || null;
+        return {
+          id: r.id,
+          entity_kind: 'shop',
+          target_id: r.shop_id,
+          user_id: r.user_id,
+          assigned_at: r.assigned_at,
+          profiles: profilesById[r.user_id] || null,
+          target,
+          cityName,
+          villageName,
+        };
+      });
 
-      const mappedSchools: OwnerRow[] = schoolOwnerRows.map((r: any) => ({
-        id: r.id,
-        entity_kind: 'school',
-        target_id: r.school_id,
-        user_id: r.user_id,
-        assigned_at: r.assigned_at,
-        role_title: r.role_title ?? null,
-        profiles: profilesById[r.user_id] || null,
-        target: schoolsById[r.school_id] || null,
-      }));
+      const mappedSchools: OwnerRow[] = schoolOwnerRows.map((r: any) => {
+        const target = schoolsById[r.school_id] || null;
+        const cityName = (target?.city_id && cityNameById?.get(target.city_id)) || (target?.city_id ? null : 'Muktainagar');
+        const villageName = (target?.village_id && villageNameById?.get(target.village_id)) || null;
+        return {
+          id: r.id,
+          entity_kind: 'school',
+          target_id: r.school_id,
+          user_id: r.user_id,
+          assigned_at: r.assigned_at,
+          role_title: r.role_title ?? null,
+          profiles: profilesById[r.user_id] || null,
+          target,
+          cityName,
+          villageName,
+        };
+      });
 
       return [...mappedSchools, ...mappedShops].sort(
         (a, b) => new Date(b.assigned_at).getTime() - new Date(a.assigned_at).getTime(),
@@ -580,8 +918,45 @@ function OwnersGrouped() {
 
   const groups = useMemo<Group[]>(() => {
     if (!data) return [];
+
+    // 1. Filter raw items by geography and resolve fresh city/village names
+    const geoFiltered: OwnerRow[] = [];
+    for (const raw of data) {
+      const targetCityId = raw.target?.city_id ?? null;
+      const targetVillageId = raw.target?.village_id ?? null;
+      const targetArea = `${raw.target?.area || ''} ${raw.target?.sub_area || ''}`.toLowerCase();
+
+      if (selectedCityObj) {
+        const isMuktai = selectedCityObj.slug === 'muktainagar';
+        if (isMuktai) {
+          if (targetCityId !== null && targetCityId !== selectedCityObj.id) continue;
+        } else {
+          if (targetCityId !== selectedCityObj.id) continue;
+        }
+      }
+
+      if (villageFilter && villageFilter !== 'all') {
+        if (targetVillageId !== villageFilter) continue;
+      }
+
+      if (areaFilter && areaFilter.trim()) {
+        const term = areaFilter.trim().toLowerCase();
+        if (!targetArea.includes(term)) continue;
+      }
+
+      const cityName = (targetCityId && cityNameById?.get(targetCityId)) || (targetCityId ? null : 'Muktainagar');
+      const villageName = (targetVillageId && villageNameById?.get(targetVillageId)) || null;
+
+      geoFiltered.push({
+        ...raw,
+        cityName,
+        villageName,
+      });
+    }
+
+    // 2. Group by user_id
     const map = new Map<string, Group>();
-    for (const r of data) {
+    for (const r of geoFiltered) {
       if (!map.has(r.user_id)) {
         map.set(r.user_id, {
           user_id: r.user_id,
@@ -593,6 +968,8 @@ function OwnersGrouped() {
       map.get(r.user_id)!.items.push(r);
     }
     let arr = Array.from(map.values()).sort((a, b) => a.full_name.localeCompare(b.full_name));
+
+    // 3. Text query filter
     const needle = q.trim().toLowerCase();
     if (needle) {
       arr = arr.filter((g) =>
@@ -602,7 +979,7 @@ function OwnersGrouped() {
       );
     }
     return arr;
-  }, [data, q]);
+  }, [data, q, selectedCityObj, villageFilter, areaFilter, cityNameById, villageNameById]);
 
   // Expand all groups by default once data loads.
   useEffect(() => {
@@ -648,12 +1025,14 @@ function OwnersGrouped() {
   const handleExportOwnersCsv = () => {
     const flatRows = groups.flatMap((g) => g.items.map((row) => ({ group: g, row })));
     if (!flatRows.length) {
-      toast.info('No matching owners to export');
+      toast.info('No matching owners to export in this geographical scope');
       return;
     }
     const headers = [
       'Owner Name',
       'Owner Phone',
+      'Town / City',
+      'Village',
       'Listing Type',
       'Listing Name',
       'Area',
@@ -663,13 +1042,15 @@ function OwnersGrouped() {
     const csvRows = flatRows.map(({ group, row }) => [
       group.full_name,
       group.phone || '',
+      row.cityName || 'Muktainagar',
+      row.villageName || '',
       row.entity_kind === 'school' ? 'institute' : 'shop',
       row.target?.name || '',
-      row.target?.area || '',
+      [row.target?.area, row.target?.sub_area].filter(Boolean).join(', '),
       row.role_title || (row.entity_kind === 'school' ? 'Principal / Owner' : 'Shop Owner'),
       row.assigned_at,
     ]);
-    downloadCsv(townCsvFilename(null, 'assigned-owners'), headers, csvRows);
+    downloadCsv(townCsvFilename(selectedCityObj?.slug || null, 'assigned-owners'), headers, csvRows);
     toast.success(`Exported ${csvRows.length} owner assignment${csvRows.length === 1 ? '' : 's'} to CSV`);
   };
 
@@ -696,7 +1077,7 @@ function OwnersGrouped() {
       {groups.length === 0 ? (
         <EmptyState
           icon={<Search className="w-6 h-6" />}
-          title={`No owners match "${q}"`}
+          title={`No owners match "${q || 'the current geography filter'}"`}
         />
       ) : (
         <div className="space-y-3">
@@ -744,9 +1125,12 @@ function OwnersGrouped() {
                                 {isSchool ? 'Institute' : 'Shop'}
                               </span>
                               <p className="text-sm font-semibold text-foreground truncate">{row.target?.name ?? '—'}</p>
+                              <span className="text-[11px] font-medium text-primary shrink-0">
+                                📍 {[row.cityName || 'Muktainagar', row.villageName].filter(Boolean).join(' · ')}
+                              </span>
                             </div>
                             <p className="text-[11px] text-muted-foreground truncate">
-                              {row.target?.area ?? '—'}
+                              {[row.target?.area, row.target?.sub_area].filter(Boolean).join(', ') || '—'}
                               {row.role_title ? ` · ${row.role_title}` : ''}
                             </p>
                           </div>

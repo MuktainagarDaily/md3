@@ -219,9 +219,16 @@ export function ClaimReviewModal({ claim, onClose, onChanged }: Props) {
               {isSchool ? 'Institute on record' : 'Shop on record'}
             </h4>
             <p className="font-bold text-foreground text-sm leading-tight break-words">{target?.name ?? '—'}</p>
-            {target?.area && (
-              <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                <MapPin className="w-3 h-3" /> {target.area}
+            {((claim as any).targetCityName || target?.area) && (
+              <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1 flex-wrap">
+                <MapPin className="w-3 h-3 shrink-0" />
+                {(claim as any).targetCityName && (
+                  <span className="font-semibold text-foreground">
+                    {(claim as any).targetCityName}
+                    {(claim as any).targetVillageName ? ` · ${(claim as any).targetVillageName}` : ''}
+                  </span>
+                )}
+                {target?.area && <span>{(claim as any).targetCityName ? `· ${target.area}` : target.area}</span>}
               </p>
             )}
             <div className="mt-2 space-y-1 text-xs">

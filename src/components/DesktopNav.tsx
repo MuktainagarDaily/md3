@@ -23,36 +23,42 @@ export function DesktopNav({ variant = 'default', className = '' }: DesktopNavPr
     {
       to: `/${citySlug}`,
       label: isMr ? 'मुख्य' : 'Home',
+      shortLabel: isMr ? 'मुख्य' : 'Home',
       icon: Home,
       isActive: path === `/${citySlug}` || path === '/',
     },
     {
       to: `/${citySlug}/shops`,
       label: isMr ? 'दुकाने' : 'Shops',
+      shortLabel: isMr ? 'दुकाने' : 'Shops',
       icon: Store,
       isActive: path.startsWith(`/${citySlug}/shops`),
     },
     {
       to: `/${citySlug}/mess`,
       label: isMr ? 'मेस व भोजनालय' : 'Food & Mess',
+      shortLabel: isMr ? 'मेस' : 'Mess',
       icon: UtensilsCrossed,
       isActive: path.startsWith(`/${citySlug}/mess`),
     },
     {
       to: `/${citySlug}/pg`,
       label: isMr ? 'पीजी व खोल्या' : 'PG & Rooms',
+      shortLabel: isMr ? 'पीजी' : 'PG',
       icon: Bed,
       isActive: path.startsWith(`/${citySlug}/pg`),
     },
     {
       to: `/${citySlug}/bus-timetable`,
       label: isMr ? 'बस वेळापत्रक' : 'Bus Timetable',
+      shortLabel: isMr ? 'बस' : 'Bus',
       icon: Bus,
       isActive: path.startsWith(`/${citySlug}/bus-timetable`),
     },
     {
       to: `/${citySlug}/services`,
       label: isMr ? 'नागरी सेवा' : 'Civic Services',
+      shortLabel: isMr ? 'सेवा' : 'Services',
       icon: Landmark,
       isActive: path.startsWith(`/${citySlug}/services`),
     },
@@ -61,7 +67,7 @@ export function DesktopNav({ variant = 'default', className = '' }: DesktopNavPr
   const isPrimary = variant === 'primary';
 
   return (
-    <nav className={`hidden lg:flex items-center gap-0.5 xl:gap-1.5 min-w-0 ${className}`} aria-label="Desktop Navigation">
+    <nav className={`hidden lg:flex items-center gap-0.5 xl:gap-1.5 min-w-0 max-w-full overflow-x-auto no-scrollbar shrink ${className}`} aria-label="Desktop Navigation">
       {navItems.map((item) => {
         const Icon = item.icon;
         const active = item.isActive;
@@ -82,10 +88,12 @@ export function DesktopNav({ variant = 'default', className = '' }: DesktopNavPr
             key={item.to}
             type="button"
             onClick={() => navigate(item.to)}
-            className={`inline-flex items-center gap-1.5 px-2 xl:px-3 py-1.5 rounded-xl text-xs xl:text-sm transition-all duration-150 cursor-pointer active:scale-95 shrink-0 ${styleClasses}`}
+            title={item.label}
+            className={`inline-flex items-center gap-1 xl:gap-1.5 px-1.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-sm transition-all duration-150 cursor-pointer active:scale-95 shrink-0 ${styleClasses}`}
           >
             <Icon className="w-3.5 h-3.5 xl:w-4 xl:h-4 shrink-0" />
-            <span className="whitespace-nowrap">{item.label}</span>
+            <span className="hidden xl:inline whitespace-nowrap">{item.label}</span>
+            <span className="xl:hidden whitespace-nowrap">{item.shortLabel}</span>
           </button>
         );
       })}
