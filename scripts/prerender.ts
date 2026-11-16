@@ -17,7 +17,7 @@ import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 
 const BASE_URL = process.env.VITE_SITE_URL || 'https://apnatownn.lovable.app';
-const SITE_NAME = 'Muktainagar Daily';
+const SITE_NAME = 'ApnaTown';
 const DEFAULT_DESCRIPTION =
   'Find local shops and services in Muktainagar. Your hyperlocal business directory — grocery, medical, restaurants and more.';
 const DEFAULT_IMAGE = `${BASE_URL}/og-image.png`;
@@ -149,7 +149,7 @@ async function main() {
 
   // --- Home ---------------------------------------------------------------
   const homeMeta = {
-    title: 'Muktainagar Daily — Local Business Directory',
+    title: 'ApnaTown — Your town. Everything local.',
     description: DEFAULT_DESCRIPTION,
     path: '/',
     jsonLd: [
@@ -184,7 +184,7 @@ async function main() {
 
   // --- /shops -------------------------------------------------------------
   const shopsMeta = {
-    title: 'All Shops in Muktainagar — Muktainagar Daily',
+    title: 'All Shops in Muktainagar — ApnaTown',
     description:
       'Browse all local shops and services in Muktainagar. Filter by category, area, and open now.',
     path: '/shops',
@@ -218,7 +218,7 @@ async function main() {
   for (const s of shops) {
     const seg = s.slug || s.id;
     const where = [s.area, s.sub_area].filter(Boolean).join(', ');
-    const title = `${s.name}${where ? ` — ${where}` : ''} | Muktainagar Daily`;
+    const title = `${s.name}${where ? ` — ${where}` : ''} | ApnaTown`;
     const description =
       s.description?.slice(0, 155) ||
       `Contact ${s.name}${where ? ` in ${where}` : ''}, Muktainagar. Phone, WhatsApp, hours and directions.`;

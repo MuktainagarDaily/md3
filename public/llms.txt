@@ -1,8 +1,8 @@
-# Muktainagar Daily
+# ApnaTown
 
 > Hyperlocal business directory for Muktainagar, Jalgaon District, Maharashtra. Discover local shops and services with categories, areas, hours, phone, WhatsApp, and Google Maps directions.
 
-Muktainagar Daily helps residents and visitors quickly find local shops — grocery, medical, restaurants, electronics, clothing, hardware, bakery, dairy, stationery, services, and more. Listings include open/closed status, area and address, phone/WhatsApp contact, and shop hours.
+ApnaTown helps residents and visitors quickly find local shops — grocery, medical, restaurants, electronics, clothing, hardware, bakery, dairy, stationery, services, and more. Listings include open/closed status, area and address, phone/WhatsApp contact, and shop hours.
 
 ## Pages
 

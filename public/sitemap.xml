@@ -222,6 +222,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://apnatownn.lovable.app/muktainagar/shop/gurukrupa-boys-hostel-parandwadi</loc>
+    <lastmod>2026-11-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shop/santosh-electronics-and-sound-system</loc>
     <lastmod>2026-10-24</lastmod>
     <changefreq>weekly</changefreq>
@@ -230,12 +236,6 @@
   <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shop/samarth-digital-photo-studio</loc>
     <lastmod>2026-10-24</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://apnatownn.lovable.app/muktainagar/shop/dev-test-shop</loc>
-    <lastmod>2026-11-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -385,12 +385,6 @@
   </url>
   <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shop/careplus-pharmacy-parandwadi-parandwadi</loc>
-    <lastmod>2026-11-07</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://apnatownn.lovable.app/muktainagar/shop/hotel-visawa-family-restaurant-parandwadi</loc>
     <lastmod>2026-11-07</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -786,12 +780,6 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://apnatownn.lovable.app/muktainagar/shop/annapurna-pure-veg-mess-parandwadi</loc>
-    <lastmod>2026-11-09</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shop/highway-heavy-auto-parts-grease-parandwadi</loc>
     <lastmod>2026-11-07</lastmod>
     <changefreq>weekly</changefreq>
@@ -805,12 +793,6 @@
   </url>
   <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shop/classic-car-ac-gas-charging-parandwadi</loc>
-    <lastmod>2026-11-07</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://apnatownn.lovable.app/muktainagar/shop/shetkari-fresh-veggies-fruits-parandwadi</loc>
     <lastmod>2026-11-07</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -836,18 +818,6 @@
   <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shop/hinjewadi-green-cart-produce-parandwadi</loc>
     <lastmod>2026-11-07</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://apnatownn.lovable.app/muktainagar/shop/gurukrupa-boys-hostel-parandwadi</loc>
-    <lastmod>2026-11-09</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://apnatownn.lovable.app/muktainagar/shop/saikrupa-girls-pg-parandwadi</loc>
-    <lastmod>2026-11-09</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -896,6 +866,12 @@
   <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shop/chaat-chaska-pani-puri-center-parandwadi</loc>
     <lastmod>2026-11-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apnatownn.lovable.app/muktainagar/shop/annapurna-pure-veg-mess-parandwadi</loc>
+    <lastmod>2026-11-12</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -954,6 +930,24 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://apnatownn.lovable.app/muktainagar/shop/hotel-visawa-family-restaurant-parandwadi</loc>
+    <lastmod>2026-11-12</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apnatownn.lovable.app/muktainagar/shop/saikrupa-girls-pg-parandwadi</loc>
+    <lastmod>2026-11-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://apnatownn.lovable.app/muktainagar/shop/shetkari-fresh-veggies-fruits-parandwadi</loc>
+    <lastmod>2026-11-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shops?category=Medical</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
@@ -965,11 +959,6 @@
   </url>
   <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shops?category=Clothing</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://apnatownn.lovable.app/muktainagar/shops?category=Hardware</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -1030,6 +1019,11 @@
   </url>
   <url>
     <loc>https://apnatownn.lovable.app/muktainagar/shops?category=PG%20%26%20Hostels</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://apnatownn.lovable.app/muktainagar/shops?category=Hardware</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
   </url>
