@@ -1,4 +1,11 @@
-import type { LocalNewsItem, NewsCategory, NewsLanguage, NewsSource } from './newsTypes';
+import {
+  RECENT_NEWS_MAX_AGE_DAYS,
+  type LocalNewsItem,
+  type NewsCategory,
+  type NewsDateRange,
+  type NewsLanguage,
+  type NewsSource,
+} from './newsTypes';
 
 const MONTH_MAP: Record<string, number> = {
   jan: 0,
@@ -167,6 +174,66 @@ export function fromDatetimeLocalValue(localValue: string): string {
     Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), 0) -
     5.5 * 60 * 60 * 1000;
   return new Date(utcMs).toISOString();
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export function getNewsRecencyInfo(
+  iso: string,
+  locale: 'en' | 'mr' = 'en',
+  referenceNow = new Date(),
+  recentMaxDays = RECENT_NEWS_MAX_AGE_DAYS,
+): {
+  isRecent: boolean;
+  isArchive: boolean;
+  ageDays: number | null;
+  archiveBadgeLabel: string | null;
+} {
+  const pubMs = new Date(iso).getTime();
+  if (Number.isNaN(pubMs)) {
+    return { isRecent: false, isArchive: true, ageDays: null, archiveBadgeLabel: locale === 'mr' ? 'जुनी बातमी' : 'Archive' };
+  }
+
+  const diffMs = Math.max(0, referenceNow.getTime() - pubMs);
+  const ageDays = Math.floor(diffMs / MS_PER_DAY);
+  const isArchive = diffMs > recentMaxDays * MS_PER_DAY;
+  return {
+    isRecent: !isArchive,
+    isArchive,
+    ageDays,
+    archiveBadgeLabel: isArchive
+      ? locale === 'mr'
+        ? `जुनी बातमी · ${ageDays} दिवसांपूर्वी`
+        : `Older · ${ageDays}d ago`
+      : null,
+  };
+}
+
+export function filterNewsByDateRange(
+  items: LocalNewsItem[],
+  range?: NewsDateRange,
+  referenceNow = new Date(),
+): LocalNewsItem[] {
+  if (!range || range === 'all') return items;
+
+  const nowMs = referenceNow.getTime();
+  const maxFutureMs = nowMs + MS_PER_DAY;
+  const todayIstKey = getISTDateKey(referenceNow);
+
+  if (range === 'today') {
+    return items.filter((item) => {
+      const pubMs = new Date(item.published_at).getTime();
+      if (Number.isNaN(pubMs) || pubMs > maxFutureMs) return false;
+      return getISTDateKey(item.published_at) === todayIstKey;
+    });
+  }
+
+  const cutoffMs = range === '7d' ? 7 * MS_PER_DAY : 30 * MS_PER_DAY;
+  return items.filter((item) => {
+    const pubMs = new Date(item.published_at).getTime();
+    if (Number.isNaN(pubMs) || pubMs > maxFutureMs) return false;
+    return nowMs - pubMs <= cutoffMs;
+  });
 }
 
 export function decodeHtmlEntities(input: string): string {

@@ -21,7 +21,7 @@ import {
 import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
 import { fetchMessesForCity, getTodayDateString, getMessServingStatus, isSundaySpecialActive } from '@/lib/living/livingService';
-import { type MessWithDetails, getEstablishmentCategory } from '@/lib/living/livingTypes';
+import { type MessWithDetails, getEstablishmentCategory, getMenuDateBadgeInfo } from '@/lib/living/livingTypes';
 import { CityPickerModal } from '@/components/shared/CityPickerModal';
 import { Footer } from '@/components/shared/Footer';
 import { BannerSlot } from '@/components/banners/BannerSlot';
@@ -446,7 +446,7 @@ export default function Mess() {
 
 interface MessCardItemProps {
   mess: MessWithDetails;
-  locale: string;
+  locale: 'en' | 'mr';
   currentCitySlug: string;
   currentVillage?: DemoDetectableVillage | null;
   townBrand: string;
@@ -466,7 +466,7 @@ function MessCardItem({
   const displayName = locale === 'mr' && mess.name_mr ? mess.name_mr : mess.name;
   const hasTodayMenu = !!mess.today_menu;
   const activeMenu = mess.today_menu || mess.latest_menu;
-  const isYesterday = !hasTodayMenu && !!mess.latest_menu;
+  const menuDateInfo = getMenuDateBadgeInfo(activeMenu?.menu_date, locale);
   const profile = mess.mess_profile;
   const phone = mess.phone || mess.whatsapp;
   const menuItems = mess.menu_items || [];
@@ -727,29 +727,40 @@ function MessCardItem({
               <div
                 className={cn(
                   'p-3 rounded-xl border transition-all',
-                  hasTodayMenu
+                  menuDateInfo.isToday
                     ? 'bg-emerald-500/5 border-emerald-500/30'
+                    : menuDateInfo.isOlderThanYesterday
+                    ? 'bg-rose-500/5 border-rose-500/30'
                     : 'bg-amber-500/5 border-amber-500/30'
                 )}
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded-md',
-                      hasTodayMenu ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'
-                    )}
-                  >
-                    <span>{hasTodayMenu ? '🟢' : '🟠'}</span>
-                    <span>
-                      {hasTodayMenu
-                        ? locale === 'mr'
-                          ? 'आजचा मेनू (Today)'
-                          : "Today's Menu"
-                        : locale === 'mr'
-                        ? 'कालचा मेनू (Yesterday)'
-                        : "Yesterday's Menu"}
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded-md',
+                        menuDateInfo.isToday
+                          ? 'bg-emerald-500 text-white'
+                          : menuDateInfo.isOlderThanYesterday
+                          ? 'bg-slate-600 text-white dark:bg-slate-700'
+                          : 'bg-amber-500 text-white'
+                      )}
+                    >
+                      <span>{menuDateInfo.isToday ? '🟢' : menuDateInfo.isOlderThanYesterday ? '🗓️' : '🟠'}</span>
+                      <span>{menuDateInfo.badgeLabel}</span>
                     </span>
-                  </span>
+                    {menuDateInfo.staleFlagLabel && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                        <AlertCircle className="w-3 h-3 shrink-0" />
+                        <span>{menuDateInfo.staleFlagLabel}</span>
+                      </span>
+                    )}
+                    {!menuDateInfo.isOlderThanYesterday && menuDateInfo.formattedDate && (
+                      <span className="text-[10px] font-medium text-muted-foreground">
+                        {menuDateInfo.formattedDate}
+                      </span>
+                    )}
+                  </div>
 
                   {activeMenu.special_tag && (
                     <span className="text-[10px] font-semibold text-primary truncate max-w-[140px]">
@@ -792,11 +803,14 @@ function MessCardItem({
                   </div>
                 )}
 
-                {isYesterday && (
-                  <p className="text-[10px] text-muted-foreground mt-2 italic">
-                    {locale === 'mr'
-                      ? '* आजचा स्पेशल मेनू विचारण्यासाठी कृपया कॉल करा.'
-                      : '* Please call to confirm today’s menu specials.'}
+                {menuDateInfo.confirmNote && (
+                  <p className={cn(
+                    'text-[10px] mt-2 italic',
+                    menuDateInfo.isOlderThanYesterday
+                      ? 'text-rose-700 dark:text-rose-300 font-medium'
+                      : 'text-muted-foreground'
+                  )}>
+                    {menuDateInfo.confirmNote}
                   </p>
                 )}
               </div>

@@ -13,6 +13,9 @@ export type NewsSourceType = 'rss' | 'webpage';
 
 export type NewsDateRange = 'all' | 'today' | '7d' | '30d';
 
+export const RECENT_NEWS_MAX_AGE_DAYS = 7;
+export const DEFAULT_LOCAL_NEWS_DATE_RANGE: NewsDateRange = '7d';
+
 export interface NewsSource {
   id: string;
   city_id: string;

@@ -5,9 +5,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  filterNewsByDateRange,
   formatNewsDateIST,
   fromDatetimeLocalValue,
   getNewsDateGroupLabel,
+  getNewsRecencyInfo,
   inferNewsCategory,
   parseHtmlArticleMeta,
   parseHtmlNewsDocument,
@@ -18,7 +20,11 @@ import {
 import { ADMIN_NAV, findActive } from '@/components/admin/layout/adminNav';
 import LocalNews from '@/pages/LocalNews';
 import { LocalNewsTab } from '@/components/admin/LocalNewsTab';
-import type { LocalNewsItem, NewsSource } from '@/lib/news/newsTypes';
+import {
+  DEFAULT_LOCAL_NEWS_DATE_RANGE,
+  type LocalNewsItem,
+  type NewsSource,
+} from '@/lib/news/newsTypes';
 
 const {
   mockFetchLocalNewsForCity,
@@ -411,5 +417,73 @@ describe('Admin Nav & Local News UI', () => {
     // Open Publish Article modal
     fireEvent.click(screen.getByRole('button', { name: /Publish Article/i }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('defaults LocalNews to recent 7d articles, hides old pinned/regular headlines by default, and flags Archive items when viewed', async () => {
+    expect(DEFAULT_LOCAL_NEWS_DATE_RANGE).toBe('7d');
+
+    const now = new Date();
+    const fortyFiveDaysAgo = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000);
+    const mixed: LocalNewsItem[] = [
+      ...makeSampleNews(),
+      {
+        id: 'news-old-pinned',
+        city_id: CITY_MUKTAINAGAR.id,
+        source_id: 'src-1',
+        title: 'Old 45-day-old pinned landslide headline',
+        title_mr: null,
+        summary: 'Historical incident from months ago.',
+        summary_mr: null,
+        category: 'local',
+        language: 'en',
+        source_name: 'Old Archive Press',
+        source_url: 'https://example.com/old-story',
+        image_url: null,
+        published_at: fortyFiveDaysAgo.toISOString(),
+        scraped_at: fortyFiveDaysAgo.toISOString(),
+        is_pinned: true,
+        is_active: true,
+      },
+    ];
+
+    // Unit filter check
+    const recentOnly = filterNewsByDateRange(mixed, '7d', now);
+    expect(recentOnly.map((i) => i.id)).toEqual(['news-1', 'news-2']);
+    expect(getNewsRecencyInfo(fortyFiveDaysAgo.toISOString(), 'en', now)).toMatchObject({
+      isRecent: false,
+      isArchive: true,
+      ageDays: 45,
+    });
+
+    mockFetchLocalNewsForCity.mockResolvedValue({ items: mixed, storageMode: 'local-cache' });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <HelmetProvider>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/muktainagar/news']}>
+            <LocalNews />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </HelmetProvider>,
+    );
+
+    // Recent article loads under default 7d filter, while 45-day-old pinned article stays hidden
+    expect(
+      await screen.findByText('Municipal water supply schedule updated for Ward 4'),
+    ).toBeInTheDocument();
+    expect(mockFetchLocalNewsForCity).toHaveBeenCalledWith(CITY_MUKTAINAGAR.id, {
+      activeOnly: true,
+      dateRange: '7d',
+    });
+    expect(screen.queryByText('Old 45-day-old pinned landslide headline')).not.toBeInTheDocument();
+
+    // Switching explicitly to All Dates (Archive) reveals it with an Older age badge
+    fireEvent.click(screen.getByRole('button', { name: /All Dates \(Archive\)/i }));
+    expect(await screen.findByText('Old 45-day-old pinned landslide headline')).toBeInTheDocument();
+    expect(screen.getByText('Older · 45d ago')).toBeInTheDocument();
   });
 });

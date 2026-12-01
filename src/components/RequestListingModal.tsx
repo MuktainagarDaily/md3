@@ -664,6 +664,24 @@ export function RequestListingModal({ onClose, initialEntityType }: Props) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      toast.info(
+        locale === 'mr'
+          ? 'तुमचा व्यवसाय येथे नोंदवण्यासाठी साइन इन किंवा साइन अप करा.'
+          : 'You need to sign in / sign up to list your business here.',
+        {
+          id: 'list-shop-auth-required',
+          description:
+            locale === 'mr'
+              ? 'लॉगिन पूर्ण झाल्यावर नोंदणी फॉर्म आपोआप उघडेल.'
+              : 'Once signed in, your listing form will open automatically.',
+          duration: 5000,
+        },
+      );
+      onClose();
+      navigate(`/auth?next=${encodeURIComponent(window.location.pathname)}&list-shop=${encodeURIComponent(entityType)}`);
+      return;
+    }
     if (!validate()) return;
     if (!checkCooldown('shop-request-submit', 3000)) {
       toast.error(t('rate.tooFast'));

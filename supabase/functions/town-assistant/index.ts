@@ -895,6 +895,7 @@ Deno.serve(async (req) => {
           .select("id, title, title_mr, summary, summary_mr, category, language, source_name, source_url, published_at, is_pinned")
           .eq("city_id", cityId)
           .eq("is_active", true)
+          .gte("published_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString())
           .order("is_pinned", { ascending: false })
           .order("published_at", { ascending: false })
           .limit(20),

@@ -2,17 +2,19 @@ import { supabase } from '@/integrations/supabase/client';
 import {
   buildDefaultTownNewsSources,
   detectArticleLanguage,
+  filterNewsByDateRange,
   inferNewsCategory,
   parseHtmlNewsDocument,
   parseNewsDate,
   parseRssOrAtomXml,
 } from './newsParser';
-import type {
-  LocalNewsItem,
-  NewsDateRange,
-  NewsSource,
-  ScrapeNewsResult,
-  ScrapeSourceReport,
+import {
+  DEFAULT_LOCAL_NEWS_DATE_RANGE,
+  type LocalNewsItem,
+  type NewsDateRange,
+  type NewsSource,
+  type ScrapeNewsResult,
+  type ScrapeSourceReport,
 } from './newsTypes';
 
 const NEWS_CACHE_PREFIX = 'md.local_news.cache.';
@@ -63,25 +65,7 @@ function sortNewsChronologically(items: LocalNewsItem[]): LocalNewsItem[] {
 }
 
 function filterByDateRange(items: LocalNewsItem[], range?: NewsDateRange): LocalNewsItem[] {
-  if (!range || range === 'all') return items;
-  const now = Date.now();
-  const cutoffMs =
-    range === 'today'
-      ? 24 * 60 * 60 * 1000
-      : range === '7d'
-        ? 7 * 24 * 60 * 60 * 1000
-        : 30 * 24 * 60 * 60 * 1000;
-
-  return items.filter((item) => {
-    if (range === 'today') {
-      const istNow = new Date(now + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      const istItem = new Date(new Date(item.published_at).getTime() + 5.5 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10);
-      return istItem === istNow;
-    }
-    return now - new Date(item.published_at).getTime() <= cutoffMs;
-  });
+  return filterNewsByDateRange(items, range);
 }
 
 function mergeDeduplicatedNews(existing: LocalNewsItem[], incoming: LocalNewsItem[]): {
@@ -128,6 +112,8 @@ export async function fetchLocalNewsForCity(
   },
 ): Promise<{ items: LocalNewsItem[]; storageMode: 'supabase' | 'local-cache' }> {
   const activeOnly = options?.activeOnly ?? true;
+  const effectiveRange: NewsDateRange =
+    options?.dateRange ?? (activeOnly ? DEFAULT_LOCAL_NEWS_DATE_RANGE : 'all');
   const cacheKey = `${NEWS_CACHE_PREFIX}${cityId}`;
 
   try {
@@ -151,7 +137,7 @@ export async function fetchLocalNewsForCity(
       writeLocalCache(cacheKey, rows);
     }
     return {
-      items: filterByDateRange(rows, options?.dateRange),
+      items: filterByDateRange(rows, effectiveRange),
       storageMode: 'supabase',
     };
   } catch (err) {
@@ -159,12 +145,12 @@ export async function fetchLocalNewsForCity(
     const filtered = activeOnly ? cached.filter((i) => i.is_active) : cached;
     if (isMissingTableError(err)) {
       return {
-        items: filterByDateRange(filtered, options?.dateRange),
+        items: filterByDateRange(filtered, effectiveRange),
         storageMode: 'local-cache',
       };
     }
     return {
-      items: filterByDateRange(filtered, options?.dateRange),
+      items: filterByDateRange(filtered, effectiveRange),
       storageMode: 'local-cache',
     };
   }

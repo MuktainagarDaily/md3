@@ -123,6 +123,187 @@ export function getTodayDateString(): string {
   }
 }
 
+const YMD_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const SENTINEL_REGULAR_MENU_DATE = '1970-01-01';
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function parseYmdUtcMs(ymd?: string | null): number | null {
+  if (!ymd || typeof ymd !== 'string') return null;
+  const trimmed = ymd.trim();
+  if (trimmed === SENTINEL_REGULAR_MENU_DATE) return null;
+  const match = YMD_RE.exec(trimmed);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const utcMs = Date.UTC(year, month - 1, day);
+  if (new Date(utcMs).toISOString().slice(0, 10) !== trimmed) return null;
+  return utcMs;
+}
+
+export function getYesterdayDateString(todayStr = getTodayDateString()): string {
+  const todayMs = parseYmdUtcMs(todayStr);
+  if (todayMs === null) {
+    return new Date(Date.now() - MS_PER_DAY).toISOString().slice(0, 10);
+  }
+  return new Date(todayMs - MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+export type MenuDateFreshness = 'today' | 'yesterday' | 'older' | 'none';
+
+export interface MenuDateClassification {
+  status: MenuDateFreshness;
+  isToday: boolean;
+  isYesterday: boolean;
+  isOlderThanYesterday: boolean;
+  menuDate: string | null;
+  daysAgo: number | null;
+}
+
+export interface MenuDateBadgeInfo extends MenuDateClassification {
+  formattedDate: string;
+  badgeLabel: string;
+  sectionTitle: string;
+  staleFlagLabel: string | null;
+  confirmNote: string | null;
+}
+
+export function formatMenuShortDate(
+  menuDate?: string | null,
+  locale: 'en' | 'mr' = 'en',
+  todayStr = getTodayDateString(),
+): string {
+  const utcMs = parseYmdUtcMs(menuDate);
+  if (utcMs === null) return '';
+
+  const includeYear = Boolean(todayStr && menuDate && menuDate.slice(0, 4) !== todayStr.slice(0, 4));
+  try {
+    return new Intl.DateTimeFormat(locale === 'mr' ? 'mr-IN' : 'en-IN', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+      ...(includeYear ? { year: 'numeric' } : {}),
+    }).format(new Date(utcMs));
+  } catch {
+    return menuDate!.trim();
+  }
+}
+
+export function classifyMenuDate(
+  menuDate?: string | null,
+  todayStr = getTodayDateString(),
+): MenuDateClassification {
+  const menuMs = parseYmdUtcMs(menuDate);
+  const todayMs = parseYmdUtcMs(todayStr);
+
+  if (menuMs === null || todayMs === null) {
+    return {
+      status: 'none',
+      isToday: false,
+      isYesterday: false,
+      isOlderThanYesterday: false,
+      menuDate: null,
+      daysAgo: null,
+    };
+  }
+
+  const normalizedMenuDate = menuDate!.trim();
+  const diffDays = Math.round((todayMs - menuMs) / MS_PER_DAY);
+
+  if (diffDays <= 0) {
+    return {
+      status: 'today',
+      isToday: true,
+      isYesterday: false,
+      isOlderThanYesterday: false,
+      menuDate: normalizedMenuDate,
+      daysAgo: 0,
+    };
+  }
+
+  if (diffDays === 1) {
+    return {
+      status: 'yesterday',
+      isToday: false,
+      isYesterday: true,
+      isOlderThanYesterday: false,
+      menuDate: normalizedMenuDate,
+      daysAgo: 1,
+    };
+  }
+
+  return {
+    status: 'older',
+    isToday: false,
+    isYesterday: false,
+    isOlderThanYesterday: true,
+    menuDate: normalizedMenuDate,
+    daysAgo: diffDays,
+  };
+}
+
+export function getMenuDateBadgeInfo(
+  menuDate?: string | null,
+  locale: 'en' | 'mr' = 'en',
+  todayStr = getTodayDateString(),
+): MenuDateBadgeInfo {
+  const classification = classifyMenuDate(menuDate, todayStr);
+  const formattedDate = classification.menuDate
+    ? formatMenuShortDate(classification.menuDate, locale, todayStr)
+    : '';
+  const isMr = locale === 'mr';
+
+  if (classification.status === 'today') {
+    return {
+      ...classification,
+      formattedDate,
+      badgeLabel: isMr ? 'आजचा मेनू (Today)' : "Today's Menu",
+      sectionTitle: isMr ? 'आजचा ताजा मेनू' : "Today's Fresh Menu",
+      staleFlagLabel: null,
+      confirmNote: null,
+    };
+  }
+
+  if (classification.status === 'yesterday') {
+    return {
+      ...classification,
+      formattedDate,
+      badgeLabel: isMr ? 'कालचा मेनू (Yesterday)' : "Yesterday's Menu",
+      sectionTitle: isMr ? 'कालचा मेनू (Yesterday)' : "Yesterday's Menu",
+      staleFlagLabel: null,
+      confirmNote: isMr
+        ? '* हा कालचा मेनू आहे — आजच्या स्पेशल मेनूसाठी कृपया कॉल करा.'
+        : "* Yesterday's menu — please call to confirm today’s dishes.",
+    };
+  }
+
+  if (classification.status === 'older') {
+    const days = classification.daysAgo ?? 2;
+    return {
+      ...classification,
+      formattedDate,
+      badgeLabel: isMr ? `मेनू · ${formattedDate}` : `Menu · ${formattedDate}`,
+      sectionTitle: isMr ? `मागील मेनू (${formattedDate})` : `Menu from ${formattedDate}`,
+      staleFlagLabel: isMr ? `जुना मेनू (${days} दिवसांपूर्वी)` : `Outdated (${days}d old)`,
+      confirmNote: isMr
+        ? `* हा मेनू ${days} दिवसांपूर्वीचा (${formattedDate}) आहे — आजच्या ताज्या जेवणासाठी कृपया कॉल करा.`
+        : `* Outdated menu from ${formattedDate} (${days} days ago) — please call to confirm today’s menu.`,
+    };
+  }
+
+  return {
+    ...classification,
+    formattedDate: '',
+    badgeLabel: isMr ? 'मेनू' : 'Menu',
+    sectionTitle: isMr ? 'मेनू' : 'Menu',
+    staleFlagLabel: null,
+    confirmNote: null,
+  };
+}
+
 export type FoodEstablishmentType = 'hotel' | 'mess' | 'tiffin';
 
 /**

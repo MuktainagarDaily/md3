@@ -1,6 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { fetchMessesForCity, fetchPGsForCity } from '@/lib/living/livingService';
-import type { MessMenuItem, MessProfile, PGProfile } from '@/lib/living/livingTypes';
+import { classifyMenuDate, formatMenuShortDate, type MessMenuItem, type MessProfile, type PGProfile } from '@/lib/living/livingTypes';
 import { filterRetailShops, getSpecializedEntityDomain } from '@/lib/shopUtils';
 import { schoolsRepo, type SchoolRow } from '@/lib/repos/schoolsRepo';
 import {
@@ -408,6 +408,14 @@ export async function runLocalClientFallback(
       m.latestMenu?.dinner_text ||
       m.latestMenu?.special_tag ||
       regularSnippet;
+    const menuDateMeta = !m.shop.today_menu && m.latestMenu?.menu_date
+      ? classifyMenuDate(m.latestMenu.menu_date)
+      : null;
+    const menuPrefix = menuDateMeta?.isOlderThanYesterday && menuDateMeta.menuDate
+      ? `Menu (${formatMenuShortDate(menuDateMeta.menuDate, isMr ? 'mr' : 'en')}, outdated): `
+      : menuDateMeta?.isYesterday
+        ? "Yesterday's Menu: "
+        : 'Menu: ';
     return {
       entityType: 'mess',
       id: m.shop.id,
@@ -415,7 +423,7 @@ export async function runLocalClientFallback(
       title: isMr && m.shop.name_mr ? m.shop.name_mr : m.shop.name,
       highlightBadge: badge,
       reason: menuSnippet
-        ? `Menu: ${menuSnippet}${m.profile.single_thali_rate ? ` · ₹${m.profile.single_thali_rate}` : ''}`
+        ? `${menuPrefix}${menuSnippet}${m.profile.single_thali_rate ? ` · ₹${m.profile.single_thali_rate}` : ''}`
         : `${m.profile.mess_type === 'pure_veg' ? 'Pure Veg' : 'Veg / Non-Veg'}${m.shop.area ? ` in ${m.shop.area}` : ''}`,
       area: m.shop.area,
       phone: (m.shop as { phone?: string | null }).phone || null,

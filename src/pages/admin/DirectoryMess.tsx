@@ -12,6 +12,7 @@ import {
 } from '@/lib/living/livingService';
 import {
   getEstablishmentCategory,
+  getMenuDateBadgeInfo,
   type MessMenuCategory,
   type MessMenuItem,
   type MessType,
@@ -268,12 +269,32 @@ export default function DirectoryMess() {
                               {mess.today_menu?.lunch_text || mess.today_menu?.dinner_text || 'Menu updated'}
                             </p>
                           </div>
-                        ) : (
+                        ) : mess.latest_menu ? (() => {
+                          const latestInfo = getMenuDateBadgeInfo(mess.latest_menu.menu_date, 'en', todayIso);
+                          return (
+                            <div className="space-y-1">
+                              <span className={cn(
+                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                latestInfo.isOlderThanYesterday
+                                  ? 'bg-rose-500/10 text-rose-600 border-rose-500/25'
+                                  : 'bg-amber-500/10 text-amber-600 border-amber-500/20'
+                              )}>
+                                <AlertCircle className="w-3 h-3" />
+                                {latestInfo.staleFlagLabel
+                                  ? `${latestInfo.formattedDate} · ${latestInfo.staleFlagLabel}`
+                                  : `Yesterday (${latestInfo.formattedDate})`}
+                              </span>
+                              <p className="text-[11px] text-muted-foreground line-clamp-1 truncate">
+                                {mess.latest_menu.lunch_text || mess.latest_menu.dinner_text || 'Previous menu'}
+                              </p>
+                            </div>
+                          );
+                        })() : (
                           <div className="space-y-1">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
                               <AlertCircle className="w-3 h-3" /> No menu yet
                             </span>
-                            <p className="text-[10px] text-muted-foreground">Click "Update Menu" to post</p>
+                            <p className="text-[10px] text-muted-foreground">Click "Menus & Card" to post</p>
                           </div>
                         )}
                       </td>

@@ -5,6 +5,11 @@ import {
   inferDietaryTagFromMess,
 } from '@/lib/living/sampleMenuGenerator';
 import type { MessProfile } from '@/lib/living/livingTypes';
+import {
+  classifyMenuDate,
+  getMenuDateBadgeInfo,
+  getYesterdayDateString,
+} from '@/lib/living/livingTypes';
 
 describe('Mess Service Serving Status & Features', () => {
   it('returns closed status when is_open is false', () => {
@@ -134,6 +139,54 @@ describe('Mess Service Serving Status & Features', () => {
       expect(inferDietaryTagFromMess({ name: 'Hotel Kolhapuri Chicken Thali' })).toBe('veg_nonveg');
       expect(inferDietaryTagFromMess({ name: 'Mahavir Jain Bhojanalay' })).toBe('jain_available');
       expect(inferDietaryTagFromMess({ name: 'Annapurna Gharghuti Mess' })).toBe('pure_veg');
+    });
+  });
+
+  describe('Accurate Menu Date Labeling & Older-than-Yesterday Flagging', () => {
+    const TODAY = '2026-12-01';
+
+    it('computes yesterday reliably without timezone drift', () => {
+      expect(getYesterdayDateString('2026-12-01')).toBe('2026-11-30');
+      expect(getYesterdayDateString('2026-03-01')).toBe('2026-02-28');
+    });
+
+    it('labels today and yesterday accurately without false stale flags', () => {
+      const todayInfo = getMenuDateBadgeInfo('2026-12-01', 'en', TODAY);
+      expect(todayInfo.status).toBe('today');
+      expect(todayInfo.isToday).toBe(true);
+      expect(todayInfo.isOlderThanYesterday).toBe(false);
+      expect(todayInfo.badgeLabel).toBe("Today's Menu");
+      expect(todayInfo.staleFlagLabel).toBeNull();
+
+      const yestInfo = getMenuDateBadgeInfo('2026-11-30', 'en', TODAY);
+      expect(yestInfo.status).toBe('yesterday');
+      expect(yestInfo.isYesterday).toBe(true);
+      expect(yestInfo.isOlderThanYesterday).toBe(false);
+      expect(yestInfo.badgeLabel).toBe("Yesterday's Menu");
+      expect(yestInfo.staleFlagLabel).toBeNull();
+    });
+
+    it('does not label older menus as Yesterday and flags menus older than yesterday', () => {
+      const oldInfo = getMenuDateBadgeInfo('2026-11-26', 'en', TODAY);
+      expect(oldInfo.status).toBe('older');
+      expect(oldInfo.isYesterday).toBe(false);
+      expect(oldInfo.isOlderThanYesterday).toBe(true);
+      expect(oldInfo.daysAgo).toBe(5);
+      expect(oldInfo.badgeLabel).toContain('26 Nov');
+      expect(oldInfo.badgeLabel).not.toMatch(/yesterday/i);
+      expect(oldInfo.staleFlagLabel).toBe('Outdated (5d old)');
+      expect(oldInfo.confirmNote).toContain('5 days ago');
+
+      const oldMr = getMenuDateBadgeInfo('2026-11-26', 'mr', TODAY);
+      expect(oldMr.isOlderThanYesterday).toBe(true);
+      expect(oldMr.staleFlagLabel).toContain('5 दिवसांपूर्वी');
+      expect(oldMr.badgeLabel).not.toContain('कालचा');
+    });
+
+    it('treats sentinel 1970-01-01 and invalid dates as none', () => {
+      expect(classifyMenuDate('1970-01-01', TODAY).status).toBe('none');
+      expect(classifyMenuDate('not-a-date', TODAY).status).toBe('none');
+      expect(classifyMenuDate(null, TODAY).status).toBe('none');
     });
   });
 });

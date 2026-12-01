@@ -9,6 +9,10 @@ import {
   type PGRoomItem,
   type PGGender,
   getTodayDateString,
+  getYesterdayDateString,
+  classifyMenuDate,
+  formatMenuShortDate,
+  getMenuDateBadgeInfo,
 } from './livingTypes';
 import { DEMO_MESSES, DEMO_PGS } from './demoLivingData';
 
@@ -95,7 +99,13 @@ export function enrichPgPhotos(shop: any, profile?: any): { image_url: string; p
   };
 }
 
-export { getTodayDateString };
+export {
+  getTodayDateString,
+  getYesterdayDateString,
+  classifyMenuDate,
+  formatMenuShortDate,
+  getMenuDateBadgeInfo,
+};
 export const REGULAR_MENU_DATE = '1970-01-01';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -19,9 +19,11 @@ import { Button } from '@/components/ui/button';
 import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
 import {
+  filterNewsByDateRange,
   formatNewsDateIST,
   getISTDateKey,
   getNewsDateGroupLabel,
+  getNewsRecencyInfo,
 } from '@/lib/news/newsParser';
 import {
   fetchLocalNewsForCity,
@@ -29,6 +31,7 @@ import {
   scrapeInternetNews,
 } from '@/lib/news/newsService';
 import {
+  DEFAULT_LOCAL_NEWS_DATE_RANGE,
   NEWS_CATEGORIES,
   type LocalNewsItem,
   type NewsCategory,
@@ -46,7 +49,7 @@ export default function LocalNews() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | NewsCategory>('all');
-  const [dateRange, setDateRange] = useState<NewsDateRange>('all');
+  const [dateRange, setDateRange] = useState<NewsDateRange>(DEFAULT_LOCAL_NEWS_DATE_RANGE);
 
   const loadNews = async (range: NewsDateRange = dateRange) => {
     setLoading(true);
@@ -92,14 +95,15 @@ export default function LocalNews() {
   };
 
   const filteredItems = useMemo(() => {
+    const datedItems = filterNewsByDateRange(items, dateRange);
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
+    return datedItems.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
       if (!q) return true;
       const hay = `${item.title} ${item.title_mr || ''} ${item.summary || ''} ${item.summary_mr || ''} ${item.source_name}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [items, selectedCategory, searchQuery]);
+  }, [items, dateRange, selectedCategory, searchQuery]);
 
   const pinnedItems = useMemo(() => filteredItems.filter((i) => i.is_pinned), [filteredItems]);
   const regularItems = useMemo(() => filteredItems.filter((i) => !i.is_pinned), [filteredItems]);
@@ -219,10 +223,10 @@ export default function LocalNews() {
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {(
               [
-                { v: 'all', en: 'All Dates', mr: 'सर्व तारखा' },
-                { v: 'today', en: 'Today', mr: 'आज' },
                 { v: '7d', en: 'Last 7 Days', mr: 'मागील ७ दिवस' },
+                { v: 'today', en: 'Today', mr: 'आज' },
                 { v: '30d', en: 'Last 30 Days', mr: 'मागील ३० दिवस' },
+                { v: 'all', en: 'All Dates (Archive)', mr: 'सर्व तारखा (जुने)' },
               ] as const
             ).map((d) => (
               <button
@@ -290,17 +294,31 @@ export default function LocalNews() {
                 ? 'वरील तारीख किंवा विषय फिल्टर बदलून पहा, किंवा ताज्या इंटरनेट बातम्या लोड करण्यासाठी Refresh बटण दाबा.'
                 : 'Try switching the date range or topic chip above, or tap Refresh to fetch live dated headlines for your town.'}
             </p>
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              onClick={() => void handleRefreshFromSources()}
-              disabled={refreshing}
-              className="gap-1.5"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              {isMr ? 'ताज्या बातम्या आणा' : 'Fetch Live Headlines'}
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => void handleRefreshFromSources()}
+                disabled={refreshing}
+                className="gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                {isMr ? 'ताज्या बातम्या आणा' : 'Fetch Live Headlines'}
+              </Button>
+              {dateRange !== 'all' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDateRange(dateRange === '7d' || dateRange === 'today' ? '30d' : 'all')}
+                >
+                  {dateRange === '7d' || dateRange === 'today'
+                    ? (isMr ? 'मागील ३० दिवस पहा' : 'View Last 30 Days')
+                    : (isMr ? 'सर्व जुन्या बातम्या पहा' : 'View News Archive')}
+                </Button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -379,6 +397,7 @@ function NewsArticleCard({
   const title = isMr && article.title_mr ? article.title_mr : article.title;
   const summary = isMr && article.summary_mr ? article.summary_mr : article.summary;
   const formattedDate = formatNewsDateIST(article.published_at, locale);
+  const recency = getNewsRecencyInfo(article.published_at, locale);
 
   return (
     <article
@@ -399,6 +418,11 @@ function NewsArticleCard({
               {pinned && (
                 <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px]">
                   {isMr ? 'पिन केलेले' : 'Pinned'}
+                </Badge>
+              )}
+              {recency.isArchive && recency.archiveBadgeLabel && (
+                <Badge variant="outline" className="bg-muted/70 text-muted-foreground border-border text-[10px]">
+                  {recency.archiveBadgeLabel}
                 </Badge>
               )}
             </div>

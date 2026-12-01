@@ -24,7 +24,7 @@ import {
 import { useCity } from '@/hooks/useCity';
 import { useT } from '@/i18n';
 import { fetchMessBySlugOrId, getMessServingStatus, isSundaySpecialActive } from '@/lib/living/livingService';
-import { getEstablishmentCategory, type MessWithDetails } from '@/lib/living/livingTypes';
+import { getEstablishmentCategory, getMenuDateBadgeInfo, type MessWithDetails } from '@/lib/living/livingTypes';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import { DesktopNav } from '@/components/DesktopNav';
 import { UserMenuDrawer } from '@/components/UserMenuDrawer';
@@ -103,7 +103,7 @@ export default function MessDetail() {
   const displayName = locale === 'mr' && mess.name_mr ? mess.name_mr : mess.name;
   const profile = mess.mess_profile;
   const activeMenu = mess.today_menu || mess.latest_menu;
-  const isTodayMenu = !!mess.today_menu;
+  const menuDateInfo = getMenuDateBadgeInfo(activeMenu?.menu_date, locale);
   const phone = mess.phone || mess.whatsapp || '';
   const cleanPhone = phone.replace(/\D/g, '');
   const menuItems = mess.menu_items || [];
@@ -310,18 +310,33 @@ export default function MessDetail() {
                 <ChefHat className="w-4 h-4" />
               </span>
               <div>
-                <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                  <span>{isTodayMenu ? (locale === 'mr' ? 'आजचा ताजा मेनू' : "Today's Fresh Menu") : (locale === 'mr' ? 'नुकताच मेनू' : 'Latest Menu')}</span>
-                  {isTodayMenu && (
+                <h2 className="text-sm font-bold text-foreground flex flex-wrap items-center gap-1.5">
+                  <span>{activeMenu ? menuDateInfo.sectionTitle : (locale === 'mr' ? 'आजचा ताजा मेनू' : "Today's Fresh Menu")}</span>
+                  {menuDateInfo.isToday && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 border border-emerald-500/20">
                       LIVE
+                    </span>
+                  )}
+                  {menuDateInfo.isYesterday && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                      {locale === 'mr' ? 'कालचा मेनू' : 'Yesterday'}
+                    </span>
+                  )}
+                  {menuDateInfo.staleFlagLabel && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                      <AlertCircle className="w-3 h-3 shrink-0" />
+                      <span>{menuDateInfo.staleFlagLabel}</span>
                     </span>
                   )}
                 </h2>
                 {activeMenu && (
                   <p className="text-[10px] text-muted-foreground flex items-center gap-1">
                     <Calendar className="w-3 h-3" />
-                    <span>{activeMenu.menu_date}</span>
+                    <span>
+                      {menuDateInfo.formattedDate
+                        ? `${menuDateInfo.formattedDate} (${activeMenu.menu_date})`
+                        : activeMenu.menu_date}
+                    </span>
                   </p>
                 )}
               </div>
@@ -380,6 +395,18 @@ export default function MessDetail() {
                     {activeMenu.dinner_text}
                   </p>
                 </div>
+              )}
+
+              {menuDateInfo.confirmNote && (
+                <p className={cn(
+                  'text-[11px] px-3 py-2 rounded-xl border flex items-start gap-1.5',
+                  menuDateInfo.isOlderThanYesterday
+                    ? 'bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300 font-medium'
+                    : 'bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-300'
+                )}>
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{menuDateInfo.confirmNote}</span>
+                </p>
               )}
             </div>
           ) : (

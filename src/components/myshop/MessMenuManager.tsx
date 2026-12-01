@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getTodayDateString, saveMessDailyMenu, REGULAR_MENU_DATE } from '@/lib/living/livingService';
+import { getMenuDateBadgeInfo } from '@/lib/living/livingTypes';
 import { compressImage } from '@/lib/imageUtils';
 import { useT } from '@/i18n';
 import { useCity } from '@/hooks/useCity';
@@ -290,17 +291,30 @@ export function MessMenuManager({ shopId, shopName, shopPhone, shopAddress }: Me
         </div>
 
         {/* Previous Menu Helper Button */}
-        {previousMenu && (
-          <button
-            type="button"
-            onClick={handleCopyYesterday}
-            className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-all shrink-0 self-start sm:self-auto"
-            title="मागील मेनू कॉपी करा"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-primary" />
-            <span>{locale === 'mr' ? 'कालचा मेनू वापरा' : 'Repeat Yesterday'}</span>
-          </button>
-        )}
+        {previousMenu && (() => {
+          const prevInfo = getMenuDateBadgeInfo(previousMenu.menu_date, locale, today);
+          const btnLabel = prevInfo.isYesterday
+            ? (locale === 'mr' ? 'कालचा मेनू वापरा' : 'Repeat Yesterday')
+            : (locale === 'mr'
+                ? `${prevInfo.formattedDate || previousMenu.menu_date} चा मेनू वापरा`
+                : `Copy ${prevInfo.formattedDate || previousMenu.menu_date} Menu`);
+          return (
+            <button
+              type="button"
+              onClick={handleCopyYesterday}
+              className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-all shrink-0 self-start sm:self-auto"
+              title={locale === 'mr' ? 'मागील मेनू कॉपी करा' : 'Copy previous posted menu'}
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-primary" />
+              <span>{btnLabel}</span>
+              {prevInfo.isOlderThanYesterday && prevInfo.daysAgo !== null && (
+                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+                  ({prevInfo.daysAgo}d old)
+                </span>
+              )}
+            </button>
+          );
+        })()}
       </div>
 
       {/* Lunch Text Input */}
