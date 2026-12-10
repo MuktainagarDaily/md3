@@ -5,8 +5,12 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { TownAssistantDrawer } from '@/components/TownAssistantDrawer';
 import {
   askTownAssistant,
+  clampReplyText,
   detectQueryLanguage,
+  normalizeAssistantPayload,
   resetAssistantEdgeAvailability,
+  SAHAYAK_MAX_INPUT_CHARS,
+  SAHAYAK_MAX_REPLY_CHARS,
   type AssistantResponsePayload,
 } from '@/lib/assistant/assistantService';
 
@@ -1025,6 +1029,96 @@ describe('TownAssistant', () => {
           '/maval/pg/saikrupa-girls-pg-parandwadi',
         );
       });
+    });
+
+    it('enforces 300-char input limit with live counter, clamps long replies, and does not auto-scroll on assistant reply', async () => {
+      let resolveInvoke: ((val: unknown) => void) | null = null;
+      mockInvoke.mockImplementation(
+        () =>
+          new Promise((res) => {
+            resolveInvoke = res;
+          }),
+      );
+
+      render(
+        <MemoryRouter initialEntries={['/muktainagar']}>
+          <Routes>
+            <Route path="*" element={<TownAssistantDrawer />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('town-assistant-fab'));
+      });
+
+      const counter = screen.getByTestId('sahayak-char-counter');
+      expect(counter).toHaveTextContent(`0/${SAHAYAK_MAX_INPUT_CHARS}`);
+
+      const inputEl = screen.getByRole('textbox', { name: 'Ask a question' }) as HTMLInputElement;
+      expect(inputEl).toHaveAttribute('maxLength', String(SAHAYAK_MAX_INPUT_CHARS));
+
+      const oversized = 'A'.repeat(420);
+      await act(async () => {
+        fireEvent.change(inputEl, { target: { value: oversized } });
+      });
+
+      expect(inputEl.value).toHaveLength(SAHAYAK_MAX_INPUT_CHARS);
+      expect(counter).toHaveTextContent(`${SAHAYAK_MAX_INPUT_CHARS}/${SAHAYAK_MAX_INPUT_CHARS}`);
+
+      // Locate scroll container and simulate user scrolled up before assistant replies
+      const scrollEl = inputEl.closest('[role="dialog"]')?.querySelector('.overflow-y-auto') as HTMLDivElement;
+      expect(scrollEl).toBeTruthy();
+      Object.defineProperty(scrollEl, 'scrollHeight', { value: 900, configurable: true });
+
+      await act(async () => {
+        fireEvent.submit(inputEl.closest('form')!);
+      });
+
+      // User send scrolls to bottom
+      expect(scrollEl.scrollTop).toBe(900);
+
+      // User scrolls back up while waiting for Sahayak
+      scrollEl.scrollTop = 120;
+
+      const longReply = 'This is a very verbose assistant reply '.repeat(12);
+      await act(async () => {
+        resolveInvoke?.({
+          data: {
+            replyText: longReply,
+            detectedLanguage: 'en',
+            mode: 'gemini',
+            recommendations: [],
+            followUpSuggestions: [],
+          },
+          error: null,
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/This is a very verbose assistant reply/i)).toBeInTheDocument();
+      });
+
+      // Scroll position must remain where user left it when Sahayak answers
+      expect(scrollEl.scrollTop).toBe(120);
+
+      // Output replyText is clamped to concise length while preserving up to 5 cards
+      const normalized = normalizeAssistantPayload({
+        replyText: longReply,
+        detectedLanguage: 'en',
+        mode: 'gemini',
+        recommendations: Array.from({ length: 5 }, (_, i) => ({
+          entityType: 'shop',
+          id: `s-${i}`,
+          title: `Shop ${i}`,
+          highlightBadge: 'Open',
+          reason: 'Nearby',
+        })),
+        followUpSuggestions: [],
+      });
+      expect(normalized.replyText.length).toBeLessThanOrEqual(SAHAYAK_MAX_REPLY_CHARS);
+      expect(normalized.recommendations).toHaveLength(5);
+      expect(clampReplyText('  Short   reply  ')).toBe('Short reply');
     });
   });
 });

@@ -381,15 +381,21 @@ function PGVacancyQuickModal({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (availableBeds > totalBeds && totalBeds > 0) {
+    const totalNum = Number(totalBeds);
+    const availNum = Number(availableBeds);
+    if (!Number.isInteger(totalNum) || !Number.isInteger(availNum) || totalNum < 0 || availNum < 0) {
+      toast.error('Bed counts must be non-negative whole numbers');
+      return;
+    }
+    if (availNum > totalNum && totalNum > 0) {
       toast.error('Available beds cannot exceed total beds');
       return;
     }
     setSaving(true);
     const { error } = await savePGProfile({
       shop_id: pg.id,
-      total_beds: Number(totalBeds),
-      available_beds: Number(availableBeds),
+      total_beds: totalNum,
+      available_beds: availNum,
       gate_closing_time: gateClosingTime,
       food_included: foodIncluded,
     });

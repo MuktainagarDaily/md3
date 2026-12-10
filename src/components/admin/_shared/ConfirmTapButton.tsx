@@ -7,6 +7,7 @@ interface Props {
   children: ReactNode;
   confirmLabel?: ReactNode;
   title?: string;
+  'aria-label'?: string;
   disabled?: boolean;
 }
 
@@ -16,7 +17,7 @@ interface Props {
  */
 export function ConfirmTapButton({
   onConfirm, className = '', confirmClassName = '', children,
-  confirmLabel = 'Tap to confirm', title, disabled = false,
+  confirmLabel = 'Tap to confirm', title, 'aria-label': ariaLabel, disabled = false,
 }: Props) {
   const [armed, setArmed] = useState(false);
   const t = useRef<number | null>(null);
@@ -25,6 +26,7 @@ export function ConfirmTapButton({
     <button
       type="button"
       title={title}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={(e) => {
         e.stopPropagation();

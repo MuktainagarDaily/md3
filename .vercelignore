@@ -2,6 +2,7 @@
 .agents
 mem
 docs/patches
+civic-helpline-api
 .git
 .github
 *.log

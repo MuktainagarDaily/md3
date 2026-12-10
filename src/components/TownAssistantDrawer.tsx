@@ -36,6 +36,7 @@ import { handleTelLinkClick } from '@/lib/engagement';
 import {
   askTownAssistant,
   resolveRecommendationEntityType,
+  SAHAYAK_MAX_INPUT_CHARS,
   type AssistantRecommendation,
   type AssistantResponsePayload,
   type EntityType,
@@ -106,6 +107,7 @@ export function TownAssistantDrawer() {
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const prevMsgCountRef = useRef(0);
   const msgCounterRef = useRef(0);
   const sendQueryRef = useRef<(rawText: string) => Promise<void>>(async () => {});
 
@@ -164,13 +166,19 @@ export function TownAssistantDrawer() {
 
   // Reset conversation automatically when user switches town/village
   useEffect(() => {
+    prevMsgCountRef.current = 0;
     setMessages([]);
     setInput('');
   }, [currentCity.id, currentVillage?.id]);
 
-  // Auto-scroll only the internal message container so Vaul's fixed drawer never shifts
+  // Scroll only when the user sends a new message; never auto-scroll when Sahayak answers
   useEffect(() => {
-    if (!isOpen) return;
+    const prevCount = prevMsgCountRef.current;
+    prevMsgCountRef.current = messages.length;
+    if (!isOpen || messages.length <= prevCount) return;
+    const lastMsg = messages[messages.length - 1];
+    if (lastMsg?.role !== 'user') return;
+
     const container = scrollContainerRef.current;
     if (!container) return;
 
@@ -189,7 +197,7 @@ export function TownAssistantDrawer() {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [messages, isLoading, isOpen]);
+  }, [messages, isOpen]);
 
   // Stop speech recognition if drawer closes or unmounts
   useEffect(() => {
@@ -252,7 +260,7 @@ export function TownAssistantDrawer() {
       const detail = (ev as CustomEvent<{ query?: string; autoSend?: boolean }>).detail;
       dismissNudge();
       setIsOpen(true);
-      const q = detail?.query?.trim();
+      const q = detail?.query?.trim().slice(0, SAHAYAK_MAX_INPUT_CHARS);
       if (q) {
         if (detail?.autoSend !== false) {
           void sendQueryRef.current(q);
@@ -271,7 +279,7 @@ export function TownAssistantDrawer() {
   }
 
   const handleSendQuery = async (rawText: string) => {
-    const query = rawText.trim();
+    const query = rawText.trim().slice(0, SAHAYAK_MAX_INPUT_CHARS);
     if (!query || isLoading) return;
 
     msgCounterRef.current += 1;
@@ -707,49 +715,67 @@ export function TownAssistantDrawer() {
           <form
             onSubmit={handleFormSubmit}
             data-vaul-no-drag=""
-            className="flex shrink-0 items-center gap-2 border-t bg-background px-3 sm:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+            className="shrink-0 border-t bg-background px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
           >
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                isMr
-                  ? `${locationLabel} मध्ये काहीही विचारा...`
-                  : `Ask about meals, buses, PGs in ${locationLabel}...`
-              }
-              aria-label={isMr ? 'तुमचा प्रश्न टाइप करा' : 'Ask a question'}
-              className="min-w-0 flex-1 rounded-full border bg-muted/40 px-3.5 sm:px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-            {speechSupported && (
-              <Button
-                type="button"
-                variant={isListening ? 'destructive' : 'outline'}
-                size="icon"
-                onClick={toggleVoiceInput}
-                aria-label={
-                  isListening
-                    ? isMr
-                      ? 'ऐकणे थांबवा'
-                      : 'Stop voice input'
-                    : isMr
-                      ? 'आवाजाने विचारा'
-                      : 'Start voice input'
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={SAHAYAK_MAX_INPUT_CHARS}
+                value={input}
+                onChange={(e) => setInput(e.target.value.slice(0, SAHAYAK_MAX_INPUT_CHARS))}
+                placeholder={
+                  isMr
+                    ? `${locationLabel} मध्ये काहीही विचारा...`
+                    : `Ask about meals, buses, PGs in ${locationLabel}...`
                 }
+                aria-label={isMr ? 'तुमचा प्रश्न टाइप करा' : 'Ask a question'}
+                className="min-w-0 flex-1 rounded-full border bg-muted/40 px-3.5 sm:px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+              />
+              {speechSupported && (
+                <Button
+                  type="button"
+                  variant={isListening ? 'destructive' : 'outline'}
+                  size="icon"
+                  onClick={toggleVoiceInput}
+                  aria-label={
+                    isListening
+                      ? isMr
+                        ? 'ऐकणे थांबवा'
+                        : 'Stop voice input'
+                      : isMr
+                        ? 'आवाजाने विचारा'
+                        : 'Start voice input'
+                  }
+                  className="h-9 w-9 shrink-0 rounded-full"
+                >
+                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                size="icon"
+                disabled={!input.trim() || isLoading}
+                aria-label={isMr ? 'पाठवा' : 'Send'}
                 className="h-9 w-9 shrink-0 rounded-full"
               >
-                {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                <Send className="h-4 w-4" />
               </Button>
-            )}
-            <Button
-              type="submit"
-              size="icon"
-              disabled={!input.trim() || isLoading}
-              aria-label={isMr ? 'पाठवा' : 'Send'}
-              className="h-9 w-9 shrink-0 rounded-full"
-            >
-              <Send className="h-4 w-4" />
-            </Button>
+            </div>
+            <div className="mt-1 flex items-center justify-end px-1">
+              <span
+                data-testid="sahayak-char-counter"
+                aria-live="polite"
+                className={`text-[10px] tabular-nums ${
+                  input.length >= SAHAYAK_MAX_INPUT_CHARS
+                    ? 'text-destructive font-semibold'
+                    : input.length >= 250
+                      ? 'text-amber-600 dark:text-amber-400 font-medium'
+                      : 'text-muted-foreground/75'
+                }`}
+              >
+                {input.length}/{SAHAYAK_MAX_INPUT_CHARS}
+              </span>
+            </div>
           </form>
         </DrawerContent>
       </Drawer>

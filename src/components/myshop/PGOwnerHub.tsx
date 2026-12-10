@@ -45,7 +45,7 @@ import type { PGProfile, PGGender, PGSharingRates, PGRoomItem } from '@/lib/livi
 import { ClaimedBadge } from '@/components/shared/ClaimedBadge';
 import { MultiImageCropPicker } from '@/components/shared/MultiImageCropPicker';
 import { uploadShopImage } from '@/lib/storageNaming';
-import { cn } from '@/lib/utils';
+import { cn, parseNonNegativeNumber } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 
 interface PGOwnerHubProps {
@@ -240,13 +240,55 @@ export function PGOwnerHub({ shop, onSaved }: PGOwnerHubProps) {
   };
 
   const handleSave = async () => {
+    const rateEntries = [
+      { label: '1-sharing rent', res: parseNonNegativeNumber(rate1) },
+      { label: '2-sharing rent', res: parseNonNegativeNumber(rate2) },
+      { label: '3-sharing rent', res: parseNonNegativeNumber(rate3) },
+      { label: '4-sharing rent', res: parseNonNegativeNumber(rate4) },
+    ];
+    for (const r of rateEntries) {
+      if (!r.res.ok) {
+        toast.error(locale === 'mr' ? 'कृपया भाडे योग्य संख्येत टाका' : `${r.label} must be a valid non-negative number`);
+        return;
+      }
+    }
+
+    const depositParsed = parseNonNegativeNumber(depositAmount);
+    if (!depositParsed.ok) {
+      toast.error(locale === 'mr' ? 'कृपया डिपॉझिट रक्कम योग्य संख्येत टाका' : 'Deposit amount must be a valid non-negative number');
+      return;
+    }
+    const noticeParsed = parseNonNegativeNumber(noticePeriodDays);
+    if (!noticeParsed.ok || (noticeParsed.value !== null && !Number.isInteger(noticeParsed.value))) {
+      toast.error(locale === 'mr' ? 'कृपया नोटीस कालावधी योग्य दिवसांत टाका' : 'Notice period days must be a valid non-negative whole number');
+      return;
+    }
+
+    const totalBedsNum = Number(totalBeds);
+    const availBedsNum = Number(availableBeds);
+    if (
+      !Number.isFinite(totalBedsNum) ||
+      !Number.isFinite(availBedsNum) ||
+      totalBedsNum < 0 ||
+      availBedsNum < 0 ||
+      !Number.isInteger(totalBedsNum) ||
+      !Number.isInteger(availBedsNum)
+    ) {
+      toast.error(locale === 'mr' ? 'बेड संख्या ० किंवा त्यापेक्षा जास्त असावी' : 'Bed counts must be valid non-negative whole numbers');
+      return;
+    }
+    if (totalBedsNum > 0 && availBedsNum > totalBedsNum) {
+      toast.error(locale === 'mr' ? 'उपलब्ध बेड एकूण बेडपेक्षा जास्त असू शकत नाहीत' : 'Available beds cannot exceed total beds');
+      return;
+    }
+
     setSaving(true);
     try {
       const parsedRates: PGSharingRates = {
-        '1_sharing': rate1 ? Number(rate1) : null,
-        '2_sharing': rate2 ? Number(rate2) : null,
-        '3_sharing': rate3 ? Number(rate3) : null,
-        '4_sharing': rate4 ? Number(rate4) : null,
+        '1_sharing': rateEntries[0].res.value,
+        '2_sharing': rateEntries[1].res.value,
+        '3_sharing': rateEntries[2].res.value,
+        '4_sharing': rateEntries[3].res.value,
         rooms: vacancyMode === 'advance' ? rooms : [],
       };
 
@@ -260,14 +302,14 @@ export function PGOwnerHub({ shop, onSaved }: PGOwnerHubProps) {
       // 2. Save PG profile table
       const { error } = await savePGProfile({
         shop_id: shop.id,
-        available_beds: Math.max(0, availableBeds),
-        total_beds: Math.max(0, totalBeds),
+        available_beds: availBedsNum,
+        total_beds: totalBedsNum,
         gender,
         occupancy_target: occupancyTarget,
         gate_closing_time: gateClosingTime.trim() || '10:00 PM',
         food_included: foodIncluded,
-        deposit_amount: Number(depositAmount) || 0,
-        notice_period_days: Number(noticePeriodDays) || 30,
+        deposit_amount: depositParsed.value ?? 0,
+        notice_period_days: noticeParsed.value ?? 30,
         amenities,
         sharing_rates: parsedRates,
       });

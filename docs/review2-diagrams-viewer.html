@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApnaTown — Review 2 Design Diagrams (A4 Black &amp; White Print Edition)</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --border: #000000;
+      --text: #000000;
+      --muted: #333333;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f5f5f5;
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #ffffff;
+      color: #000000;
+      padding: 12px 24px;
+      border-bottom: 2px solid #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .header-top {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: #333333;
+    }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .nav-pills {
+      max-width: 1400px;
+      margin: 10px auto 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill {
+      background: #ffffff;
+      color: #000000;
+      border: 1px solid #000000;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .pill:hover, .pill.active {
+      background: #000000;
+      color: #ffffff;
+    }
+    main {
+      max-width: 1400px;
+      margin: 20px auto 64px;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #000000;
+      border-radius: 6px;
+      overflow: hidden;
+      scroll-margin-top: 115px;
+    }
+    .card-header {
+      padding: 12px 18px;
+      border-bottom: 1.5px solid #000000;
+      background: #ffffff;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: #000000;
+    }
+    .card-desc {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: #222222;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    button.btn {
+      border: 1px solid #000000;
+      background: #ffffff;
+      color: #000000;
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn:hover {
+      background: #f0f0f0;
+    }
+    button.btn-primary {
+      background: #000000;
+      border-color: #000000;
+      color: #ffffff;
+    }
+    button.btn-primary:hover {
+      background: #222222;
+    }
+    .diagram-viewport {
+      padding: 20px;
+      background: #ffffff;
+      overflow: auto;
+      display: flex;
+      justify-content: center;
+      min-height: 220px;
+    }
+    .diagram-inner {
+      transform-origin: top center;
+      transition: transform 0.15s ease;
+      display: inline-block;
+      min-width: 100%;
+      text-align: center;
+      background: #ffffff;
+    }
+    .diagram-inner svg {
+      max-width: 100%;
+      height: auto;
+      background: #ffffff;
+    }
+    .status-banner {
+      max-width: 1400px;
+      margin: 14px auto 0;
+      padding: 10px 16px;
+      border: 1.5px solid #000000;
+      font-size: 13px;
+      display: none;
+      background: #ffffff;
+      color: #000000;
+    }
+    .status-banner.error {
+      display: block;
+    }
+
+    /* A4 Landscape Paper Print & Xerox Optimization (297 x 210 mm, 10 mm margins) */
+    @page {
+      size: A4 landscape;
+      margin: 10mm;
+    }
+    @media print {
+      header, .toolbar, .status-banner { display: none !important; }
+      body { background: #ffffff !important; margin: 0; padding: 0; }
+      main { margin: 0; padding: 0; max-width: 100%; gap: 0; }
+      .card {
+        border: 1px solid #000000;
+        border-radius: 0;
+        page-break-inside: avoid;
+        break-inside: avoid;
+        page-break-after: always;
+        break-after: page;
+        margin: 0;
+        width: 100%;
+      }
+      body.single-print .card {
+        page-break-after: auto !important;
+        break-after: auto !important;
+        border: none !important;
+      }
+      .card.print-hidden {
+        display: none !important;
+      }
+      .card:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .card-header {
+        padding: 3px 8px;
+        border-bottom: 1px solid #000000;
+      }
+      .card-title { font-size: 13.5px; }
+      .card-desc { font-size: 10.5px; margin-top: 1px; }
+      .diagram-viewport {
+        padding: 3px 5px;
+        overflow: visible !important;
+        min-height: 0 !important;
+      }
+      .diagram-inner {
+        transform: none !important;
+        width: 100% !important;
+      }
+      .diagram-inner svg {
+        max-width: 275mm !important;
+        max-height: 173mm !important;
+        width: auto !important;
+        height: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div>
+        <h1>ApnaTown — Review 2 Design Diagrams (A4 Xerox / Black &amp; White Edition)</h1>
+        <div class="subtitle">Pure white paper (#FFFFFF) &amp; crisp black ink (#000000) · Print to A4 PDF or export 3× HD PNG / SVG</div>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-primary" onclick="window.print()">Print A4 / Save PDF</button>
+      </div>
+    </div>
+    <nav class="nav-pills" id="nav-pills"></nav>
+  </header>
+
+  <div id="error-banner" class="status-banner"></div>
+  <main id="diagrams-root"></main>
+
+  <script>
+    const DIAGRAMS = [
+      {
+        id: "d1-module",
+        short: "1. Module Hierarchy",
+        title: "Diagram 1 — Module Hierarchy Diagram",
+        desc: "Functional decomposition of ApnaTown across Multi-Town Geo, Public Discovery, Engagement/Auth, Owner/Admin Console, and AI &amp; External API Integrations.",
+        renderFn: () => renderModuleHierarchySvg()
+      },
+      {
+        id: "d2-usecase",
+        short: "2. Use Case",
+        title: "Diagram 2 — Use Case Diagram (UML 2.5 · A4 Landscape B&W Print Ready)",
+        desc: "Five external actors (Guest Visitor, Registered Citizen, Business / School Owner, Administrator, Java API Consumer), 23 sequential use cases (UC-01 to UC-23), standard stick-figure notation, solid associations, and justified &lt;&lt;include&gt;&gt; / &lt;&lt;extend&gt;&gt; dependencies.",
+        renderFn: () => renderUseCaseSvg()
+      },
+      {
+        id: "d3a-class",
+        short: "3A. Class (Part A)",
+        title: "Diagram 3 (Part A) — Class Diagram: Core Domain &amp; Business Classes",
+        desc: "UML Package &amp; 3-Compartment Class Diagram covering User &amp; Authentication, Geographic &amp; Regional Data, and Business &amp; Specialized Profiles (Shop, Category, Mess, PG, School).",
+        renderFn: () => renderClassPartASvg()
+      },
+      {
+        id: "d3b-class",
+        short: "3B. Class (Part B)",
+        title: "Diagram 3 (Part B) — Class Diagram: Workflows, Civic Services &amp; External API",
+        desc: "UML Package &amp; 3-Compartment Class Diagram covering Reviews &amp; Ownership Workflows, Civic/Transport/News Services, Sahyak Assistant, and Java Spring Boot Civic Helpline API.",
+        renderFn: () => renderClassPartBSvg()
+      },
+      {
+        id: "d4a-er",
+        short: "4A. ER (Part A)",
+        title: "Diagram 4 (Part A) — E-R Diagram: Geographic, Business &amp; Specialized Profiles",
+        desc: "PostgreSQL Crow's Foot E-R Diagram with PK, FK, UK, and NOT NULL / NULL definitions for Geographic Hierarchy and Shops, Categories, Mess, PG &amp; Translation tables.",
+        renderFn: () => renderErPartASvg()
+      },
+      {
+        id: "d4b-er",
+        short: "4B. ER (Part B)",
+        title: "Diagram 4 (Part B) — E-R Diagram: User, Ownership, Reviews &amp; Engagement",
+        desc: "PostgreSQL Crow's Foot E-R Diagram covering Profiles, Roles, Ownership, Requests, Claims, Shop Reviews, Bookmarks, Engagement &amp; Banners (with &laquo;ref&raquo; anchors from Part A).",
+        renderFn: () => renderErPartBSvg()
+      },
+      {
+        id: "d4c-er",
+        short: "4C. ER (Part C)",
+        title: "Diagram 4 (Part C) — E-R Diagram: Education, Civic Authorities, Transit &amp; News",
+        desc: "PostgreSQL Crow's Foot E-R Diagram covering Schools Portal, Essential Civic Services &amp; Outage Broadcasts, Bus Timetable &amp; Local News (with &laquo;ref&raquo; anchors).",
+        renderFn: () => renderErPartCSvg()
+      },
+      {
+        id: "d5a-activity",
+        short: "5A. Activity (Discovery & AI)",
+        title: "Diagram 5A — Activity Diagram: Citizen Discovery, Sahyak AI &amp; Engagement Flow",
+        desc: "Tracks multi-town browsing, fuzzy omni-search, Sahyak AI fallback decision tree, detail viewing, and engagement/review logging.",
+        renderFn: () => renderActivity5ASvg()
+      },
+      {
+        id: "d5b-activity",
+        short: "5B. Activity (Listing & Admin)",
+        title: "Diagram 5B — Activity Diagram: Guest Auth-Gate, Listing/Claim Approval &amp; Civic Admin Flow",
+        desc: "Covers guest auth-gate with intent preservation, 4-step listing &amp; claim queues, and admin civic/news/banner governance.",
+        renderFn: () => renderActivity5BSvg()
+      },
+      {
+        id: "d6a-sequence",
+        short: "6A. Sequence (Sahyak AI)",
+        title: "Diagram 6A — Sequence Diagram: Sahyak AI RAG Query, Gemini Structured Output &amp; Anti-Hallucination",
+        desc: "End-to-end runtime interactions from UI input through Deno Edge Function, 2-wave PostgreSQL hydration, Gemini 2.5 Flash JSON Schema, and fallback.",
+        renderFn: () => renderSequence6ASvg()
+      },
+      {
+        id: "d6b-sequence",
+        short: "6B. Sequence (Listing & Civic)",
+        title: "Diagram 6B — Sequence Diagram: Guest Auth-Gate, Listing Submission, Admin Approval &amp; Multi-Town Flow",
+        desc: "Traces intent-preserving sign-in, media upload, admin inbox approval, and citizen discovery with reviews &amp; civic alerts.",
+        renderFn: () => renderSequence6BSvg()
+      },
+      {
+        id: "d7-sitemap",
+        short: "7. Website Sitemap",
+        title: "Diagram 7 — Website Sitemap Diagram",
+        desc: "Complete ApnaTown route architecture mapped from src/App.tsx and src/components/admin/layout/adminNav.ts.",
+        renderFn: () => renderSitemapSvg()
+      }
+    ];
+
+    const zoomState = {};
+
+    function escSvg(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderUseCaseSvg() {
+      const actor = (cx, cy, line1, line2, line3) => `
+        <g class="uml-actor">
+          <circle cx="${cx}" cy="${cy - 26}" r="12.5" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>
+          <line x1="${cx}" y1="${cy - 13.5}" x2="${cx}" y2="${cy + 14}" stroke="#000000" stroke-width="2.2"/>
+          <line x1="${cx - 19}" y1="${cy - 2}" x2="${cx + 19}" y2="${cy - 2}" stroke="#000000" stroke-width="2.2"/>
+          <line x1="${cx}" y1="${cy + 14}" x2="${cx - 14}" y2="${cy + 36}" stroke="#000000" stroke-width="2.2"/>
+          <line x1="${cx}" y1="${cy + 14}" x2="${cx + 14}" y2="${cy + 36}" stroke="#000000" stroke-width="2.2"/>
+          <text x="${cx}" y="${cy + 56}" text-anchor="middle" font-size="16.5" font-weight="700" fill="#000000">${line1}</text>
+          ${line2 ? `<text x="${cx}" y="${cy + 75}" text-anchor="middle" font-size="${line3 ? '16.5' : '14.5'}" font-weight="${line3 ? '700' : '600'}" fill="#000000">${line2}</text>` : ""}
+          ${line3 ? `<text x="${cx}" y="${cy + 93}" text-anchor="middle" font-size="14" font-weight="600" fill="#000000">${line3}</text>` : ""}
+        </g>`;
+
+      const uc = (cx, cy, rx, ry, line1, line2) => `
+        <g class="uml-usecase">
+          <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+          ${line2
+            ? `<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="15" font-weight="600" fill="#000000">${line1}</text>
+               <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="15" font-weight="600" fill="#000000">${line2}</text>`
+            : `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="15" font-weight="600" fill="#000000">${line1}</text>`
+          }
+        </g>`;
+
+      const assoc = (x1, y1, x2, y2) =>
+        `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000000" stroke-width="1.6"/>`;
+
+      const stereoLabel = (x, y, text) => `
+        <rect x="${x - 48}" y="${y - 13}" width="96" height="18" fill="#ffffff" stroke="none"/>
+        <text x="${x}" y="${y}" text-anchor="middle" font-size="14" font-weight="700" fill="#000000">${text}</text>`;
+
+      return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 940" width="1400" height="940" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        <defs>
+          <marker id="uml-dep-arrow" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#000000" stroke-width="2"/>
+          </marker>
+          <marker id="uml-gen-arrow" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+            <polygon points="1,1 13,7 1,13" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+          </marker>
+        </defs>
+
+        <rect x="0" y="0" width="1400" height="940" fill="#ffffff"/>
+
+        <!-- Single Outer System Boundary -->
+        <rect x="200" y="16" width="960" height="908" fill="#ffffff" stroke="#000000" stroke-width="2.5"/>
+        <text x="680" y="46" text-anchor="middle" font-size="22" font-weight="700" fill="#000000">ApnaTown System</text>
+
+        <!-- Group 1: Discovery & AI Assistance -->
+        <rect x="218" y="60" width="564" height="372" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4"/>
+        <text x="500" y="83" text-anchor="middle" font-size="18" font-weight="700" fill="#000000">Discovery &amp; AI Assistance</text>
+
+        <!-- Group 2: Citizen Actions & Auth -->
+        <rect x="218" y="444" width="564" height="258" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4"/>
+        <text x="500" y="467" text-anchor="middle" font-size="18" font-weight="700" fill="#000000">Citizen Actions &amp; Auth</text>
+
+        <!-- Group 3: Owner Management Hub -->
+        <rect x="218" y="714" width="564" height="200" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4"/>
+        <text x="500" y="736" text-anchor="middle" font-size="18" font-weight="700" fill="#000000">Owner Management Hub</text>
+
+        <!-- Group 4: Admin & Governance -->
+        <rect x="798" y="60" width="346" height="354" fill="#ffffff" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4"/>
+        <text x="971" y="83" text-anchor="middle" font-size="18" font-weight="700" fill="#000000">Admin &amp; Governance</text>
+
+        <!-- Group 5: Java Helpline API Integration -->
+        <rect x="798" y="646" width="346" height="190" fill="#ffffff" stroke="#000000" stroke-width="1.9"/>
+        <text x="971" y="671" text-anchor="middle" font-size="17.5" font-weight="700" fill="#000000">Java Helpline API Integration</text>
+
+        <!-- Enlarged UML Notation Key -->
+        <rect x="798" y="846" width="346" height="68" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="810" y="867" font-size="14" font-weight="700" fill="#000000">UML Notation Key:</text>
+        <text x="810" y="886" font-size="13.5" font-weight="600" fill="#000000">Solid = Association  |  Triangle = Generalization</text>
+        <text x="810" y="904" font-size="13.5" font-weight="600" fill="#000000">Dashed Arrow = &lt;&lt;include&gt;&gt; / &lt;&lt;extend&gt;&gt;</text>
+
+        <!-- Use Case Ovals: Group 1 -->
+        ${uc(374, 114, 142, 21, "UC-01: Select Town / Village")}
+        ${uc(374, 162, 142, 21, "UC-02: Omni-Search &amp;", "Filter Directory")}
+        ${uc(374, 210, 142, 21, "UC-06: Ask Sahyak AI", "(Text / Voice)")}
+        ${uc(374, 258, 142, 21, "UC-03: Browse Shops,", "Mess, PG &amp; Schools")}
+        ${uc(374, 306, 142, 21, "UC-04: View Bus, News", "&amp; Civic Alerts")}
+        ${uc(374, 354, 142, 21, "UC-05: Call / WhatsApp", "/ Get Directions")}
+        ${uc(374, 402, 142, 21, "UC-07: Switch Language", "(EN / MR)")}
+
+        <!-- <<extend>> UC-06 -> UC-02 -->
+        <polyline points="516,210 584,210 584,162 518,162" fill="none" stroke="#000000" stroke-width="1.6" stroke-dasharray="6,4" marker-end="url(#uml-dep-arrow)"/>
+        <text x="594" y="182" font-size="14.5" font-weight="700" fill="#000000">&lt;&lt;extend&gt;&gt;</text>
+        <text x="594" y="200" font-size="14" font-weight="600" fill="#000000">(no local match)</text>
+
+        <!-- Use Case Ovals: Group 2 -->
+        ${uc(362, 492, 134, 21, "UC-09: Bookmark &amp;", "Sync Guest Saves")}
+        ${uc(362, 540, 134, 21, "UC-10: Write Review &amp;", "Upvote Helpful")}
+        ${uc(362, 588, 134, 21, "UC-11: Submit Business", "/ PG / Mess / School")}
+        ${uc(362, 636, 134, 21, "UC-12: Submit Ownership", "Claim with Proof")}
+        ${uc(674, 656, 102, 27, "UC-08: Sign In / Sign Up", "&amp; Reset Password")}
+
+        <!-- <<include>> arrows UC-10, UC-11, UC-12 -> UC-08 (draw all lines first, then white-pill labels on top) -->
+        <line x1="496" y1="540" x2="642" y2="632" stroke="#000000" stroke-width="1.6" stroke-dasharray="6,4" marker-end="url(#uml-dep-arrow)"/>
+        <line x1="496" y1="588" x2="594" y2="640" stroke="#000000" stroke-width="1.6" stroke-dasharray="6,4" marker-end="url(#uml-dep-arrow)"/>
+        <line x1="496" y1="636" x2="574" y2="653" stroke="#000000" stroke-width="1.6" stroke-dasharray="6,4" marker-end="url(#uml-dep-arrow)"/>
+        ${stereoLabel(586, 578, "&lt;&lt;include&gt;&gt;")}
+        ${stereoLabel(550, 616, "&lt;&lt;include&gt;&gt;")}
+        ${stereoLabel(532, 650, "&lt;&lt;include&gt;&gt;")}
+
+        <!-- Use Case Ovals: Group 3 -->
+        ${uc(435, 764, 190, 19, "UC-13: Update Today's Mess Menu &amp; Prices")}
+        ${uc(435, 806, 190, 19, "UC-14: Update PG Bed Vacancies &amp; Rates")}
+        ${uc(435, 848, 190, 19, "UC-15: Publish School Notices &amp; Seat Status")}
+        ${uc(435, 890, 190, 19, "UC-16: View 30-Day Shop Engagement Stats")}
+
+        <!-- Use Case Ovals: Group 4 -->
+        ${uc(971, 118, 152, 22, "UC-17: Approve / Reject", "Listings &amp; Claims")}
+        ${uc(971, 178, 152, 22, "UC-18: Broadcast Civic", "Outage Advisories")}
+        ${uc(971, 238, 152, 22, "UC-19: Trigger Local News", "RSS Scraper")}
+        ${uc(971, 298, 152, 22, "UC-20: Configure 8-Placement", "Banner Ads")}
+        ${uc(971, 366, 156, 27, "UC-21: Export/Import Data,", "Marathi Backfill &amp; System Health")}
+
+        <!-- Use Case Ovals: Group 5 (Java Helpline API Integration) -->
+        ${uc(971, 724, 150, 27, "UC-22: Request Civic", "Helpline Records")}
+        ${uc(971, 792, 150, 27, "UC-23: View Returned", "JSON Data")}
+
+        <!-- External Actors (Strictly 5 Outside System Boundary) -->
+        ${actor(74, 175, "Guest", "Visitor", " ")}
+        ${actor(74, 505, "Registered", "Citizen", "(role: user)")}
+        ${actor(74, 800, "Business /", "School Owner", "(role: shopkeeper)")}
+        ${actor(1284, 255, "Administrator", "(role: admin)")}
+        ${actor(1284, 750, "Java API", "Consumer", "(External Client)")}
+
+        <!-- Actor Generalization Arrows (Solid line + Hollow Triangle) -->
+        <line x1="74" y1="463" x2="74" y2="260" stroke="#000000" stroke-width="2" marker-end="url(#uml-gen-arrow)"/>
+        <line x1="74" y1="758" x2="74" y2="606" stroke="#000000" stroke-width="2" marker-end="url(#uml-gen-arrow)"/>
+
+        <!-- Guest Visitor Solid Associations (UC-01..07, UC-09) -->
+        ${assoc(104, 168, 232, 114)}
+        ${assoc(104, 173, 232, 162)}
+        ${assoc(104, 178, 232, 210)}
+        ${assoc(104, 183, 232, 258)}
+        ${assoc(104, 188, 232, 306)}
+        ${assoc(104, 193, 232, 354)}
+        ${assoc(104, 198, 232, 402)}
+        <polyline points="104,205 162,285 162,492 228,492" fill="none" stroke="#000000" stroke-width="1.6"/>
+
+        <!-- Registered Citizen Solid Associations (UC-10, UC-11, UC-12, UC-08) -->
+        ${assoc(104, 502, 228, 540)}
+        ${assoc(104, 508, 228, 588)}
+        ${assoc(104, 514, 228, 636)}
+        <polyline points="104,524 182,692 572,664" fill="none" stroke="#000000" stroke-width="1.6"/>
+
+        <!-- Business / School Owner Solid Associations (UC-13..16) -->
+        ${assoc(104, 793, 245, 764)}
+        ${assoc(104, 799, 245, 806)}
+        ${assoc(104, 805, 245, 848)}
+        ${assoc(104, 811, 245, 890)}
+
+        <!-- Administrator Solid Associations (UC-17..21 & UC-08) -->
+        ${assoc(1252, 242, 1123, 118)}
+        ${assoc(1252, 248, 1123, 178)}
+        ${assoc(1252, 254, 1123, 238)}
+        ${assoc(1252, 260, 1123, 298)}
+        ${assoc(1252, 266, 1127, 366)}
+        <polyline points="1252,276 1192,310 1182,438 776,650" fill="none" stroke="#000000" stroke-width="1.6"/>
+
+        <!-- Java API Consumer Solid Associations (ONLY UC-22 & UC-23) -->
+        ${assoc(1252, 742, 1121, 724)}
+        ${assoc(1252, 754, 1121, 792)}
+      </svg>`;
+    }
+
+    // ─── Shared UML Class Diagram Helpers ───────────────────────────────────────
+    function pkgBox(x, y, w, h, title) {
+      const tabW = Math.min(w - 20, Math.max(180, title.length * 9 + 24));
+      return `
+        <rect x="${x}" y="${y - 24}" width="${tabW}" height="24" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+        <text x="${x + 10}" y="${y - 7}" font-size="14" font-weight="700" fill="#000000">${escSvg(title)}</text>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>`;
+    }
+
+    function umlClassBox(x, y, w, opts) {
+      const stereo = opts.stereo || "";
+      const name = opts.name;
+      const attrs = opts.attrs || [];
+      const methods = opts.methods || [];
+      const isRef = !!opts.isRef;
+      const hdrH = stereo ? 40 : 28;
+      const rowH = 17;
+      const attrH = Math.max(18, attrs.length * rowH + 8);
+      const methH = methods.length > 0 ? methods.length * rowH + 8 : 16;
+      const totalH = hdrH + attrH + methH;
+      const dash = isRef ? ' stroke-dasharray="5,4"' : "";
+
+      let out = `<g class="uml-class">
+        <rect x="${x}" y="${y}" width="${w}" height="${totalH}" fill="#ffffff" stroke="#000000" stroke-width="${isRef ? 1.4 : 1.8}"${dash}/>`;
+      if (stereo) {
+        out += `<text x="${x + w / 2}" y="${y + 15}" text-anchor="middle" font-size="11.5" font-style="italic" font-weight="600" fill="#000000">${escSvg(stereo)}</text>`;
+        out += `<text x="${x + w / 2}" y="${y + 33}" text-anchor="middle" font-size="14.5" font-weight="700" fill="#000000">${escSvg(name)}</text>`;
+      } else {
+        out += `<text x="${x + w / 2}" y="${y + 19}" text-anchor="middle" font-size="14.5" font-weight="700" fill="#000000">${escSvg(name)}</text>`;
+      }
+      out += `<line x1="${x}" y1="${y + hdrH}" x2="${x + w}" y2="${y + hdrH}" stroke="#000000" stroke-width="1.3"/>`;
+      attrs.forEach((a, i) => {
+        out += `<text x="${x + 8}" y="${y + hdrH + 15 + i * rowH}" font-size="12.5" font-weight="500" fill="#000000">${escSvg(a)}</text>`;
+      });
+      out += `<line x1="${x}" y1="${y + hdrH + attrH}" x2="${x + w}" y2="${y + hdrH + attrH}" stroke="#000000" stroke-width="1.3"/>`;
+      methods.forEach((m, i) => {
+        out += `<text x="${x + 8}" y="${y + hdrH + attrH + 15 + i * rowH}" font-size="12.5" font-weight="600" fill="#000000">${escSvg(m)}</text>`;
+      });
+      out += `</g>`;
+      return { svg: out, x, y, w, h: totalH, cx: x + w / 2, cy: y + totalH / 2, r: x + w, b: y + totalH };
+    }
+
+    function umlRel(pts, kind, m1, m2, label, labelPos) {
+      const pStr = pts.map(p => p.join(",")).join(" ");
+      let dash = "";
+      let mStart = "";
+      let mEnd = "";
+      if (kind === "comp") mStart = ' marker-start="url(#cls-comp)"';
+      else if (kind === "agg") mStart = ' marker-start="url(#cls-agg)"';
+      else if (kind === "dep") { dash = ' stroke-dasharray="5,4"'; mEnd = ' marker-end="url(#cls-open)"'; }
+      else if (kind === "assoc-dir") mEnd = ' marker-end="url(#cls-open)"';
+      else if (kind === "inherit") mEnd = ' marker-end="url(#cls-inherit)"';
+
+      let svg = `<polyline points="${pStr}" fill="none" stroke="#000000" stroke-width="1.6"${dash}${mStart}${mEnd}/>`;
+      if (m1) {
+        svg += `<rect x="${m1.x - 14}" y="${m1.y - 11}" width="28" height="14" fill="#ffffff"/><text x="${m1.x}" y="${m1.y}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#000000">${escSvg(m1.t)}</text>`;
+      }
+      if (m2) {
+        svg += `<rect x="${m2.x - 14}" y="${m2.y - 11}" width="28" height="14" fill="#ffffff"/><text x="${m2.x}" y="${m2.y}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#000000">${escSvg(m2.t)}</text>`;
+      }
+      if (label && labelPos) {
+        const lw = Math.max(46, label.length * 7.2 + 10);
+        svg += `<rect x="${labelPos.x - lw / 2}" y="${labelPos.y - 11}" width="${lw}" height="15" fill="#ffffff"/><text x="${labelPos.x}" y="${labelPos.y}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#000000">${escSvg(label)}</text>`;
+      }
+      return svg;
+    }
+
+    function clsDefs() {
+      return `<defs>
+        <marker id="cls-open" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#000000" stroke-width="1.8"/>
+        </marker>
+        <marker id="cls-inherit" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+          <polygon points="1,1 13,7 1,13" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+        </marker>
+        <marker id="cls-comp" markerWidth="16" markerHeight="12" refX="1" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+          <polygon points="1,6 8,1 15,6 8,11" fill="#000000" stroke="#000000" stroke-width="1.4"/>
+        </marker>
+        <marker id="cls-agg" markerWidth="16" markerHeight="12" refX="1" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+          <polygon points="1,6 8,1 15,6 8,11" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+        </marker>
+      </defs>`;
+    }
+
+    function renderClassPartASvg() {
+      const cUser = umlClassBox(34, 98, 330, {
+        name: "UserAccount",
+        attrs: [
+          "+id: UUID", "+email: string", "+full_name: string", "+phone: string",
+          "+locale: 'en' | 'mr'", "+city_id: UUID", "+roles: AppRole[]"
+        ],
+        methods: ["+hasRole(role: AppRole): boolean", "+updateProfile(data): Promise<void>"]
+      });
+      const cAuth = umlClassBox(34, 344, 330, {
+        stereo: "<<service>>",
+        name: "AuthService",
+        attrs: ["-session: Session | null", "-rolesLoading: boolean"],
+        methods: ["+signIn(email, pwd): Promise<Result>", "+signUp(email, pwd, name): Promise<Result>", "+signOut(): Promise<void>", "+refreshRoles(): void"]
+      });
+
+      const cState = umlClassBox(32, 566, 158, {
+        name: "GeoState",
+        attrs: ["+id: UUID", "+code: string", "+name: string", "+name_mr: string", "+is_active: boolean"],
+        methods: ["+getDistricts()"]
+      });
+      const cDist = umlClassBox(244, 566, 158, {
+        name: "GeoDistrict",
+        attrs: ["+id: UUID", "+state_id: UUID", "+slug: string", "+name: string", "+name_mr: string"],
+        methods: ["+getCities()"]
+      });
+      const cCity = umlClassBox(32, 750, 158, {
+        name: "GeoCity",
+        attrs: ["+id: UUID", "+district_id: UUID", "+slug: string", "+name: string", "+type: string"],
+        methods: ["+getVillages()"]
+      });
+      const cVill = umlClassBox(244, 750, 158, {
+        name: "GeoVillage",
+        attrs: ["+id: UUID", "+city_id: UUID", "+slug: string", "+name: string", "+pincode: string"],
+        methods: ["+isActive(): boolean"]
+      });
+
+      const cShop = umlClassBox(460, 98, 282, {
+        name: "Shop",
+        attrs: [
+          "+id: UUID", "+slug: string", "+name: string", "+city_id: UUID", "+village_id: UUID",
+          "+phone: string", "+area: string", "+photos: string[]", "+amenities: string[]",
+          "+is_verified: boolean", "+is_active: boolean"
+        ],
+        methods: ["+isOpenNow(): boolean", "+getDetailPath(): string"]
+      });
+      const cCat = umlClassBox(816, 98, 234, {
+        name: "Category",
+        attrs: ["+id: UUID", "+name: string", "+icon: string", "+sort_order: number", "+is_active: boolean"],
+        methods: ["+getLocalized(locale): string"]
+      });
+      const cSchool = umlClassBox(1106, 98, 294, {
+        name: "School",
+        attrs: [
+          "+id: UUID", "+slug: string", "+name: string", "+school_type: SchoolType",
+          "+mediums: string[]", "+admission_status: string", "+annual_fee_min: number",
+          "+available_seats: number", "+is_claimed: boolean"
+        ],
+        methods: ["+publishNotice(n): SchoolNotice", "+getDetailPath(): string"]
+      });
+
+      const cMess = umlClassBox(460, 464, 282, {
+        name: "MessProfile",
+        attrs: [
+          "+shop_id: UUID", "+mess_type: MessType", "+monthly_rate: number",
+          "+single_thali_rate: number", "+tiffin_delivery: boolean", "+lunch_timing: string"
+        ],
+        methods: ["+saveDailyMenu(m): MessDailyMenu"]
+      });
+      const cMenu = umlClassBox(460, 696, 282, {
+        name: "MessDailyMenu",
+        attrs: [
+          "+id: UUID", "+shop_id: UUID", "+menu_date: Date",
+          "+lunch_text: string", "+dinner_text: string", "+special_tag: string"
+        ],
+        methods: ["+hasContent(): boolean"]
+      });
+      const cPG = umlClassBox(816, 464, 260, {
+        name: "PGProfile",
+        attrs: [
+          "+shop_id: UUID", "+gender: PGGender", "+occupancy_target: string",
+          "+total_beds: number", "+available_beds: number", "+deposit_amount: number", "+sharing_rates: JSON"
+        ],
+        methods: ["+updateVacancies(beds): void"]
+      });
+
+      return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960" width="1440" height="960" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        ${clsDefs()}
+        <rect x="0" y="0" width="1440" height="960" fill="#ffffff"/>
+        <text x="720" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#000000">Diagram 3 (Part A) — Class Diagram: Core Domain &amp; Business Classes</text>
+
+        ${pkgBox(20, 76, 394, 404, "1. User and Authentication")}
+        ${pkgBox(20, 542, 394, 376, "2. Geographic and Regional Data")}
+        ${pkgBox(442, 76, 978, 842, "3. Business and Specialized Profiles")}
+
+        ${cUser.svg}${cAuth.svg}
+        ${cState.svg}${cDist.svg}${cCity.svg}${cVill.svg}
+        ${cShop.svg}${cCat.svg}${cSchool.svg}${cMess.svg}${cMenu.svg}${cPG.svg}
+
+        <!-- UML Key in Bottom-Right of Package 3 -->
+        <rect x="1110" y="758" width="290" height="142" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+        <text x="1124" y="782" font-size="14" font-weight="700" fill="#000000">UML Class Notation Key</text>
+        <text x="1124" y="805" font-size="12.5" font-weight="600" fill="#000000">+ public   - private   # protected</text>
+        <text x="1124" y="827" font-size="12.5" font-weight="600" fill="#000000">Filled Diamond: Composition (*--)</text>
+        <text x="1124" y="849" font-size="12.5" font-weight="600" fill="#000000">Solid Arrow: Association (--&gt;)</text>
+        <text x="1124" y="871" font-size="12.5" font-weight="600" fill="#000000">Dashed Arrow: Dependency (- -&gt;)</text>
+        <text x="1124" y="891" font-size="12" font-weight="600" fill="#000000">Part B covers Workflows, Civic &amp; Java API</text>
+
+        <!-- Relationships (verified multiplicities against DB & TS domain models) -->
+        ${umlRel([[cAuth.cx, cAuth.y], [cUser.cx, cUser.b]], "assoc-dir", { x: cAuth.cx + 18, y: cAuth.y - 8, t: "1" }, { x: cUser.cx + 22, y: cUser.b + 16, t: "0..1" }, "authenticates", { x: cAuth.cx + 96, y: 315 })}
+        ${umlRel([[cState.r, cState.cy], [cDist.x, cDist.cy]], "comp", { x: cState.r + 15, y: cState.cy - 14, t: "1" }, { x: cDist.x - 16, y: cDist.cy - 14, t: "0..*" })}
+        ${umlRel([[cDist.cx, cDist.b], [cDist.cx, 730], [cCity.cx, 730], [cCity.cx, cCity.y]], "comp", { x: cDist.cx + 18, y: cDist.b + 14, t: "1" }, { x: cCity.cx - 22, y: cCity.y - 10, t: "0..*" })}
+        ${umlRel([[cCity.r, cCity.cy], [cVill.x, cVill.cy]], "comp", { x: cCity.r + 15, y: cCity.cy - 14, t: "1" }, { x: cVill.x - 16, y: cVill.cy - 14, t: "0..*" })}
+
+        <!-- GeoCity -> Shop & School -->
+        ${umlRel([[cCity.cx + 24, cCity.b], [cCity.cx + 24, 926], [1090, 926], [1090, 414], [cShop.cx + 55, 414], [cShop.cx + 55, cShop.b]], "assoc-dir", { x: cCity.cx + 42, y: cCity.b + 14, t: "1" }, { x: cShop.cx + 78, y: cShop.b + 16, t: "0..*" }, "scopes", { x: 840, y: 926 })}
+        ${umlRel([[1090, 414], [1253, 414], [1253, cSchool.b]], "assoc-dir", null, { x: 1275, y: cSchool.b + 16, t: "0..*" }, "scopes", { x: 1170, y: 406 })}
+
+        <!-- UserAccount -> GeoCity (cleanly routed outside Package 1 & below Package 2) -->
+        ${umlRel([[cUser.r, cUser.cy], [428, cUser.cy], [428, 944], [cCity.cx - 24, 944], [cCity.cx - 24, cCity.b]], "assoc-dir", { x: cUser.r + 22, y: cUser.cy - 12, t: "0..*" }, { x: cCity.cx - 46, y: cCity.b + 14, t: "0..1" })}
+
+        <!-- Shop <-> Category (many-to-many via shop_categories; nullable legacy category_id) -->
+        ${umlRel([[cShop.r, 175], [cCat.x, 175]], "assoc", { x: cShop.r + 22, y: 164, t: "0..*" }, { x: cCat.x - 22, y: 164, t: "0..*" }, "categories", { x: 779, y: 196 })}
+
+        <!-- Shop composition to MessProfile, MessDailyMenu and PGProfile (1:0..1 profile extensions) -->
+        ${umlRel([[cShop.cx - 40, cShop.b], [cMess.cx - 40, cMess.y]], "comp", { x: cShop.cx - 60, y: cShop.b + 18, t: "1" }, { x: cMess.cx - 60, y: cMess.y - 10, t: "0..1" }, "profile", { x: cShop.cx - 80, y: 422 })}
+        ${umlRel([[cMess.cx, cMess.b], [cMenu.cx, cMenu.y]], "comp", { x: cMess.cx + 16, y: cMess.b + 16, t: "1" }, { x: cMenu.cx + 22, y: cMenu.y - 10, t: "0..*" }, "publishes", { x: cMess.cx + 48, y: 672 })}
+        ${umlRel([[cShop.r, 336], [946, 336], [946, cPG.y]], "comp", { x: cShop.r + 18, y: 325, t: "1" }, { x: 970, y: cPG.y - 10, t: "0..1" }, "profile", { x: 846, y: 325 })}
+      </svg>`;
+    }
+
+    function renderClassPartBSvg() {
+      const cReq = umlClassBox(34, 92, 290, {
+        name: "ListingRequest",
+        attrs: ["+id: UUID", "+entity_type: RequestEntityType", "+name: string", "+phone: string", "+photos: string[]", "+meta: JSON", "+status: RequestStatus", "+submitter_user_id: UUID"],
+        methods: ["+approveAndPublish(): void", "+reject(notes: string): void"]
+      });
+      const cClaim = umlClassBox(362, 92, 288, {
+        name: "OwnershipClaim",
+        attrs: ["+id: UUID", "+user_id: UUID", "+shop_id: UUID", "+school_id: UUID", "+proof_type: string", "+proof_image_path: string", "+status: ClaimStatus"],
+        methods: ["+approveClaim(): void", "+rejectClaim(notes): void"]
+      });
+      const cRev = umlClassBox(34, 322, 290, {
+        name: "Review",
+        attrs: ["+id: UUID", "+user_id: UUID", "+rating: number", "+body: string", "+helpful_count: number"],
+        methods: ["+toggleHelpful(userId): void"]
+      });
+      const cBanner = umlClassBox(362, 316, 288, {
+        name: "Banner",
+        attrs: ["+id: UUID", "+title: string", "+placement: BannerPlacement", "+target_level: string", "+target_city_id: UUID", "+view_count: number", "+click_count: number"],
+        methods: ["+trackImpression(): void", "+trackClick(): void"]
+      });
+
+      const cOrg = umlClassBox(34, 578, 280, {
+        name: "AuthorityOrganization",
+        attrs: ["+id: UUID", "+city_id: UUID", "+department_ids: UUID[]", "+name: string", "+helpline_phone: string", "+emergency_phone: string"],
+        methods: ["+getContacts(): OfficerContact[]"]
+      });
+      const cAnn = umlClassBox(366, 578, 284, {
+        name: "AuthorityAnnouncement",
+        attrs: ["+id: UUID", "+org_id: UUID", "+department_id: UUID", "+title: string", "+category: string", "+priority: string", "+status: string"],
+        methods: ["+isExpired(): boolean"]
+      });
+      const cBus = umlClassBox(34, 774, 192, {
+        name: "BusRoute",
+        attrs: ["+id: UUID", "+city_id: UUID", "+destination: string", "+departure_times: string[]", "+bus_type: string"],
+        methods: ["+getNextBus(now)"]
+      });
+      const cNews = umlClassBox(242, 774, 200, {
+        name: "LocalNewsItem",
+        attrs: ["+id: UUID", "+city_id: UUID", "+title: string", "+category: string", "+source_name: string", "+published_at: Date"],
+        methods: ["+formatTitle(loc)"]
+      });
+      const cNotice = umlClassBox(458, 774, 192, {
+        name: "SchoolNotice",
+        attrs: ["+id: UUID", "+school_id: UUID", "+title: string", "+category: string", "+is_pinned: boolean"],
+        methods: ["+isActive(): boolean"]
+      });
+
+      const cAi = umlClassBox(714, 92, 316, {
+        stereo: "<<service>>",
+        name: "TownAssistantService",
+        attrs: ["-edgeFailedAt: number | null", "-EDGE_COOLDOWN_MS: number = 60000"],
+        methods: ["+askTownAssistant(params): Payload", "+runLocalClientFallback(params): Payload", "+normalizePayload(p): Payload"]
+      });
+      const cCtrl = umlClassBox(1086, 92, 316, {
+        stereo: "<<RestController /api>>",
+        name: "CivicHelplineController",
+        attrs: ["-helplineService: CivicHelplineService"],
+        methods: ["+health(): Map<String, Object>", "+listHelplines(city, cat, q): Response", "+getHelplineById(id): ResponseEntity"]
+      });
+      const cSvc = umlClassBox(1086, 266, 316, {
+        stereo: "<<Service>>",
+        name: "CivicHelplineService",
+        attrs: ["-DIRECTORY: List<CivicHelpline>"],
+        methods: ["+findHelplines(city, cat, q): List", "+findById(id): Optional<CivicHelpline>"]
+      });
+      const cResp = umlClassBox(714, 424, 314, {
+        stereo: "<<record>>",
+        name: "CivicHelplineResponse",
+        attrs: ["+service: String", "+version: String", "+city: String", "+count: int", "+generatedAt: Instant", "+helplines: List<CivicHelpline>"],
+        methods: []
+      });
+      const cHelp = umlClassBox(1086, 424, 316, {
+        stereo: "<<record>>",
+        name: "CivicHelpline",
+        attrs: ["+id: String", "+citySlug: String", "+category: String", "+departmentName: String", "+helplineNumber: String", "+emergencyNumber: String", "+is24x7: boolean"],
+        methods: []
+      });
+
+      const rUser = umlClassBox(714, 736, 158, { stereo: "<<ref · Part A>>", name: "UserAccount", attrs: ["+id: UUID"], methods: [], isRef: true });
+      const rCity = umlClassBox(888, 736, 158, { stereo: "<<ref · Part A>>", name: "GeoCity", attrs: ["+id: UUID", "+slug: string"], methods: [], isRef: true });
+      const rShop = umlClassBox(1062, 736, 158, { stereo: "<<ref · Part A>>", name: "Shop", attrs: ["+id: UUID", "+slug: string"], methods: [], isRef: true });
+      const rSch = umlClassBox(1236, 736, 158, { stereo: "<<ref · Part A>>", name: "School", attrs: ["+id: UUID", "+slug: string"], methods: [], isRef: true });
+
+      return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960" width="1440" height="960" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        ${clsDefs()}
+        <rect x="0" y="0" width="1440" height="960" fill="#ffffff"/>
+        <text x="720" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#000000">Diagram 3 (Part B) — Class Diagram: Workflows, Civic Services &amp; External API Classes</text>
+
+        ${pkgBox(20, 74, 646, 456, "4. Reviews and Ownership Workflows")}
+        ${pkgBox(20, 568, 646, 370, "5. Civic, Transport and News")}
+        ${pkgBox(698, 74, 722, 574, "6. Assistant and External API Integration")}
+        ${pkgBox(698, 710, 722, 228, "Cross-Part Reference Classes (Part A)")}
+
+        ${cReq.svg}${cClaim.svg}${cRev.svg}${cBanner.svg}
+        ${cOrg.svg}${cAnn.svg}${cBus.svg}${cNews.svg}${cNotice.svg}
+        ${cAi.svg}${cCtrl.svg}${cSvc.svg}${cResp.svg}${cHelp.svg}
+        ${rUser.svg}${rCity.svg}${rShop.svg}${rSch.svg}
+
+        <text x="714" y="924" font-size="11.5" font-weight="600" fill="#000000">Java Spring Boot API (civic-helpline-api): REST endpoints (/api/civic-helplines, /api/health) -&gt; JSON response.</text>
+
+        <!-- Package 4 & 5 Internal Relationships (no spurious ListingRequest->OwnershipClaim link) -->
+        ${umlRel([[cOrg.r, 646], [cAnn.x, 646]], "comp", { x: cOrg.r + 16, y: 634, t: "1" }, { x: cAnn.x - 18, y: 634, t: "0..*" }, "issues", { x: 340, y: 664 })}
+
+        <!-- Package 6 Java Spring Boot Relationships (dependency without multiplicities per UML 2.5) -->
+        ${umlRel([[cCtrl.cx, cCtrl.b], [cSvc.cx, cSvc.y]], "assoc-dir", { x: cCtrl.cx + 16, y: cCtrl.b + 16, t: "1" }, { x: cSvc.cx + 16, y: cSvc.y - 10, t: "1" }, "delegates", { x: cCtrl.cx + 52, y: 246 })}
+        ${umlRel([[cCtrl.x, 188], [1062, 188], [1062, 466], [cResp.r, 466]], "dep", null, null, "returns JSON", { x: 966, y: 392 })}
+        ${umlRel([[cResp.r, 536], [cHelp.x, 536]], "comp", { x: cResp.r + 16, y: 524, t: "1" }, { x: cHelp.x - 18, y: 524, t: "0..*" }, "contains", { x: 1057, y: 556 })}
+        ${umlRel([[cSvc.cx, cSvc.b], [cHelp.cx, cHelp.y]], "agg", { x: cSvc.cx + 16, y: cSvc.b + 14, t: "1" }, { x: cHelp.cx + 22, y: cHelp.y - 8, t: "1..*" }, "serves", { x: cSvc.cx + 46, y: 403 })}
+
+        <!-- Assistant Dependencies (routed along open corridors, zero box/header crossings) -->
+        ${umlRel([[cAi.x, 190], [676, 190], [676, 636], [cAnn.r, 636]], "dep", null, null, "hydrates", { x: 676, y: 386 })}
+        ${umlRel([[cAi.cx, cAi.b], [cAi.cx, 256], [686, 256], [686, 668], [rShop.cx, 668], [rShop.cx, rShop.y]], "dep")}
+
+        <!-- Cross-Part & Domain Object Relationships (User submits requests/claims/reviews; Shop receives reviews & claims; GeoCity targets Banners) -->
+        ${umlRel([[rUser.cx, rUser.b], [rUser.cx, 858], [672, 858], [672, 514], [cRev.cx, 514], [cRev.cx, cRev.b]], "assoc-dir", { x: rUser.cx - 18, y: rUser.b + 14, t: "1" }, { x: cRev.cx + 24, y: cRev.b + 15, t: "0..*" }, "writes", { x: 240, y: 514 })}
+        ${umlRel([[672, 514], [672, 298], [cReq.cx, 298], [cReq.cx, cReq.b]], "assoc-dir", null, { x: cReq.cx + 24, y: cReq.b + 15, t: "0..*" }, "submits", { x: 240, y: 298 })}
+        ${umlRel([[672, 298], [cClaim.cx, 298], [cClaim.cx, cClaim.b]], "assoc-dir", null, { x: cClaim.cx + 24, y: cClaim.b + 15, t: "0..*" }, "files", { x: 540, y: 298 })}
+        ${umlRel([[rCity.cx, rCity.b], [rCity.cx, 878], [682, 878], [682, 522], [cBanner.cx, 522], [cBanner.cx, cBanner.b]], "assoc", { x: rCity.cx + 18, y: rCity.b + 14, t: "0..1" }, { x: cBanner.cx + 24, y: cBanner.b + 12, t: "0..*" }, "targets", { x: 560, y: 522 })}
+        ${umlRel([[rSch.cx, rSch.b], [rSch.cx, 898], [658, 898], [658, 848], [cNotice.r, 848]], "comp", { x: rSch.cx - 18, y: rSch.b + 14, t: "1" }, { x: cNotice.r + 22, y: 836, t: "0..*" })}
+        ${umlRel([[cReq.r, 175], [344, 175], [344, 536], [690, 536], [690, 676], [1140, 676], [1140, rShop.y]], "dep", null, null, "provisions", { x: 344, y: 240 })}
+      </svg>`;
+    }
+
+    // ─── Shared E-R Crow's Foot Helpers (Print-Enlarged Typography) ─────────────
+    function erGroupBox(x, y, w, h, title) {
+      return `
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" stroke="#000000" stroke-width="1.6" stroke-dasharray="6,4"/>
+        <text x="${x + 12}" y="${y + 23}" font-size="16.5" font-weight="700" fill="#000000">${escSvg(title)}</text>`;
+    }
+
+    function erEntityBox(x, y, w, name, cols, refNote) {
+      const hdrH = refNote ? 42 : 30;
+      const rowH = 19.5;
+      const bodyH = Math.max(20, cols.length * rowH + 8);
+      const totalH = hdrH + bodyH;
+      const isRef = !!refNote;
+
+      let out = `<g class="er-entity">
+        <rect x="${x}" y="${y}" width="${w}" height="${totalH}" fill="#ffffff" stroke="#000000" stroke-width="${isRef ? 1.5 : 2.0}"${isRef ? ' stroke-dasharray="5,4"' : ""}/>`;
+      if (isRef) {
+        out += `<text x="${x + w / 2}" y="${y + 18}" text-anchor="middle" font-size="15" font-weight="700" fill="#000000">${escSvg(name)}</text>`;
+        out += `<text x="${x + w / 2}" y="${y + 35}" text-anchor="middle" font-size="12" font-style="italic" font-weight="600" fill="#000000">${escSvg(refNote)}</text>`;
+      } else {
+        out += `<text x="${x + w / 2}" y="${y + 21}" text-anchor="middle" font-size="16" font-weight="700" fill="#000000">${escSvg(name)}</text>`;
+      }
+      out += `<line x1="${x}" y1="${y + hdrH}" x2="${x + w}" y2="${y + hdrH}" stroke="#000000" stroke-width="1.6"/>`;
+
+      cols.forEach(([key, colName, colType, nullable], idx) => {
+        const ry = y + hdrH + 16 + idx * rowH;
+        if (key) {
+          out += `<rect x="${x + 5}" y="${ry - 12}" width="47" height="15" fill="#ffffff" stroke="#000000" stroke-width="1.1"/>`;
+          out += `<text x="${x + 28.5}" y="${ry - 0.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">${escSvg(key)}</text>`;
+        }
+        out += `<text x="${x + 56}" y="${ry}" font-size="13" font-weight="${key ? '700' : '600'}" fill="#000000">${escSvg(colName)}</text>`;
+        out += `<text x="${x + w - 48}" y="${ry}" text-anchor="end" font-size="12" font-weight="500" fill="#000000">${escSvg(colType)}</text>`;
+        out += `<text x="${x + w - 6}" y="${ry}" text-anchor="end" font-size="11.5" font-weight="700" fill="#000000">${nullable ? "NULL" : "NN"}</text>`;
+      });
+
+      out += `</g>`;
+      return { svg: out, x, y, w, h: totalH, cx: x + w / 2, cy: y + totalH / 2, r: x + w, b: y + totalH };
+    }
+
+    function crowsFootEnd(px, py, ux, uy, card) {
+      const nx = -uy, ny = ux;
+      let s = "";
+      if (card === "1!") {
+        s += `<line x1="${px + ux*6 + nx*7}" y1="${py + uy*6 + ny*7}" x2="${px + ux*6 - nx*7}" y2="${py + uy*6 - ny*7}" stroke="#000000" stroke-width="1.8"/>`;
+        s += `<line x1="${px + ux*12 + nx*7}" y1="${py + uy*12 + ny*7}" x2="${px + ux*12 - nx*7}" y2="${py + uy*12 - ny*7}" stroke="#000000" stroke-width="1.8"/>`;
+      } else if (card === "01") {
+        s += `<line x1="${px + ux*6 + nx*7}" y1="${py + uy*6 + ny*7}" x2="${px + ux*6 - nx*7}" y2="${py + uy*6 - ny*7}" stroke="#000000" stroke-width="1.8"/>`;
+        s += `<circle cx="${px + ux*15}" cy="${py + uy*15}" r="4.6" fill="#ffffff" stroke="#000000" stroke-width="1.7"/>`;
+      } else if (card === "1*") {
+        s += `<line x1="${px + ux*12}" y1="${py + uy*12}" x2="${px + nx*7}" y2="${py + ny*7}" stroke="#000000" stroke-width="1.7"/>`;
+        s += `<line x1="${px + ux*12}" y1="${py + uy*12}" x2="${px - nx*7}" y2="${py - ny*7}" stroke="#000000" stroke-width="1.7"/>`;
+        s += `<line x1="${px + ux*14 + nx*7}" y1="${py + uy*14 + ny*7}" x2="${px + ux*14 - nx*7}" y2="${py + uy*14 - ny*7}" stroke="#000000" stroke-width="1.8"/>`;
+      } else if (card === "0*") {
+        s += `<line x1="${px + ux*12}" y1="${py + uy*12}" x2="${px + nx*7}" y2="${py + ny*7}" stroke="#000000" stroke-width="1.7"/>`;
+        s += `<line x1="${px + ux*12}" y1="${py + uy*12}" x2="${px - nx*7}" y2="${py - ny*7}" stroke="#000000" stroke-width="1.7"/>`;
+        s += `<circle cx="${px + ux*17}" cy="${py + uy*17}" r="4.6" fill="#ffffff" stroke="#000000" stroke-width="1.7"/>`;
+      }
+      return s;
+    }
+
+    function erRelLine(pts, cardStart, cardEnd, label, labelPos) {
+      const pStr = pts.map(p => p.join(",")).join(" ");
+      let svg = `<polyline points="${pStr}" fill="none" stroke="#000000" stroke-width="1.7"/>`;
+
+      const p0 = pts[0], p1 = pts[1];
+      const len0 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+      svg += crowsFootEnd(p0[0], p0[1], (p1[0] - p0[0]) / len0, (p1[1] - p0[1]) / len0, cardStart);
+
+      const pn = pts[pts.length - 1], pm = pts[pts.length - 2];
+      const lenn = Math.hypot(pm[0] - pn[0], pm[1] - pn[1]) || 1;
+      svg += crowsFootEnd(pn[0], pn[1], (pm[0] - pn[0]) / lenn, (pm[1] - pn[1]) / lenn, cardEnd);
+
+      if (label && labelPos) {
+        const lw = Math.max(46, label.length * 7.1 + 12);
+        svg += `<rect x="${labelPos.x - lw / 2}" y="${labelPos.y - 12}" width="${lw}" height="16" fill="#ffffff"/>`;
+        svg += `<text x="${labelPos.x}" y="${labelPos.y + 0.5}" text-anchor="middle" font-size="13" font-weight="700" fill="#000000">${escSvg(label)}</text>`;
+      }
+      return svg;
+    }
+
+    function renderErPartASvg() {
+      const eCountry = erEntityBox(36, 92, 280, "geo_countries", [
+        ["PK", "id", "uuid", false], ["UK", "code", "text", false], ["", "name", "text", false], ["", "is_active", "bool", false]
+      ]);
+      const eState = erEntityBox(36, 240, 280, "geo_states", [
+        ["PK", "id", "uuid", false], ["FK,UK", "country_id", "uuid", false], ["UK", "code", "text", false], ["", "name", "text", false], ["", "name_mr", "text", false]
+      ]);
+      const eDist = erEntityBox(36, 408, 280, "geo_districts", [
+        ["PK", "id", "uuid", false], ["FK", "state_id", "uuid", false], ["UK", "slug", "text", false], ["", "name", "text", false], ["", "name_mr", "text", false]
+      ]);
+      const eCity = erEntityBox(36, 576, 280, "geo_cities", [
+        ["PK", "id", "uuid", false], ["FK", "district_id", "uuid", false], ["UK", "slug", "text", false], ["", "name", "text", false], ["", "type", "text", false], ["", "latitude", "float8", true], ["", "longitude", "float8", true]
+      ]);
+      const eVill = erEntityBox(36, 784, 280, "geo_villages", [
+        ["PK", "id", "uuid", false], ["FK,UK", "city_id", "uuid", false], ["UK", "slug", "text", false], ["", "name", "text", false], ["", "pincode", "text", true], ["", "is_active", "bool", false]
+      ]);
+
+      const eShops = erEntityBox(492, 92, 312, "shops", [
+        ["PK", "id", "uuid", false], ["UK", "slug", "text", true], ["", "name", "text", false],
+        ["FK", "category_id", "uuid", true], ["FK", "city_id", "uuid", true], ["FK", "village_id", "uuid", true],
+        ["", "phone", "text", true], ["", "area", "text", true], ["", "photos", "text[]", false],
+        ["", "amenities", "text[]", false], ["", "is_verified", "bool", false], ["", "is_active", "bool", false]
+      ]);
+      const eShopCat = erEntityBox(886, 92, 266, "shop_categories", [
+        ["PK", "id", "uuid", false], ["FK,UK", "shop_id", "uuid", false], ["FK,UK", "category_id", "uuid", false]
+      ]);
+      const eCat = erEntityBox(1248, 92, 276, "categories", [
+        ["PK", "id", "uuid", false], ["", "name", "text", false], ["", "icon", "text", false], ["", "sort_order", "int", false], ["", "is_active", "bool", false]
+      ]);
+      const eCatTr = erEntityBox(1248, 268, 276, "category_translations", [
+        ["PK", "id", "uuid", false], ["FK,UK", "category_id", "uuid", false], ["UK", "locale", "text", false], ["", "name", "text", false]
+      ]);
+      const eShopTr = erEntityBox(886, 236, 266, "shop_translations", [
+        ["PK", "id", "uuid", false], ["FK,UK", "shop_id", "uuid", false], ["UK", "locale", "text", false], ["", "name", "text", true], ["", "area", "text", true], ["", "address", "text", true]
+      ]);
+      const eAmenTr = erEntityBox(1248, 422, 276, "amenity_translations", [
+        ["PK", "amenity_key", "text", false], ["PK", "locale", "text", false], ["", "label", "text", false]
+      ]);
+      const eTrCache = erEntityBox(1248, 554, 276, "translation_cache", [
+        ["PK", "direction", "text", false], ["PK", "source_text", "text", false], ["", "translated", "text", false], ["", "hit_count", "int", false], ["", "last_used_at", "timestamptz", false]
+      ]);
+      const eMess = erEntityBox(492, 438, 312, "mess_profiles", [
+        ["PK,FK", "shop_id", "uuid", false], ["", "mess_type", "text", false], ["", "monthly_rate", "numeric", true], ["", "single_thali_rate", "numeric", true], ["", "tiffin_delivery", "bool", false], ["", "lunch_timing", "text", true], ["", "dinner_timing", "text", true]
+      ]);
+      const eMenu = erEntityBox(492, 692, 312, "mess_daily_menus", [
+        ["PK", "id", "uuid", false], ["FK,UK", "shop_id", "uuid", false], ["UK", "menu_date", "date", false], ["", "lunch_text", "text", true], ["", "dinner_text", "text", true], ["", "special_tag", "text", true]
+      ]);
+      const ePG = erEntityBox(886, 438, 304, "pg_profiles", [
+        ["PK,FK", "shop_id", "uuid", false], ["", "gender", "text", false], ["", "occupancy_target", "text", false], ["", "total_beds", "int", false], ["", "available_beds", "int", false], ["", "deposit_amount", "numeric", true], ["", "sharing_rates", "jsonb", false]
+      ]);
+
+      return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 980" width="1560" height="980" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        <rect x="0" y="0" width="1560" height="980" fill="#ffffff"/>
+        <text x="780" y="34" text-anchor="middle" font-size="21" font-weight="700" fill="#000000">Diagram 4 (Part A) — E-R Diagram: Geographic, Business, Living &amp; i18n Entities</text>
+
+        ${erGroupBox(20, 56, 336, 900, "Geographic and Regional Data")}
+        ${erGroupBox(448, 56, 1094, 900, "Shops, Categories, Specialized Profiles & i18n Tables")}
+
+        ${eCountry.svg}${eState.svg}${eDist.svg}${eCity.svg}${eVill.svg}
+        ${eShops.svg}${eShopCat.svg}${eCat.svg}${eCatTr.svg}${eShopTr.svg}${eAmenTr.svg}${eTrCache.svg}${eMess.svg}${eMenu.svg}${ePG.svg}
+
+        <!-- Crow's Foot Key -->
+        <rect x="886" y="728" width="638" height="210" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="906" y="756" font-size="15.5" font-weight="700" fill="#000000">Crow's Foot E-R Notation &amp; Column Key</text>
+        <text x="906" y="786" font-size="14" font-weight="600" fill="#000000">[PK] Primary Key   |   [FK] Foreign Key   |   [UK] Unique Key</text>
+        <text x="906" y="814" font-size="14" font-weight="600" fill="#000000">NN = NOT NULL   |   NULL = Nullable Column</text>
+        <text x="906" y="842" font-size="14" font-weight="600" fill="#000000">||  Mandatory One     |o  Optional One (0..1)</text>
+        <text x="906" y="870" font-size="14" font-weight="600" fill="#000000">|&lt;  Mandatory Many    o&lt;  Optional Many (0..*)</text>
+        <text x="906" y="906" font-size="13.5" font-weight="600" fill="#000000">Complete 42-table schema covered across Parts A (15), B (11) &amp; C (16).</text>
+
+        <!-- Geo relationships -->
+        ${erRelLine([[eCountry.cx, eCountry.b], [eState.cx, eState.y]], "1!", "0*", "country_id", { x: eCountry.cx + 46, y: 224 })}
+        ${erRelLine([[eState.cx, eState.b], [eDist.cx, eDist.y]], "1!", "0*", "state_id", { x: eState.cx + 40, y: 392 })}
+        ${erRelLine([[eDist.cx, eDist.b], [eCity.cx, eCity.y]], "1!", "0*", "district_id", { x: eDist.cx + 44, y: 560 })}
+        ${erRelLine([[eCity.cx, eCity.b], [eVill.cx, eVill.y]], "1!", "0*", "city_id", { x: eCity.cx + 38, y: 767 })}
+
+        <!-- Geo -> Shops (cleanly inside 92px corridor x=356..448) -->
+        ${erRelLine([[eCity.r, 646], [382, 646], [382, 210], [eShops.x, 210]], "01", "0*", "city_id", { x: 382, y: 420 })}
+        ${erRelLine([[eVill.r, 850], [420, 850], [420, 244], [eShops.x, 244]], "01", "0*", "village_id", { x: 420, y: 620 })}
+
+        <!-- Shops <-> Categories & Translations (wide gaps, zero box clipping) -->
+        ${erRelLine([[eShops.r, 140], [eShopCat.x, 140]], "1!", "0*", "shop_id", { x: 845, y: 122 })}
+        ${erRelLine([[eCat.x, 140], [eShopCat.r, 140]], "1!", "0*", "category_id", { x: 1200, y: 122 })}
+        ${erRelLine([[eCat.cx, eCat.b], [eCatTr.cx, eCatTr.y]], "1!", "0*", "category_id", { x: eCat.cx + 48, y: 248 })}
+        ${erRelLine([[eShops.r, 290], [eShopTr.x, 290]], "1!", "0*", "shop_id", { x: 845, y: 272 })}
+
+        <!-- Shops -> Mess, DailyMenu (direct FK shop_id -> shops.id!), PG -->
+        ${erRelLine([[eShops.cx, eShops.b], [eMess.cx, eMess.y]], "1!", "01", "shop_id (1:0..1)", { x: eShops.cx + 40, y: 400 })}
+        ${erRelLine([[eShops.x + 28, eShops.b], [eShops.x + 28, 396], [468, 396], [468, 766], [eMenu.x, 766]], "1!", "0*", "shop_id", { x: 468, y: 650 })}
+        ${erRelLine([[eShops.r, 342], [840, 342], [840, 520], [ePG.x, 520]], "1!", "01", "shop_id (1:0..1)", { x: 840, y: 424 })}
+      </svg>`;
+    }
+
+    function renderErPartBSvg() {
+      const rCity = erEntityBox(34, 94, 214, "geo_cities", [["PK", "id", "uuid", false], ["UK", "slug", "text", false]], "<<ref — Part A>>");
+      const rVill = erEntityBox(34, 218, 214, "geo_villages", [["PK", "id", "uuid", false], ["FK", "city_id", "uuid", false]], "<<ref — Part A>>");
+      const rShops = erEntityBox(34, 488, 214, "shops", [["PK", "id", "uuid", false], ["UK", "slug", "text", true], ["FK", "city_id", "uuid", true]], "<<ref — Part A>>");
+      const eMcp = erEntityBox(34, 676, 214, "mcp_endpoints", [
+        ["PK", "id", "uuid", false], ["", "name", "text", false], ["", "url", "text", false],
+        ["", "auth_type", "text", true], ["", "is_enabled", "bool", false]
+      ]);
+
+      const eProf = erEntityBox(338, 92, 276, "profiles", [
+        ["PK,FK", "id", "uuid", false], ["UK", "full_name", "text", true], ["", "email", "text", true],
+        ["", "phone", "text", true], ["", "locale", "text", true], ["FK", "city_id", "uuid", true], ["FK", "village_id", "uuid", true]
+      ]);
+      const eRoles = erEntityBox(702, 92, 206, "user_roles", [
+        ["PK", "id", "uuid", false], ["FK,UK", "user_id", "uuid", false], ["UK", "role", "app_role", false]
+      ]);
+
+      const eOwners = erEntityBox(338, 384, 246, "shop_owners", [
+        ["PK", "id", "uuid", false], ["FK,UK", "shop_id", "uuid", false], ["FK,UK", "user_id", "uuid", false]
+      ]);
+      const eClaims = erEntityBox(632, 384, 276, "shop_claims", [
+        ["PK", "id", "uuid", false], ["FK", "shop_id", "uuid", false], ["FK", "user_id", "uuid", false],
+        ["", "proof_type", "text", false], ["", "proof_image_path", "text", false], ["", "status", "text", false]
+      ]);
+      const eReqs = erEntityBox(338, 594, 570, "shop_requests", [
+        ["PK", "id", "uuid", false], ["", "entity_type", "text", false], ["", "name", "text", false],
+        ["FK", "city_id", "uuid", true], ["FK", "village_id", "uuid", true], ["FK", "submitter_user_id", "uuid", true],
+        ["", "photos", "text[]", false], ["", "meta", "jsonb", false], ["", "status", "text", false]
+      ]);
+
+      const eRevs = erEntityBox(964, 92, 248, "shop_reviews", [
+        ["PK", "id", "uuid", false], ["FK,UK", "shop_id", "uuid", false], ["FK,UK", "user_id", "uuid", false],
+        ["", "rating", "smallint", false], ["", "body", "text", false], ["", "helpful_count", "int", false]
+      ]);
+      const eRevH = erEntityBox(1284, 92, 244, "shop_review_helpful", [
+        ["PK,FK", "review_id", "uuid", false], ["PK,FK", "user_id", "uuid", false], ["", "created_at", "timestamptz", false]
+      ]);
+      const eBook = erEntityBox(964, 318, 248, "shop_bookmarks", [
+        ["PK", "id", "uuid", false], ["FK,UK", "user_id", "uuid", false], ["FK,UK", "shop_id", "uuid", false], ["", "created_at", "timestamptz", false]
+      ]);
+      const eEng = erEntityBox(1284, 318, 244, "shop_engagement", [
+        ["PK", "id", "uuid", false], ["FK", "shop_id", "uuid", false], ["", "event_type", "text", false], ["", "created_at", "timestamptz", false]
+      ]);
+
+      const eBanners = erEntityBox(964, 536, 564, "banners", [
+        ["PK", "id", "uuid", false], ["", "target_level", "text", false], ["FK", "target_city_id", "uuid", true],
+        ["", "title", "text", false], ["", "placement", "text", false], ["", "is_active", "bool", false],
+        ["", "view_count", "int", false], ["", "click_count", "int", false]
+      ]);
+
+      return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 980" width="1560" height="980" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        <rect x="0" y="0" width="1560" height="980" fill="#ffffff"/>
+        <text x="780" y="34" text-anchor="middle" font-size="21" font-weight="700" fill="#000000">Diagram 4 (Part B) — E-R Diagram: User, Ownership, Reviews, Engagement &amp; Banners</text>
+
+        ${erGroupBox(20, 56, 246, 568, "Ref. Entities (Part A)")}
+        ${erGroupBox(20, 636, 246, 320, "Admin Integration (SEC-05)")}
+        ${erGroupBox(320, 56, 604, 240, "User, Roles and Authentication")}
+        ${erGroupBox(320, 340, 604, 474, "Ownership, Listing Requests & Claims")}
+        ${erGroupBox(944, 56, 598, 758, "Reviews, Bookmarks, Engagement & Ads")}
+
+        ${rCity.svg}${rVill.svg}${rShops.svg}${eMcp.svg}
+        ${eProf.svg}${eRoles.svg}
+        ${eOwners.svg}${eClaims.svg}${eReqs.svg}
+        ${eRevs.svg}${eRevH.svg}${eBook.svg}${eEng.svg}${eBanners.svg}
+        <text x="34" y="838" font-size="12" font-weight="600" fill="#000000">Legacy admin-only table</text>
+        <text x="34" y="856" font-size="12" font-weight="600" fill="#000000">(locked to service_role</text>
+        <text x="34" y="874" font-size="12" font-weight="600" fill="#000000">/ admin per SEC-05).</text>
+
+        <!-- Footer Legend -->
+        <rect x="320" y="832" width="1222" height="124" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="340" y="860" font-size="15" font-weight="700" fill="#000000">Schema Notes (Part B):</text>
+        <text x="340" y="886" font-size="13.5" font-weight="600" fill="#000000">1. Dashed boxes («ref — Part A») anchor FKs cleanly across pages without duplicating database tables.</text>
+        <text x="340" y="911" font-size="13.5" font-weight="600" fill="#000000">2. profiles.id references auth.users(id) ON DELETE CASCADE; handle_new_user() trigger provisions profile + default 'user' role.</text>
+        <text x="340" y="936" font-size="13.5" font-weight="600" fill="#000000">3. Anti-spam rate-limit triggers guard shop_requests, shop_claims, shop_reviews (5/24h), and shop_engagement (20/min).</text>
+
+        <!-- Relationships: User & Geo -->
+        ${erRelLine([[eProf.r, 150], [eRoles.x, 150]], "1!", "0*", "user_id", { x: 658, y: 132 })}
+        ${erRelLine([[rCity.r, 134], [eProf.x, 134]], "01", "0*", "city_id", { x: 292, y: 118 })}
+        ${erRelLine([[rVill.r, 258], [292, 258], [292, 210], [eProf.x, 210]], "01", "0*")}
+
+        <!-- User -> Owners, Claims, Requests -->
+        ${erRelLine([[eProf.cx - 40, eProf.b], [eProf.cx - 40, 312], [306, 312], [306, 418], [eOwners.x, 418]], "1!", "0*", "user_id", { x: 374, y: 312 })}
+        ${erRelLine([[eProf.r, 240], [770, 240], [770, eClaims.y]], "1!", "0*", "user_id", { x: 770, y: 320 })}
+        ${erRelLine([[306, 418], [306, 574], [520, 574], [520, eReqs.y]], "01", "0*", "submitter_user_id", { x: 430, y: 572 })}
+
+        <!-- Shops ref -> Owners, Claims, Reviews, Bookmarks, Engagement (FIXED: shops -> shop_engagement directly!) -->
+        ${erRelLine([[rShops.r, 520], [290, 520], [290, 452], [eOwners.x, 452]], "1!", "0*", "shop_id", { x: 290, y: 482 })}
+        ${erRelLine([[rShops.r, 538], [608, 538], [608, 444], [eClaims.x, 444]], "1!", "0*", "shop_id", { x: 608, y: 510 })}
+        ${erRelLine([[rShops.r, 554], [932, 554], [932, 218], [eRevs.x, 218]], "1!", "0*")}
+        ${erRelLine([[932, 376], [eBook.x, 376]], "1!", "0*")}
+        ${erRelLine([[932, 488], [1406, 488], [1406, eEng.b]], "1!", "0*", "shop_id", { x: 1170, y: 488 })}
+
+        <!-- User -> Reviews, Review Helpful & Bookmarks -->
+        ${erRelLine([[eProf.r, 114], [eRevs.x, 114]], "1!", "0*", "user_id", { x: 924, y: 98 })}
+        ${erRelLine([[eRevs.r, 140], [eRevH.x, 140]], "1!", "0*", "review_id", { x: 1248, y: 122 })}
+        ${erRelLine([[eProf.r, 268], [938, 268], [938, 344], [eBook.x, 344]], "1!", "0*")}
+        ${erRelLine([[938, 294], [1248, 294], [1248, 198], [eRevH.x, 198]], "1!", "0*", "user_id", { x: 1094, y: 294 })}
+
+        <!-- Banners -> target_city_id -->
+        ${erRelLine([[rCity.r, 175], [278, 175], [278, 822], [1246, 822], [1246, eBanners.b]], "01", "0*", "target_city_id", { x: 1105, y: 822 })}
+      </svg>`;
+    }
+
+    function renderErPartCSvg() {
+      const rCity = erEntityBox(34, 118, 212, "geo_cities", [["PK", "id", "uuid", false], ["UK", "slug", "text", false]], "<<ref — Part A>>");
+      const rDist = erEntityBox(34, 240, 212, "geo_districts", [["PK", "id", "uuid", false], ["UK", "slug", "text", false]], "<<ref — Part A>>");
+      const rVill = erEntityBox(34, 362, 212, "geo_villages", [["PK", "id", "uuid", false], ["FK", "city_id", "uuid", false]], "<<ref — Part A>>");
+      const rProf = erEntityBox(34, 496, 212, "profiles", [["PK", "id", "uuid", false], ["UK", "full_name", "text", true]], "<<ref — Part B>>");
+
+      // Education Portal (7 tables)
+      const eSch = erEntityBox(300, 118, 236, "schools", [
+        ["PK", "id", "uuid", false], ["UK", "slug", "text", true], ["FK", "city_id", "uuid", true], ["FK", "village_id", "uuid", true],
+        ["", "name", "text", false], ["", "school_type", "text", false], ["", "admission_status", "text", false], ["", "is_claimed", "bool", false]
+      ]);
+      const eNotices = erEntityBox(614, 118, 236, "school_notices", [
+        ["PK", "id", "uuid", false], ["FK", "school_id", "uuid", false], ["", "title", "text", false], ["", "category", "text", false], ["", "is_pinned", "bool", false], ["", "expires_at", "timestamptz", true]
+      ]);
+      const eSchOwn = erEntityBox(300, 354, 236, "school_owners", [
+        ["PK", "id", "uuid", false], ["FK,UK", "school_id", "uuid", false], ["FK,UK", "user_id", "uuid", false]
+      ]);
+      const eSchClm = erEntityBox(614, 354, 236, "school_claims", [
+        ["PK", "id", "uuid", false], ["FK", "school_id", "uuid", false], ["FK", "user_id", "uuid", false], ["", "proof_type", "text", false], ["", "status", "text", false]
+      ]);
+      const eSchRev = erEntityBox(300, 504, 236, "school_reviews", [
+        ["PK", "id", "uuid", false], ["FK,UK", "school_id", "uuid", false], ["FK,UK", "user_id", "uuid", false], ["", "rating", "smallint", false], ["", "helpful_count", "int", false]
+      ]);
+      const eSchRevH = erEntityBox(614, 526, 236, "school_review_helpful", [
+        ["PK,FK", "review_id", "uuid", false], ["PK,FK", "user_id", "uuid", false], ["", "created_at", "timestamptz", false]
+      ]);
+      const eSchEng = erEntityBox(300, 682, 236, "school_engagement", [
+        ["PK", "id", "uuid", false], ["FK", "school_id", "uuid", false], ["", "event_type", "text", false], ["", "created_at", "timestamptz", false]
+      ]);
+
+      // Civic Authorities, Transit & News (9 tables, incl. authority_admin_grants)
+      const eDept = erEntityBox(898, 118, 208, "authority_departments", [
+        ["PK", "id", "uuid", false], ["UK", "slug", "text", false], ["", "name", "text", false], ["", "is_active", "bool", false]
+      ]);
+      const eOrg = erEntityBox(1134, 118, 224, "authority_organizations", [
+        ["PK", "id", "uuid", false], ["FK", "city_id", "uuid", false], ["", "department_ids", "uuid[]", false], ["", "name", "text", false], ["", "helpline_phone", "text", false]
+      ]);
+      const eGrants = erEntityBox(1386, 118, 204, "authority_admin_grants", [
+        ["PK", "id", "uuid", false], ["FK,UK", "user_id", "uuid", false], ["FK,UK", "department_id", "uuid", true],
+        ["FK,UK", "city_id", "uuid", true], ["", "can_publish", "bool", false], ["", "is_active", "bool", false]
+      ]);
+      const eAnn = erEntityBox(898, 326, 266, "authority_announcements", [
+        ["PK", "id", "uuid", false], ["FK", "org_id", "uuid", false], ["FK", "department_id", "uuid", false], ["FK", "city_id", "uuid", false],
+        ["", "title", "text", false], ["", "priority", "text", false], ["", "status", "text", false]
+      ]);
+      const eAnnLoc = erEntityBox(1284, 326, 304, "announcement_locations", [
+        ["PK", "id", "uuid", false], ["FK", "announcement_id", "uuid", false], ["FK", "city_id", "uuid", false], ["FK", "village_id", "uuid", true], ["", "area_text", "text", true]
+      ]);
+
+      const eBus = erEntityBox(898, 536, 266, "bus_timetable", [
+        ["PK", "id", "uuid", false], ["FK", "city_id", "uuid", true], ["", "destination", "text", false], ["", "departure_times", "text[]", false], ["", "bus_type", "text", true]
+      ]);
+      const eStand = erEntityBox(1284, 536, 304, "bus_stand_info", [
+        ["PK", "id", "int", false], ["FK,UK", "city_id", "uuid", true], ["", "phone", "text", true], ["", "address", "text", true]
+      ]);
+
+      const eNewsSrc = erEntityBox(898, 704, 266, "news_sources", [
+        ["PK", "id", "uuid", false], ["FK,UK", "city_id", "uuid", false], ["UK", "url", "text", false], ["", "source_type", "text", false], ["", "is_active", "bool", false]
+      ]);
+      const eNews = erEntityBox(1284, 704, 304, "local_news", [
+        ["PK", "id", "uuid", false], ["FK,UK", "city_id", "uuid", false], ["FK", "source_id", "uuid", true], ["", "title", "text", false], ["UK", "source_url", "text", true], ["", "published_at", "timestamptz", false]
+      ]);
+
+      return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 1020" width="1620" height="1020" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        <rect x="0" y="0" width="1620" height="1020" fill="#ffffff"/>
+        <text x="810" y="34" text-anchor="middle" font-size="21" font-weight="700" fill="#000000">Diagram 4 (Part C) — E-R Diagram: Education, Civic Authorities, Transit &amp; News Entities</text>
+
+        <!-- Group boxes start at y=84 leaving clean corridor y=48..84 for city_id highway -->
+        ${erGroupBox(18, 84, 240, 910, "Ref. Entities (Parts A/B)")}
+        ${erGroupBox(284, 84, 580, 790, "Education Portal (7 Tables)")}
+        ${erGroupBox(882, 84, 720, 790, "Civic Authorities, Transit & Local News (9 Tables)")}
+
+        ${rCity.svg}${rDist.svg}${rVill.svg}${rProf.svg}
+        ${eSch.svg}${eNotices.svg}${eSchOwn.svg}${eSchClm.svg}${eSchRev.svg}${eSchRevH.svg}${eSchEng.svg}
+        ${eDept.svg}${eOrg.svg}${eGrants.svg}${eAnn.svg}${eAnnLoc.svg}${eBus.svg}${eStand.svg}${eNewsSrc.svg}${eNews.svg}
+
+        <!-- Footer Legend -->
+        <rect x="284" y="886" width="1318" height="108" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="304" y="914" font-size="15" font-weight="700" fill="#000000">Schema &amp; Cross-Page Reference Key (Part C):</text>
+        <text x="304" y="940" font-size="13.5" font-weight="600" fill="#000000">1. Dashed «ref» tables (geo_cities, geo_districts, geo_villages, profiles) anchor FK links without creating duplicate tables.</text>
+        <text x="304" y="966" font-size="13.5" font-weight="600" fill="#000000">2. All 42 domain tables verified against master_schema.sql &amp; 2026-10/11 migrations; authority_admin_grants scopes civic permissions.</text>
+
+        <!-- Education Relationships -->
+        ${erRelLine([[rCity.r, 152], [eSch.x, 152]], "01", "0*", "city_id", { x: 274, y: 136 })}
+        ${erRelLine([[rVill.r, 400], [268, 400], [268, 224], [eSch.x, 224]], "01", "0*", "village_id", { x: 268, y: 316 })}
+        ${erRelLine([[eSch.r, 158], [eNotices.x, 158]], "1!", "0*", "school_id", { x: 575, y: 140 })}
+        ${erRelLine([[eSch.cx - 38, eSch.b], [eSchOwn.cx - 38, eSchOwn.y]], "1!", "0*", "school_id", { x: eSch.cx - 38, y: 332 })}
+        ${erRelLine([[eSch.r, 270], [575, 270], [575, 396], [eSchClm.x, 396]], "1!", "0*")}
+        ${erRelLine([[eSch.x, 250], [292, 250], [292, 550], [eSchRev.x, 550]], "1!", "0*")}
+        ${erRelLine([[292, 550], [292, 728], [eSchEng.x, 728]], "1!", "0*", "school_id", { x: 292, y: 650 })}
+        ${erRelLine([[eSchRev.r, 560], [eSchRevH.x, 560]], "1!", "0*", "review_id", { x: 575, y: 542 })}
+        ${erRelLine([[rProf.r, 536], [272, 536], [272, 396], [eSchOwn.x, 396]], "1!", "0*", "user_id", { x: 272, y: 472 })}
+        ${erRelLine([[272, 536], [272, 594], [eSchRev.x, 594]], "1!", "0*")}
+        ${erRelLine([[536, 480], [604, 480], [604, 444], [eSchClm.x, 444]], "1!", "0*")}
+
+        <!-- Civic, Transit & News Relationships (wide 120px middle gaps!) -->
+        ${erRelLine([[eDept.cx, eDept.b], [eAnn.cx, eAnn.y]], "1!", "0*", "department_id", { x: eDept.cx + 50, y: 294 })}
+        ${erRelLine([[eOrg.cx - 46, eOrg.b], [eOrg.cx - 46, 294], [1086, 294], [1086, eAnn.y]], "1!", "0*", "org_id", { x: 1152, y: 294 })}
+        ${erRelLine([[eDept.r, 152], [1118, 152], [1118, 102], [1488, 102], [1488, eGrants.y]], "01", "0*", "department_id", { x: 1320, y: 102 })}
+        ${erRelLine([[eAnn.r, 386], [eAnnLoc.x, 386]], "1!", "0*", "announcement_id", { x: 1224, y: 368 })}
+        ${erRelLine([[eNewsSrc.r, 756], [eNews.x, 756]], "01", "0*", "source_id", { x: 1224, y: 738 })}
+        ${erRelLine([[rCity.r, 174], [1220, 174]], "01", "01")}
+        ${erRelLine([[874, 590], [1284, 590]], "01", "01", "city_id (0..1)", { x: 1224, y: 572 })}
+
+        <!-- GeoCity ref -> Civic/Bus/News (clean highway ABOVE groups at y=62) -->
+        ${erRelLine([[rCity.r, 134], [262, 134], [262, 62], [1246, 62], [1246, eOrg.y]], "1!", "0*", "city_id", { x: 640, y: 62 })}
+        ${erRelLine([[874, 62], [874, 590], [eBus.x, 590]], "01", "0*", "city_id", { x: 874, y: 510 })}
+        ${erRelLine([[874, 590], [874, 756], [eNewsSrc.x, 756]], "1!", "0*", "city_id", { x: 874, y: 682 })}
+      </svg>`;
+    }
+
+    // ─── Diagram 1: Module Hierarchy (A4 Landscape Horizontal 5-Column Vector) ───
+    function renderModuleHierarchySvg() {
+      const cols = [
+        {
+          id: "Module 1",
+          title: "Multi-Town Geo & Localization",
+          items: [
+            ["[M1.1] Geo Hierarchy Engine", "State / District / City / Village"],
+            ["[M1.2] Location Context & Guard", "CityContext, CityPickerModal"],
+            ["[M1.3] Bilingual I18n Engine", "EN / MR + MyMemory & AI"]
+          ]
+        },
+        {
+          id: "Module 2",
+          title: "Public Discovery Verticals",
+          items: [
+            ["[M2.1] Home & Omni-Search", "HomeSearch + Fuse.js Matcher"],
+            ["[M2.2] Retail Directory", "Shops, Categories, ShopDetail"],
+            ["[M2.3] Living & Dining", "Mess / Daily Menu & PG Vacancies"],
+            ["[M2.4] Education Portal", "Schools, Notices, Fees, Claims"],
+            ["[M2.5] Transit & Civic", "BusTimetable, Services, News"]
+          ]
+        },
+        {
+          id: "Module 3",
+          title: "Citizen Engagement & Auth",
+          items: [
+            ["[M3.1] Auth & Examiner Access", "AuthContext, Guest Intent Gate"],
+            ["[M3.2] 4-Step Listing Wizard", "RequestListingModal, WebP Crop"],
+            ["[M3.3] Ownership Claims", "ClaimShopModal, ClaimSchoolModal"],
+            ["[M3.4] Reviews & Bookmarks", "ReviewsSection, Upvotes, Saved"],
+            ["[M3.5] Engagement Analytics", "shop_engagement, school_eng."]
+          ]
+        },
+        {
+          id: "Module 4",
+          title: "Owner Hub & Admin Console",
+          items: [
+            ["[M4.1] Owner Hub (/my-shop)", "Manage Shops, Mess, PG, Schools"],
+            ["[M4.2] Admin Directory & Inbox", "Requests & Claims Moderation"],
+            ["[M4.3] Sections Hub", "Bus, Schools, Gov Authorities, News"],
+            ["[M4.4] 8-Placement Ad Manager", "BannerSlot, MarketingAds"],
+            ["[M4.5] System & Audit Tools", "CSV/ZIP Backup, Health, Marathi"]
+          ]
+        },
+        {
+          id: "Module 5",
+          title: "AI & External Integrations",
+          items: [
+            ["[M5.1] Sahyak AI Client", "TownAssistantDrawer, Voice Input"],
+            ["[M5.2] town-assistant Edge", "Gemini 2.5 Flash + validIds Gate"],
+            ["[M5.3] Client Local Fallback", "Offline/Cooldown RLS Search"],
+            ["[M5.4] Civic Helpline REST API", "Java Spring Boot (/api/civic-*)"],
+            ["[M5.5] Local News Scraper", "scrape-local-news RSS/HTML Edge"]
+          ]
+        }
+      ];
+
+      let out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 940" width="1440" height="940" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        <rect x="0" y="0" width="1440" height="940" fill="#ffffff"/>
+        <text x="720" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#000000">Diagram 1 — Module Hierarchy Diagram (Functional Decomposition)</text>
+
+        <!-- Root Node -->
+        <rect x="470" y="54" width="500" height="54" rx="4" fill="#ffffff" stroke="#000000" stroke-width="2.5"/>
+        <text x="720" y="88" text-anchor="middle" font-size="18.5" font-weight="700" fill="#000000">ApnaTown Hyperlocal Platform</text>
+
+        <!-- Root to Module Bus -->
+        <line x1="720" y1="108" x2="720" y2="132" stroke="#000000" stroke-width="2"/>
+        <line x1="158" y1="132" x2="1282" y2="132" stroke="#000000" stroke-width="2"/>`;
+
+      cols.forEach((col, ci) => {
+        const cx = 26 + ci * 280;
+        const cw = 264;
+        const mid = cx + cw / 2;
+        const lastY = 256 + (col.items.length - 1) * 134 + 48;
+
+        out += `
+          <line x1="${mid}" y1="132" x2="${mid}" y2="156" stroke="#000000" stroke-width="2"/>
+          <rect x="${cx}" y="156" width="${cw}" height="68" rx="4" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>
+          <text x="${mid}" y="182" text-anchor="middle" font-size="15" font-weight="700" fill="#000000">${escSvg(col.id)}</text>
+          <text x="${mid}" y="205" text-anchor="middle" font-size="14" font-weight="700" fill="#000000">${escSvg(col.title)}</text>
+
+          <!-- Vertical spine on left margin of leaves (never crosses text!) -->
+          <line x1="${cx + 12}" y1="224" x2="${cx + 12}" y2="${lastY}" stroke="#000000" stroke-width="1.6"/>`;
+
+        col.items.forEach((it, ii) => {
+          const ly = 256 + ii * 134;
+          const lh = 96;
+          const lx = cx + 26;
+          const lw = cw - 26;
+          const cy = ly + lh / 2;
+          out += `
+            <line x1="${cx + 12}" y1="${cy}" x2="${lx}" y2="${cy}" stroke="#000000" stroke-width="1.6"/>
+            <rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="3" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+            <text x="${lx + lw / 2}" y="${ly + 36}" text-anchor="middle" font-size="13.5" font-weight="700" fill="#000000">${escSvg(it[0])}</text>
+            <line x1="${lx + 12}" y1="${ly + 50}" x2="${lx + lw - 12}" y2="${ly + 50}" stroke="#000000" stroke-width="0.9"/>
+            <text x="${lx + lw / 2}" y="${ly + 74}" text-anchor="middle" font-size="12.5" font-weight="500" fill="#000000">${escSvg(it[1])}</text>`;
+        });
+      });
+
+      out += `</svg>`;
+      return out;
+    }
+
+    // ─── Shared UML Activity Diagram Helpers ────────────────────────────────────
+    function actDefs() {
+      return `<defs>
+        <marker id="act-arrow" markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="M 1 1 L 10 5.5 L 1 10 z" fill="#000000"/>
+        </marker>
+      </defs>`;
+    }
+
+    function actAction(x, y, w, h, l1, l2, l3) {
+      let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.7"/>`;
+      if (l3) {
+        s += `<text x="${x + w / 2}" y="${y + h / 2 - 12}" text-anchor="middle" font-size="13.5" font-weight="700" fill="#000000">${escSvg(l1)}</text>`;
+        s += `<text x="${x + w / 2}" y="${y + h / 2 + 6}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#000000">${escSvg(l2)}</text>`;
+        s += `<text x="${x + w / 2}" y="${y + h / 2 + 24}" text-anchor="middle" font-size="12" font-weight="500" fill="#000000">${escSvg(l3)}</text>`;
+      } else if (l2) {
+        s += `<text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle" font-size="13.5" font-weight="700" fill="#000000">${escSvg(l1)}</text>`;
+        s += `<text x="${x + w / 2}" y="${y + h / 2 + 15}" text-anchor="middle" font-size="12.5" font-weight="500" fill="#000000">${escSvg(l2)}</text>`;
+      } else {
+        s += `<text x="${x + w / 2}" y="${y + h / 2 + 5}" text-anchor="middle" font-size="13.5" font-weight="700" fill="#000000">${escSvg(l1)}</text>`;
+      }
+      return s;
+    }
+
+    function actDiamond(cx, cy, rx, ry, l1, l2) {
+      const pts = `${cx},${cy - ry} ${cx + rx},${cy} ${cx},${cy + ry} ${cx - rx},${cy}`;
+      let s = `<polygon points="${pts}" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>`;
+      if (l2) {
+        s += `<text x="${cx}" y="${cy - 3}" text-anchor="middle" font-size="13" font-weight="700" fill="#000000">${escSvg(l1)}</text>`;
+        s += `<text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#000000">${escSvg(l2)}</text>`;
+      } else {
+        s += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="13" font-weight="700" fill="#000000">${escSvg(l1)}</text>`;
+      }
+      return s;
+    }
+
+    function actFlow(pts, label, lp) {
+      const pStr = pts.map(p => p.join(",")).join(" ");
+      let s = `<polyline points="${pStr}" fill="none" stroke="#000000" stroke-width="1.6" marker-end="url(#act-arrow)"/>`;
+      if (label && lp) {
+        const lw = Math.max(36, label.length * 7.4 + 12);
+        s += `<rect x="${lp.x - lw / 2}" y="${lp.y - 11}" width="${lw}" height="16" fill="#ffffff" stroke="none"/>`;
+        s += `<text x="${lp.x}" y="${lp.y + 1}" text-anchor="middle" font-size="12" font-weight="700" fill="#000000">${escSvg(label)}</text>`;
+      }
+      return s;
+    }
+
+    function renderActivity5ASvg() {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 940" width="1440" height="940" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        ${actDefs()}
+        <rect x="0" y="0" width="1440" height="940" fill="#ffffff"/>
+        <text x="720" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#000000">Diagram 5A — Activity Diagram: Citizen Discovery, Sahyak AI &amp; Engagement Flow</text>
+
+        <!-- Phase Frames (A4 two-zone layout) -->
+        <rect x="20" y="54" width="714" height="866" fill="#ffffff" stroke="#000000" stroke-width="1.3" stroke-dasharray="6,4"/>
+        <text x="34" y="76" font-size="15" font-weight="700" fill="#000000">Phase 1: Town Resolution, Omni-Search &amp; Sahyak AI Fallback</text>
+
+        <rect x="760" y="54" width="660" height="866" fill="#ffffff" stroke="#000000" stroke-width="1.3" stroke-dasharray="6,4"/>
+        <text x="774" y="76" font-size="15" font-weight="700" fill="#000000">Phase 2: Entity Inspection &amp; Post-Discovery Actions</text>
+
+        <!-- Start Node -->
+        <circle cx="240" cy="112" r="14" fill="#000000"/>
+        <text x="278" y="117" font-size="13" font-weight="700" fill="#000000">Start</text>
+
+        ${actAction(105, 146, 270, 50, "Visit ApnaTown Root '/' or '/:citySlug'")}
+        ${actDiamond(240, 248, 125, 34, "City in URL /", "localStorage?")}
+        ${actAction(446, 224, 260, 48, "Redirect Default Town", "'/muktainagar'")}
+        ${actAction(95, 314, 340, 52, "Load Town Context, Categories", "& Targeted Banner Slots")}
+
+        ${actDiamond(265, 424, 118, 34, "Citizen Action?")}
+
+        <!-- Search branch (Left) -->
+        ${actAction(38, 496, 268, 66, "HomeSearch Query / Pick Vertical", "(Shops, Mess, PG, Schools,", "Bus, Services, Local News)")}
+        ${actDiamond(172, 616, 128, 34, "Fuzzy Match Found", "(Fuse.js + Daily Menu)?")}
+        ${actAction(38, 694, 268, 56, "Display Filtered Cards &", "Demo / Verified Badges")}
+
+        <!-- Sahyak AI branch (Center-Right of Phase 1) -->
+        ${actAction(348, 496, 366, 56, "Open Sahyak AI & Capture Query", "Text or Voice (mr-IN / en-IN)")}
+        ${actDiamond(531, 610, 134, 34, "AI Enabled & Circuit", "Breaker OK?")}
+        ${actAction(348, 678, 366, 54, "Invoke 'town-assistant' Edge Function", "(Hydrate 10 Tables -> Gemini 2.5 Flash)")}
+        ${actDiamond(531, 782, 128, 34, "Edge + Gemini", "Response Valid?")}
+        ${actAction(352, 846, 358, 54, "Filter validIds & Re-hydrate Phone/Slug", "Render Reply, Cards & Follow-ups")}
+
+        <!-- Local Fallback (Bottom-Left of Phase 1) -->
+        ${actAction(38, 796, 268, 62, "Local Deterministic Client Fallback", "(RLS Queries + Parandwadi/Bus Seeds)")}
+
+        <!-- Phase 2 Nodes (Right) -->
+        ${actAction(950, 108, 280, 50, "Select Entity Card")}
+        ${actAction(895, 192, 390, 56, "Open Detail Page", "(ShopDetail / MessDetail / PGDetail / SchoolDetail)")}
+        ${actDiamond(1090, 306, 136, 36, "Follow-up Action?")}
+
+        <!-- Post Action 1: Engagement -->
+        ${actAction(776, 408, 200, 78, "Log 'shop_engagement'", "Desktop: CallNumberDialog", "Mobile: tel: / WA / Maps")}
+
+        <!-- Post Action 2: Bookmark (Middle Lane: x=986..1234) -->
+        ${actDiamond(1100, 420, 74, 30, "Signed In?")}
+        ${actAction(986, 524, 114, 62, "Save to Guest", "localStorage", "Bookmarks")}
+        ${actAction(1114, 524, 120, 62, "Upsert into", "'shop_bookmarks'", "(Supabase DB)")}
+
+        <!-- Post Action 3: Write Review (Right Lane: x=1254..1406, zero overlap with Middle Lane!) -->
+        ${actDiamond(1328, 420, 74, 30, "Signed In?")}
+        ${actAction(1256, 524, 146, 62, "Submit Rating", "& Review to", "'shop_reviews'")}
+        ${actAction(1256, 648, 146, 58, "Redirect to", "/auth?next=...")}
+
+        <!-- Merge & End Node -->
+        <line x1="876" y1="768" x2="1330" y2="768" stroke="#000000" stroke-width="4.5"/>
+        <circle cx="1100" cy="846" r="19" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>
+        <circle cx="1100" cy="846" r="11" fill="#000000"/>
+        <text x="1134" y="851" font-size="13.5" font-weight="700" fill="#000000">End</text>
+
+        <!-- Phase 1 Flows -->
+        ${actFlow([[240, 126], [240, 146]])}
+        ${actFlow([[240, 196], [240, 214]])}
+        ${actFlow([[365, 248], [446, 248]], "No", { x: 405, y: 236 })}
+        ${actFlow([[576, 272], [576, 340], [435, 340]])}
+        ${actFlow([[240, 282], [240, 314]], "Yes", { x: 262, y: 298 })}
+        ${actFlow([[265, 366], [265, 390]])}
+        ${actFlow([[147, 424], [147, 496]], "Browse / Search", { x: 147, y: 462 })}
+        ${actFlow([[383, 424], [531, 424], [531, 496]], "Sahyak FAB / 20s", { x: 470, y: 414 })}
+
+        ${actFlow([[172, 562], [172, 582]])}
+        ${actFlow([[172, 650], [172, 694]], "Yes", { x: 194, y: 672 })}
+        ${actFlow([[300, 616], [332, 616], [332, 524], [348, 524]], "No", { x: 318, y: 594 })}
+
+        ${actFlow([[531, 552], [531, 576]])}
+        ${actFlow([[531, 644], [531, 678]], "Yes", { x: 556, y: 661 })}
+        ${actFlow([[397, 610], [326, 610], [326, 816], [306, 816]], "No / Cooldown", { x: 326, y: 744 })}
+        ${actFlow([[531, 732], [531, 748]])}
+        ${actFlow([[531, 816], [531, 846]], "Yes", { x: 556, y: 830 })}
+        ${actFlow([[403, 782], [326, 782], [326, 816], [306, 816]], "No / Timeout", { x: 356, y: 782 })}
+        ${actFlow([[306, 842], [352, 872]])}
+
+        <!-- Phase 1 -> Phase 2 Crossings (Display Filtered Cards goes left & around bottom, NEVER cuts Edge+Gemini!) -->
+        ${actFlow([[172, 750], [172, 766], [28, 766], [28, 910], [747, 910], [747, 133], [950, 133]])}
+        ${actFlow([[710, 873], [747, 873], [747, 133]])}
+
+        <!-- Phase 2 Flows (Non-intersecting 3-lane layout!) -->
+        ${actFlow([[1090, 158], [1090, 192]])}
+        ${actFlow([[1090, 248], [1090, 270]])}
+        ${actFlow([[954, 306], [876, 306], [876, 408]], "Call / WA / Maps", { x: 878, y: 294 })}
+        ${actFlow([[1090, 342], [1100, 390]], "Bookmark", { x: 1094, y: 368 })}
+        ${actFlow([[1226, 306], [1328, 306], [1328, 390]], "Write Review", { x: 1298, y: 294 })}
+
+        ${actFlow([[1026, 420], [1026, 524]], "No", { x: 1012, y: 472 })}
+        ${actFlow([[1174, 420], [1174, 524]], "Yes", { x: 1188, y: 472 })}
+        ${actFlow([[1328, 450], [1328, 524]], "Yes", { x: 1344, y: 486 })}
+        ${actFlow([[1402, 420], [1412, 420], [1412, 677], [1402, 677]], "No", { x: 1406, y: 556 })}
+
+        ${actFlow([[876, 486], [876, 768]])}
+        ${actFlow([[1043, 586], [1043, 768]])}
+        ${actFlow([[1174, 586], [1174, 768]])}
+        ${actFlow([[1328, 586], [1328, 620], [1246, 620], [1246, 768]])}
+        ${actFlow([[1328, 706], [1328, 768]])}
+        ${actFlow([[1100, 768], [1100, 827]])}
+      </svg>`;
+    }
+
+    function renderActivity5BSvg() {
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 940" width="1440" height="940" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        ${actDefs()}
+        <rect x="0" y="0" width="1440" height="940" fill="#ffffff"/>
+        <text x="720" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#000000">Diagram 5B — Activity Diagram: Guest Auth-Gate, Listing/Claim Approval &amp; Civic Admin Flow</text>
+
+        <!-- Start Node -->
+        <circle cx="720" cy="70" r="14" fill="#000000"/>
+        <text x="756" y="75" font-size="13" font-weight="700" fill="#000000">Start</text>
+
+        ${actDiamond(720, 134, 120, 32, "Actor Flow?")}
+
+        <!-- Left Zone: Citizen Auth Gate & Submission -->
+        <rect x="20" y="180" width="684" height="740" fill="#ffffff" stroke="#000000" stroke-width="1.3" stroke-dasharray="6,4"/>
+        <text x="34" y="204" font-size="15" font-weight="700" fill="#000000">Citizen / Owner Submission &amp; Intent-Preserving Auth Gate</text>
+
+        ${actDiamond(470, 248, 120, 32, "User", "Authenticated?")}
+        ${actAction(40, 222, 260, 62, "Show Toast & Redirect", "'/auth?next=currentPath", "&list-shop=entityType'")}
+        ${actAction(40, 314, 260, 50, "User Signs In / Signs Up", "(or Examiner Mode)")}
+        ${actAction(40, 394, 260, 52, "Restore Previous Route &", "Auto-Open Listing Modal")}
+
+        ${actDiamond(470, 480, 128, 34, "Listing or", "Ownership Claim?")}
+
+        ${actAction(40, 574, 294, 62, "4-Step RequestListingModal", "(Entity -> Geo Pin -> Photos -> Meta)")}
+        ${actAction(40, 666, 294, 58, "Crop & Compress <=5 WebP", "Upload to 'request-images' Bucket")}
+        ${actAction(40, 756, 294, 58, "Insert Row in 'shop_requests'", "(status = 'pending')")}
+
+        ${actAction(376, 574, 306, 62, "Fill Proof Type & Contact Phone", "Upload Proof to 'claim-proofs'")}
+        ${actAction(376, 666, 306, 58, "Insert in 'shop_claims' /", "'school_claims' (status = 'pending')")}
+
+        <!-- Right Zone: Admin Moderation & Governance -->
+        <rect x="734" y="180" width="686" height="740" fill="#ffffff" stroke="#000000" stroke-width="1.3" stroke-dasharray="6,4"/>
+        <text x="748" y="204" font-size="15" font-weight="700" fill="#000000">Administrator Console: Moderation, Civic Alerts, News &amp; Ads</text>
+
+        ${actDiamond(1080, 248, 134, 32, "Admin Operation?")}
+
+        ${actAction(756, 336, 300, 52, "Admin Opens", "'/admin/directory/inbox'")}
+        ${actDiamond(906, 444, 114, 34, "Approve", "Submission?")}
+        ${actAction(754, 540, 186, 70, "Reject Submission", "Update status='rejected'", "+ admin_notes")}
+        ${actAction(958, 540, 236, 92, "Approve & Publish", "Insert 'shops'/'schools' + mess/pg", "Copy Images & Grant 'shopkeeper'")}
+
+        ${actAction(1124, 326, 276, 62, "Civic Outage Broadcast", "Create in 'authority_announcements'", "+ Scope Affected Villages")}
+        ${actAction(1124, 416, 276, 64, "News Aggregation", "Invoke 'scrape-local-news' Edge", "(RSS/HTML -> 'local_news')")}
+        ${actAction(1206, 508, 194, 70, "Marketing Ads", "Configure 'banners'", "(8 Placements / Target)")}
+
+        ${actAction(960, 706, 380, 56, "Entity Live in Public Directory & Sahyak AI")}
+
+        <!-- End Node -->
+        <circle cx="1050" cy="846" r="19" fill="#ffffff" stroke="#000000" stroke-width="2.2"/>
+        <circle cx="1050" cy="846" r="11" fill="#000000"/>
+        <text x="1084" y="851" font-size="13.5" font-weight="700" fill="#000000">End</text>
+
+        <!-- Flows -->
+        ${actFlow([[720, 84], [720, 102]])}
+        ${actFlow([[600, 134], [470, 134], [470, 216]], "Citizen Clicks List / Claim", { x: 470, y: 116 })}
+        ${actFlow([[840, 134], [1080, 134], [1080, 216]], "Admin Console Action", { x: 960, y: 116 })}
+
+        <!-- Auth gate flows -->
+        ${actFlow([[350, 248], [300, 248]], "No", { x: 325, y: 236 })}
+        ${actFlow([[170, 284], [170, 314]])}
+        ${actFlow([[170, 364], [170, 394]])}
+        ${actFlow([[300, 420], [340, 420], [340, 480], [342, 480]])}
+        ${actFlow([[470, 280], [470, 446]], "Yes", { x: 492, y: 360 })}
+
+        <!-- Submission flows -->
+        ${actFlow([[342, 480], [187, 480], [187, 574]], "New Listing", { x: 245, y: 468 })}
+        ${actFlow([[598, 480], [529, 480], [529, 574]], "Claim Existing", { x: 590, y: 468 })}
+        ${actFlow([[187, 636], [187, 666]])}
+        ${actFlow([[187, 724], [187, 756]])}
+        ${actFlow([[529, 636], [529, 666]])}
+
+        <!-- Citizen Submissions -> Admin Inbox (along bottom corridor y=864 up spine x=718 to inbox) -->
+        ${actFlow([[187, 814], [187, 868], [718, 868], [718, 362], [756, 362]])}
+        ${actFlow([[529, 724], [529, 868]])}
+
+        <!-- Admin Decision & Parallel Governance Flows -->
+        ${actFlow([[946, 248], [906, 248], [906, 336]], "Inbox", { x: 916, y: 236 })}
+        ${actFlow([[1080, 280], [1080, 357], [1124, 357]], "Civic Broadcast", { x: 1094, y: 312 })}
+        ${actFlow([[1080, 357], [1080, 448], [1124, 448]], "News RSS", { x: 1094, y: 404 })}
+        ${actFlow([[1214, 248], [1412, 248], [1412, 543], [1400, 543]], "Marketing Ads", { x: 1316, y: 236 })}
+
+        ${actFlow([[906, 388], [906, 410]])}
+        ${actFlow([[792, 444], [847, 444], [847, 540]], "Reject", { x: 794, y: 488 })}
+        ${actFlow([[1020, 444], [1076, 444], [1076, 540]], "Approve", { x: 1068, y: 488 })}
+
+        ${actFlow([[1076, 632], [1076, 706]])}
+        ${actFlow([[1262, 388], [1408, 388], [1408, 734], [1340, 734]])}
+        ${actFlow([[1400, 448], [1408, 448]])}
+        ${actFlow([[1303, 578], [1303, 706]])}
+
+        ${actFlow([[847, 610], [847, 846], [1031, 846]])}
+        ${actFlow([[1050, 762], [1050, 827]])}
+      </svg>`;
+    }
+
+    // ─── Shared Sequence Diagram Engine (Zero Lifeline-Text Intersections) ────────
+    function buildSequenceSvg(cfg) {
+      const W = cfg.width || 1480;
+      const H = cfg.height || 940;
+      const topY = 86;
+      const botY = H - 80;
+
+      let out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        <defs>
+          <marker id="seq-solid" markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M 1 1 L 10 5.5 L 1 10 z" fill="#000000"/>
+          </marker>
+          <marker id="seq-open" markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M 1 1 L 10 5.5 L 1 10" fill="none" stroke="#000000" stroke-width="1.9"/>
+          </marker>
+        </defs>
+        <rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>
+        <text x="${W / 2}" y="32" text-anchor="middle" font-size="20.5" font-weight="700" fill="#000000">${escSvg(cfg.title)}</text>`;
+
+      // Fragment frames first (behind lifelines), then lifelines, then fragment guard labels ON TOP
+      (cfg.fragments || []).forEach(f => {
+        out += `<rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>`;
+        if (f.elseY) {
+          out += `<line x1="${f.x}" y1="${f.elseY}" x2="${f.x + f.w}" y2="${f.elseY}" stroke="#000000" stroke-width="1.4" stroke-dasharray="6,4"/>`;
+        }
+      });
+
+      const drawHead = (p, cy, isTop) => {
+        if (p.actor) {
+          const sy = isTop ? cy - 22 : cy - 8;
+          return `
+            <circle cx="${p.x}" cy="${sy}" r="8.5" fill="#ffffff" stroke="#000000" stroke-width="1.9"/>
+            <line x1="${p.x}" y1="${sy + 8.5}" x2="${p.x}" y2="${sy + 24}" stroke="#000000" stroke-width="1.9"/>
+            <line x1="${p.x - 12}" y1="${sy + 14}" x2="${p.x + 12}" y2="${sy + 14}" stroke="#000000" stroke-width="1.9"/>
+            <line x1="${p.x}" y1="${sy + 24}" x2="${p.x - 9}" y2="${sy + 36}" stroke="#000000" stroke-width="1.9"/>
+            <line x1="${p.x}" y1="${sy + 24}" x2="${p.x + 9}" y2="${sy + 36}" stroke="#000000" stroke-width="1.9"/>
+            <text x="${p.x}" y="${sy + 53}" text-anchor="middle" font-size="15.5" font-weight="700" fill="#000000">${escSvg(p.l1)}</text>
+            ${p.l2 ? `<text x="${p.x}" y="${sy + 70}" text-anchor="middle" font-size="13.5" font-weight="600" fill="#000000">${escSvg(p.l2)}</text>` : ""}`;
+        }
+        const bw = p.w || 212;
+        const bh = 48;
+        const bx = p.x - bw / 2;
+        const by = cy - bh / 2;
+        return `
+          <rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="3" fill="#ffffff" stroke="#000000" stroke-width="1.9"/>
+          ${p.l2
+            ? `<text x="${p.x}" y="${by + 20}" text-anchor="middle" font-size="15" font-weight="700" fill="#000000">${escSvg(p.l1)}</text>
+               <text x="${p.x}" y="${by + 39}" text-anchor="middle" font-size="13.5" font-weight="600" fill="#000000">${escSvg(p.l2)}</text>`
+            : `<text x="${p.x}" y="${by + 29}" text-anchor="middle" font-size="15" font-weight="700" fill="#000000">${escSvg(p.l1)}</text>`}`;
+      };
+
+      const px = {};
+      cfg.participants.forEach(p => {
+        px[p.id] = p.x;
+        const lineStart = p.actor ? (topY + 56) : (topY + 24);
+        const lineEnd = p.actor ? (botY - 12) : (botY - 12);
+        out += `<line x1="${p.x}" y1="${lineStart}" x2="${p.x}" y2="${lineEnd}" stroke="#000000" stroke-width="1.4" stroke-dasharray="5,4"/>`;
+        out += drawHead(p, topY, true);
+        out += drawHead(p, botY + 12, false);
+      });
+
+      // Fragment tabs & condition labels ON TOP of lifelines
+      (cfg.fragments || []).forEach(f => {
+        const tagW = Math.max(48, f.kind.length * 10 + 18);
+        out += `<polygon points="${f.x},${f.y} ${f.x + tagW},${f.y} ${f.x + tagW},${f.y + 19} ${f.x + tagW - 8},${f.y + 25} ${f.x},${f.y + 25}" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>`;
+        out += `<text x="${f.x + 8}" y="${f.y + 17}" font-size="14" font-weight="700" fill="#000000">${escSvg(f.kind)}</text>`;
+        const cw = Math.max(130, f.cond.length * 7.8 + 16);
+        out += `<rect x="${f.x + tagW + 6}" y="${f.y + 3}" width="${cw}" height="20" fill="#ffffff"/>`;
+        out += `<text x="${f.x + tagW + 12}" y="${f.y + 18}" font-size="13.5" font-weight="700" fill="#000000">${escSvg(f.cond)}</text>`;
+        if (f.elseY) {
+          const ew = Math.max(120, f.elseLabel.length * 7.8 + 16);
+          out += `<rect x="${f.x + 8}" y="${f.elseY + 4}" width="${ew}" height="20" fill="#ffffff"/>`;
+          out += `<text x="${f.x + 14}" y="${f.elseY + 19}" font-size="13.5" font-weight="700" fill="#000000">${escSvg(f.elseLabel)}</text>`;
+        }
+      });
+
+      // Print-enlarged message labels (14.5px bold with crisp white mask pills)
+      cfg.steps.forEach((st, idx) => {
+        const num = idx + 1;
+        const x1 = px[st.from];
+        const x2 = px[st.to];
+        const y = st.y;
+        const label = `${num}. ${st.text}`;
+        const dash = st.ret ? ' stroke-dasharray="6,4"' : "";
+        const marker = st.ret ? "url(#seq-open)" : "url(#seq-solid)";
+
+        if (st.from === st.to) {
+          const lx = x1 + (st.dir === "left" ? -32 : 32);
+          out += `<polyline points="${x1},${y} ${lx},${y} ${lx},${y + 15} ${x1},${y + 15}" fill="none" stroke="#000000" stroke-width="1.6" marker-end="${marker}"/>`;
+          const tx = st.dir === "left" ? lx - 8 : lx + 8;
+          const anchor = st.dir === "left" ? "end" : "start";
+          const lw = Math.max(100, label.length * 7.8 + 16);
+          const rx = st.dir === "left" ? tx - lw + 6 : tx - 4;
+          out += `<rect x="${rx}" y="${y - 6}" width="${lw}" height="20" fill="#ffffff" stroke="none"/>`;
+          out += `<text x="${tx}" y="${y + 9}" text-anchor="${anchor}" font-size="14" font-weight="700" fill="#000000">${escSvg(label)}</text>`;
+        } else {
+          out += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#000000" stroke-width="1.7"${dash} marker-end="${marker}"/>`;
+          const midX = st.labelX !== undefined ? st.labelX : (x1 + x2) / 2;
+          const lw = Math.max(85, label.length * 7.8 + 18);
+          out += `<rect x="${midX - lw / 2}" y="${y - 22}" width="${lw}" height="19" fill="#ffffff" stroke="none"/>`;
+          out += `<text x="${midX}" y="${y - 7}" text-anchor="middle" font-size="14" font-weight="700" fill="#000000">${escSvg(label)}</text>`;
+        }
+      });
+
+      out += `</svg>`;
+      return out;
+    }
+
+    function renderSequence6ASvg() {
+      return buildSequenceSvg({
+        title: "Diagram 6A — Sequence Diagram: Sahyak AI RAG Query, Gemini Structured Output & Anti-Hallucination",
+        width: 1560,
+        height: 1000,
+        participants: [
+          { id: "Citizen", x: 94, actor: true, l1: "Citizen" },
+          { id: "Drawer", x: 364, w: 220, l1: "TownAssistantDrawer", l2: "(UI Component)" },
+          { id: "Service", x: 644, w: 210, l1: "assistantService.ts", l2: "(Circuit Breaker)" },
+          { id: "Edge", x: 934, w: 218, l1: "town-assistant", l2: "(Deno Edge Function)" },
+          { id: "PG", x: 1214, w: 204, l1: "PostgreSQL", l2: "(Supabase DB)" },
+          { id: "AI", x: 1454, w: 196, l1: "Gemini 2.5 Flash", l2: "(AI Gateway)" }
+        ],
+        fragments: [
+          { kind: "alt", x: 334, y: 210, w: 1196, h: 582, cond: "[AI Disabled OR within 60s Circuit Breaker Cooldown]", elseY: 332, elseLabel: "[Edge Function Available]" },
+          { kind: "par", x: 904, y: 424, w: 344, h: 88, cond: "[Two-Wave Parallel DB Hydration]" },
+          { kind: "alt", x: 904, y: 590, w: 590, h: 194, cond: "[AI Gateway Success]", elseY: 706, elseLabel: "[Missing Key OR AI Gateway Error]" }
+        ],
+        steps: [
+          { from: "Citizen", to: "Drawer", y: 162, text: "Enter query (EN/MR/Hinglish) or Voice" },
+          { from: "Drawer", to: "Service", y: 194, text: "askTownAssistant(query, cityId, villageId, hist)" },
+          { from: "Service", to: "PG", y: 262, text: "Run RLS-bound domain fallback queries" },
+          { from: "PG", to: "Service", y: 292, ret: true, text: "Matching local rows + Parandwadi/Bus seeds" },
+          { from: "Service", to: "Drawer", y: 320, ret: true, text: "AssistantResponsePayload (local-fallback)" },
+          { from: "Service", to: "Edge", y: 376, text: "supabase.functions.invoke('town-assistant')" },
+          { from: "Edge", to: "Edge", y: 390, text: "Validate UUID & truncate query (<=400)" },
+          { from: "Edge", to: "PG", y: 472, text: "Wave 1: shops_with_claim, mess_profiles, menus, pg" },
+          { from: "Edge", to: "PG", y: 500, text: "Wave 2: schools, notices, bus, announcements, news" },
+          { from: "PG", to: "Edge", y: 530, ret: true, text: "Live city-scoped records (validIds Set)" },
+          { from: "Edge", to: "Edge", y: 542, text: "Join in-memory & slice compactContext" },
+          { from: "Edge", to: "AI", y: 580, labelX: 1200, text: "generateChatCompletion(gemini-2.5-flash, strict schema)" },
+          { from: "AI", to: "Edge", y: 634, labelX: 1200, ret: true, text: "JSON {replyText, recommendations[], followUps[]}" },
+          { from: "Edge", to: "Edge", y: 646, text: "Anti-Hallucination: filter validIds, cap 5, DB slugs" },
+          { from: "Edge", to: "Service", y: 688, ret: true, text: "AssistantResponsePayload (mode='gemini')" },
+          { from: "Edge", to: "Edge", y: 738, text: "buildLocalFallbackResponse() on hydrated DB" },
+          { from: "Edge", to: "Service", y: 774, ret: true, text: "AssistantResponsePayload (local-fallback)" },
+          { from: "Service", to: "Service", y: 806, text: "normalizeAssistantPayload()" },
+          { from: "Service", to: "Drawer", y: 842, ret: true, text: "Return validated payload" },
+          { from: "Drawer", to: "Citizen", y: 868, ret: true, text: "Render reply, verified cards & follow-ups" },
+          { from: "Citizen", to: "Drawer", y: 892, text: "Click recommendation card" },
+          { from: "Drawer", to: "Drawer", y: 902, text: "Navigate /:citySlug/{mess|pg|shop|schools}/:id" }
+        ]
+      });
+    }
+
+    function renderSequence6BSvg() {
+      return buildSequenceSvg({
+        title: "Diagram 6B — Sequence Diagram: Guest Auth-Gate, Listing Submission, Admin Approval & Multi-Town Flow",
+        width: 1560,
+        height: 980,
+        participants: [
+          { id: "User", x: 94, actor: true, l1: "Guest / Citizen" },
+          { id: "Host", x: 364, w: 208, l1: "ListShopModalHost", l2: "(UI Gate)" },
+          { id: "Auth", x: 644, w: 196, l1: "Auth Page", l2: "(/auth)" },
+          { id: "Storage", x: 944, w: 220, l1: "Supabase", l2: "Storage & DB" },
+          { id: "Admin", x: 1214, actor: true, l1: "Administrator", l2: "(/admin)" },
+          { id: "Portal", x: 1454, w: 200, l1: "Public Directory", l2: "& Detail UI" }
+        ],
+        fragments: [
+          { kind: "alt", x: 38, y: 174, w: 690, h: 184, cond: "[User is Guest (unauthenticated)]" }
+        ],
+        steps: [
+          { from: "User", to: "Host", y: 160, text: "Click 'List New Business' (entityType='pg')" },
+          { from: "Host", to: "User", y: 222, ret: true, text: "Show Toast ('Sign in required')" },
+          { from: "Host", to: "Auth", y: 250, text: "Navigate /auth?next=...&list-shop=pg" },
+          { from: "User", to: "Auth", y: 278, text: "Complete Sign In / Up (or Examiner)" },
+          { from: "Auth", to: "Host", y: 306, ret: true, text: "Redirect /muktainagar/pg?list-shop=pg" },
+          { from: "Host", to: "Host", y: 320, text: "Auto-open RequestListingModal ('pg')" },
+          { from: "User", to: "Host", y: 386, text: "Fill 4-step wizard + crop <=5 WebP photos" },
+          { from: "Host", to: "Storage", y: 416, text: "Upload compressed WebP to 'request-images'" },
+          { from: "Storage", to: "Host", y: 446, ret: true, text: "Public/signed photo URLs" },
+          { from: "Host", to: "Storage", y: 476, text: "INSERT shop_requests (status='pending', meta)" },
+          { from: "Storage", to: "Host", y: 506, ret: true, text: "201 Created" },
+          { from: "Admin", to: "Storage", y: 536, text: "Open /admin/directory/inbox -> pending rows" },
+          { from: "Storage", to: "Admin", y: 566, ret: true, text: "Render queue + duplicate-phone check" },
+          { from: "Admin", to: "Storage", y: 596, text: "Click 'Approve & Publish'" },
+          { from: "Storage", to: "Storage", y: 610, text: "INSERT shops + pg/mess/schools" },
+          { from: "Storage", to: "Storage", y: 644, text: "Copy to 'shop-images' + assign role" },
+          { from: "Storage", to: "Admin", y: 682, ret: true, text: "Request status = 'approved'" },
+          { from: "User", to: "Portal", y: 714, labelX: 720, text: "Select Town/Village via CityPicker -> open /:citySlug/pg" },
+          { from: "Portal", to: "Storage", y: 744, labelX: 1200, text: "Query active shops, banners (8 slots) & civic alerts" },
+          { from: "Storage", to: "Portal", y: 774, labelX: 1200, ret: true, text: "Return listings, ads & water/power outages" },
+          { from: "User", to: "Portal", y: 804, labelX: 720, text: "Tap Call / WhatsApp -> INSERT shop_engagement" },
+          { from: "User", to: "Portal", y: 834, labelX: 720, text: "Submit Rating & Review -> INSERT shop_reviews" },
+          { from: "Portal", to: "User", y: 864, labelX: 720, ret: true, text: "Display rating summary & civic alert banner" }
+        ]
+      });
+    }
+
+    // ─── Diagram 7: Website Sitemap (A4 Landscape Swimlane Tree) ────────────────
+    function renderSitemapSvg() {
+      const box = (x, y, w, h, line1, line2, bold) => `
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#ffffff" stroke="#000000" stroke-width="${bold ? 2.0 : 1.5}"/>
+        ${line2
+          ? `<text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle" font-size="13" font-weight="${bold ? 700 : 700}" fill="#000000">${escSvg(line1)}</text>
+             <text x="${x + w / 2}" y="${y + h / 2 + 14}" text-anchor="middle" font-size="12" font-weight="500" fill="#000000">${escSvg(line2)}</text>`
+          : `<text x="${x + w / 2}" y="${y + h / 2 + 5}" text-anchor="middle" font-size="13" font-weight="${bold ? 700 : 600}" fill="#000000">${escSvg(line1)}</text>`}`;
+
+      const grp = (x, y, w, h, title) => `
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+        <rect x="${x}" y="${y}" width="${w}" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.6"/>
+        <text x="${x + 14}" y="${y + 21}" font-size="14.5" font-weight="700" fill="#000000">${escSvg(title)}</text>`;
+
+      const line = (pts, dashed) =>
+        `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="#000000" stroke-width="1.5"${dashed ? ' stroke-dasharray="5,4"' : ""}/>`;
+
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 940" width="1440" height="940" style="background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
+        <rect x="0" y="0" width="1440" height="940" fill="#ffffff"/>
+        <text x="720" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#000000">Diagram 7 — Website Sitemap Diagram (App.tsx &amp; Admin Navigation Architecture)</text>
+
+        <!-- Root Node -->
+        ${box(24, 420, 224, 68, "/ (RootCityRedirect)", "-> /:citySlug", true)}
+
+        <!-- Group 1: Town-Scoped Public Portal -->
+        ${grp(290, 56, 1126, 338, "1. Town-Scoped Public Portal (CityRouteGuard)")}
+        ${box(316, 198, 220, 62, "/:citySlug", "(Home Discovery)", true)}
+
+        <!-- Spine inside Portal -->
+        ${line([[536, 229], [568, 229], [568, 122], [600, 122]])}
+        ${line([[568, 178], [600, 178]])}
+        ${line([[568, 234], [600, 234]])}
+        ${line([[568, 290], [600, 290]])}
+        ${line([[568, 346], [600, 346]])}
+
+        <!-- Col A inside Portal -->
+        ${box(600, 98, 200, 46, "/:citySlug/shops")}
+        ${box(600, 154, 200, 46, "/:citySlug/category/:id")}
+        ${box(600, 210, 200, 46, "/:citySlug/mess")}
+        ${box(600, 266, 200, 46, "/:citySlug/pg")}
+        ${box(600, 322, 200, 46, "/:citySlug/schools")}
+
+        <!-- Detail Routes (Col B inside Portal) -->
+        ${line([[800, 121], [834, 121]])}
+        ${line([[800, 177], [818, 177], [818, 134], [800, 134]])}
+        ${line([[800, 233], [834, 233]])}
+        ${line([[800, 289], [834, 289]])}
+        ${line([[800, 345], [834, 345]])}
+
+        ${box(834, 98, 224, 46, "/:citySlug/shop/:id")}
+        ${box(834, 210, 224, 46, "/:citySlug/mess/:id")}
+        ${box(834, 266, 224, 46, "/:citySlug/pg/:id")}
+        ${box(834, 322, 224, 46, "/:citySlug/schools/:id")}
+
+        <!-- Civic & Transit Routes (Col C inside Portal) -->
+        ${line([[536, 229], [568, 229]])}
+        ${line([[1058, 233], [1096, 233]])}
+        ${line([[1096, 308], [1096, 128], [1124, 128]])}
+        ${line([[1096, 188], [1124, 188]])}
+        ${line([[1096, 248], [1124, 248]])}
+        ${line([[1096, 308], [1124, 308]])}
+
+        ${box(1124, 104, 268, 48, "/:citySlug/bus-timetable")}
+        ${box(1124, 164, 268, 48, "/:citySlug/services (Helplines)")}
+        ${box(1124, 224, 268, 48, "/:citySlug/news (Local News)")}
+        ${box(1124, 284, 268, 48, "/:citySlug/sections/:key")}
+
+        <!-- Group 2: Citizen Account, Bookmarks & Owner Hub -->
+        ${grp(290, 410, 1126, 148, "2. Citizen Account, Bookmarks & Owner Hub")}
+        ${box(316, 464, 216, 62, "Account & Owner", "Scope")}
+        ${line([[532, 495], [564, 495], [564, 474], [590, 474]])}
+        ${line([[564, 495], [564, 523], [590, 523]])}
+        ${box(590, 452, 266, 44, "/auth (Sign In / Up / Examiner)")}
+        ${box(590, 502, 266, 42, "/reset-password")}
+        ${line([[856, 474], [876, 474]])}
+        ${line([[856, 523], [876, 523]])}
+        ${box(876, 452, 250, 44, "/saved-shops (Bookmarks)")}
+        ${box(876, 502, 250, 42, "/my-shop (Owner Hub)")}
+        ${line([[1126, 474], [1144, 474]])}
+        ${line([[1126, 523], [1144, 523]])}
+        ${box(1144, 452, 248, 44, "/my-institute (Alias)")}
+        ${box(1144, 502, 248, 42, "/admin/login -> /auth")}
+
+        <!-- Group 3: Admin Console -->
+        ${grp(290, 574, 1126, 178, "3. Admin Console (ProtectedRoute: role = admin)")}
+        ${box(316, 636, 216, 62, "/admin/* Scope", "(Role Guarded)", true)}
+        ${line([[532, 667], [564, 667], [564, 640], [590, 640]])}
+        ${line([[564, 667], [564, 706], [590, 706]])}
+        ${box(590, 616, 254, 48, "/admin/overview", "KPI & Quick Links", true)}
+        ${box(590, 682, 254, 48, "/admin/directory/...", "{shops,mess,pg,categories,inbox}", true)}
+        ${line([[844, 640], [864, 640]])}
+        ${line([[844, 706], [864, 706]])}
+        ${box(864, 616, 266, 48, "/admin/sections/...", "{bus,schools,gov,news,soon}", true)}
+        ${box(864, 682, 266, 48, "/admin/marketing/ads", "8-Placement Banner Manager", true)}
+        ${line([[1130, 640], [1148, 640]])}
+        ${line([[1130, 706], [1148, 706]])}
+        ${box(1148, 616, 246, 48, "/admin/insights/analytics", "Traffic & Engagement Stats", true)}
+        ${box(1148, 682, 246, 48, "/admin/system/...", "{data,quality,marathi}", true)}
+
+        <!-- Group 4: Legacy Redirects, Error Routes & Global Overlays -->
+        ${grp(290, 768, 1126, 150, "4. Legacy Redirects, Error Handling & Global Overlays")}
+        ${box(316, 822, 344, 68, "Legacy Bare Slugs -> /:citySlug/...", "/shops, /mess, /pg, /schools, /bus-timetable, /services")}
+        ${box(682, 822, 246, 68, "/error/:code & *", "(404 NotFound Fallback)")}
+        ${box(950, 822, 444, 68, "Global UI Overlays (All Routes)", "TownAssistantDrawer | ListShopModalHost | CallNumberDialog")}
+
+        <!-- Root Spine to All 4 Scopes -->
+        ${line([[248, 454], [268, 454], [268, 229], [316, 229]])}
+        ${line([[268, 495], [316, 495]])}
+        ${line([[268, 454], [268, 856], [316, 856]])}
+        ${line([[268, 667], [316, 667]])}
+      </svg>`;
+    }
+
+    function printSingleDiagram(id) {
+      document.body.classList.add("single-print");
+      const cards = document.querySelectorAll(".card");
+      cards.forEach(c => {
+        if (c.id !== id) c.classList.add("print-hidden");
+      });
+      const cleanup = () => {
+        document.body.classList.remove("single-print");
+        cards.forEach(c => c.classList.remove("print-hidden"));
+        window.removeEventListener("afterprint", cleanup);
+      };
+      window.addEventListener("afterprint", cleanup);
+      window.print();
+      setTimeout(cleanup, 1000);
+    }
+
+    function initPage() {
+      const pillsRoot = document.getElementById("nav-pills");
+      const root = document.getElementById("diagrams-root");
+
+      DIAGRAMS.forEach((d, idx) => {
+        zoomState[d.id] = 1;
+
+        const pill = document.createElement("a");
+        pill.href = `#${d.id}`;
+        pill.className = idx === 0 ? "pill active" : "pill";
+        pill.textContent = d.short;
+        pill.onclick = () => {
+          document.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+          pill.classList.add("active");
+        };
+        pillsRoot.appendChild(pill);
+
+        const card = document.createElement("section");
+        card.className = "card";
+        card.id = d.id;
+        card.innerHTML = `
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">${d.title}</h2>
+              <p class="card-desc">${d.desc}</p>
+            </div>
+            <div class="toolbar">
+              <button class="btn" onclick="adjustZoom('${d.id}', -0.15)">Zoom -</button>
+              <button class="btn" onclick="resetZoom('${d.id}')">100%</button>
+              <button class="btn" onclick="adjustZoom('${d.id}', 0.15)">Zoom +</button>
+              <button class="btn" onclick="printSingleDiagram('${d.id}')">Print This Page (A4)</button>
+              <button class="btn" onclick="downloadSvg('${d.id}')">Download SVG</button>
+              <button class="btn btn-primary" onclick="downloadPng('${d.id}')">Download PNG (HD)</button>
+            </div>
+          </div>
+          <div class="diagram-viewport">
+            <div class="diagram-inner" id="inner-${d.id}">
+              ${typeof d.renderFn === "function"
+                ? `<div class="custom-svg-host" id="m-${d.id}">${d.renderFn()}</div>`
+                : `<div class="mermaid" id="m-${d.id}">${escapeHtml(d.code)}</div>`
+              }
+            </div>
+          </div>
+        `;
+        root.appendChild(card);
+      });
+
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: "base",
+        securityLevel: "loose",
+        themeVariables: {
+          fontFamily: "Arial, Helvetica, sans-serif",
+          fontSize: "22px",
+          background: "#ffffff",
+          mainBkg: "#ffffff",
+          primaryColor: "#ffffff",
+          primaryTextColor: "#000000",
+          primaryBorderColor: "#000000",
+          secondaryColor: "#ffffff",
+          secondaryTextColor: "#000000",
+          secondaryBorderColor: "#000000",
+          tertiaryColor: "#ffffff",
+          tertiaryTextColor: "#000000",
+          tertiaryBorderColor: "#000000",
+          lineColor: "#000000",
+          textColor: "#000000",
+          clusterBkg: "#ffffff",
+          clusterBorder: "#000000",
+          titleColor: "#000000",
+          edgeLabelBackground: "#ffffff",
+          nodeBorder: "#000000",
+          actorBkg: "#ffffff",
+          actorBorder: "#000000",
+          actorTextColor: "#000000",
+          actorLineColor: "#000000",
+          signalColor: "#000000",
+          signalTextColor: "#000000",
+          labelBoxBkgColor: "#ffffff",
+          labelBoxBorderColor: "#000000",
+          labelTextColor: "#000000",
+          loopTextColor: "#000000",
+          noteBkgColor: "#ffffff",
+          noteBorderColor: "#000000",
+          noteTextColor: "#000000",
+          activationBkgColor: "#ffffff",
+          activationBorderColor: "#000000",
+          sequenceNumberColor: "#000000",
+          classText: "#000000",
+          entityBkg: "#ffffff",
+          entityBorder: "#000000",
+          attributeBackgroundColorOdd: "#ffffff",
+          attributeBackgroundColorEven: "#ffffff"
+        },
+        flowchart: { useMaxWidth: false, htmlLabels: true, curve: "basis", nodeSpacing: 40, rankSpacing: 55, padding: 16 },
+        sequence: { useMaxWidth: false, wrap: true, actorFontSize: 20, messageFontSize: 20, noteFontSize: 18, actorFontWeight: 700, messageFontWeight: 600 },
+        er: { useMaxWidth: false, fontSize: 20 },
+        class: { useMaxWidth: false }
+      });
+
+      const mNodes = document.querySelectorAll(".mermaid");
+      if (mNodes.length > 0 && typeof mermaid !== "undefined") {
+        mermaid.run({ nodes: mNodes }).then(() => {
+          enforceMonochromeWhitePaper();
+        }).catch(err => {
+          const banner = document.getElementById("error-banner");
+          banner.textContent = "Mermaid render error: " + (err && err.message ? err.message : String(err));
+          banner.style.display = "block";
+        });
+      }
+    }
+
+    // Ensure zero residual pastel/gray/colored fills anywhere in rendered SVGs (ideal for A4 B&W Xerox)
+    function enforceMonochromeWhitePaper() {
+      document.querySelectorAll(".mermaid svg").forEach(svg => {
+        svg.style.background = "#ffffff";
+        svg.querySelectorAll("rect, polygon, circle, ellipse, path").forEach(el => {
+          const fill = (el.getAttribute("fill") || "").toLowerCase();
+          const styleFill = (el.style.fill || "").toLowerCase();
+          const cls = (el.getAttribute("class") || "").toLowerCase();
+
+          // Keep arrow markers / purely black lines filled black, convert all colored/shaded box fills to pure white
+          const isMarkerOrLine =
+            el.closest("marker") ||
+            cls.includes("arrowhead") ||
+            cls.includes("transition") ||
+            fill === "#000" ||
+            fill === "#000000" ||
+            fill === "none" ||
+            fill === "transparent";
+
+          if (!isMarkerOrLine && fill && fill !== "#ffffff" && fill !== "#fff" && fill !== "white") {
+            el.setAttribute("fill", "#ffffff");
+          }
+          if (!isMarkerOrLine && styleFill && styleFill !== "none" && styleFill !== "transparent" && styleFill !== "rgb(0, 0, 0)" && styleFill !== "#000000" && styleFill !== "#ffffff" && styleFill !== "rgb(255, 255, 255)") {
+            el.style.fill = "#ffffff";
+          }
+
+          const stroke = (el.getAttribute("stroke") || "").toLowerCase();
+          if (stroke && stroke !== "none" && stroke !== "transparent") {
+            el.setAttribute("stroke", "#000000");
+          }
+          if (el.style.stroke && el.style.stroke !== "none" && el.style.stroke !== "transparent") {
+            el.style.stroke = "#000000";
+          }
+        });
+
+        // Ensure all text / labels render sharp black & readable weight for Xerox
+        svg.querySelectorAll("text, tspan, span, p, div").forEach(txt => {
+          if (txt.tagName === "text" || txt.tagName === "tspan") {
+            txt.setAttribute("fill", "#000000");
+          }
+          txt.style.color = "#000000";
+          txt.style.fontWeight = "600";
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function adjustZoom(id, delta) {
+      zoomState[id] = Math.min(2.5, Math.max(0.4, (zoomState[id] || 1) + delta));
+      document.getElementById(`inner-${id}`).style.transform = `scale(${zoomState[id]})`;
+    }
+
+    function resetZoom(id) {
+      zoomState[id] = 1;
+      document.getElementById(`inner-${id}`).style.transform = "scale(1)";
+    }
+
+    function getSvgEl(id) {
+      return document.querySelector(`#m-${id} svg`);
+    }
+
+    function downloadSvg(id) {
+      const svg = getSvgEl(id);
+      if (!svg) return alert("SVG not ready yet.");
+      const serializer = new XMLSerializer();
+      const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(svg);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      triggerDownload(blob, `ApnaTown_${id}_BW.svg`);
+    }
+
+    function downloadPng(id) {
+      const svg = getSvgEl(id);
+      if (!svg) return alert("Diagram SVG not ready yet.");
+
+      const clone = svg.cloneNode(true);
+      const bbox = svg.getBoundingClientRect();
+      const viewBox = svg.getAttribute("viewBox");
+      let width = bbox.width || 1200;
+      let height = bbox.height || 800;
+
+      if (viewBox) {
+        const parts = viewBox.split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+          width = parts[2];
+          height = parts[3];
+        }
+      }
+
+      clone.setAttribute("width", width);
+      clone.setAttribute("height", height);
+      const serializer = new XMLSerializer();
+      const svgStr = serializer.serializeToString(clone);
+      const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      img.onload = () => {
+        const scale = 3; // High-DPI 3x export for sharp A4 print/xerox
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(width * scale);
+        canvas.height = Math.ceil(height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((blob) => {
+          if (blob) triggerDownload(blob, `ApnaTown_${id}_A4_BW.png`);
+        }, "image/png");
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        alert("Browser blocked canvas export on local file; use Download SVG or Print A4 / Save PDF.");
+      };
+      img.src = url;
+    }
+
+    function triggerDownload(blob, filename) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
+
+    window.addEventListener("DOMContentLoaded", initPage);
+  </script>
+</body>
+</html>

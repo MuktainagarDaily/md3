@@ -220,5 +220,85 @@ describe('Essential Services & Local Authorities Module', () => {
       expect(waterOrg?.emergency_phone).toBe('9822999000');
       expect(waterOrg?.key_contacts).toHaveLength(2);
     });
+
+    it('creates and deletes a new helpline organization without demo flag', async () => {
+      const {
+        saveOrganizationContact,
+        deleteOrganizationContact,
+        fetchOrganizationsForCity,
+        DEPARTMENT_UUIDS,
+        CITY_MUKTAINAGAR_UUID,
+        isValidUuid,
+      } = await import('@/lib/services/authorityService');
+
+      const created = await saveOrganizationContact({
+        city_id: CITY_MUKTAINAGAR_UUID,
+        department_ids: [DEPARTMENT_UUIDS.municipal],
+        name: 'Muktainagar Fire & Rescue Station',
+        name_mr: 'मुक्ताईनगर अग्निशमन केंद्र',
+        helpline_phone: '101',
+        emergency_phone: '02583-222999',
+        office_address: 'Civil Lines, Muktainagar',
+      });
+
+      expect(isValidUuid(created.id)).toBe(true);
+      expect(created.is_demo).toBe(false);
+      expect(created.name).toBe('Muktainagar Fire & Rescue Station');
+      expect(created.helpline_phone).toBe('101');
+
+      const afterCreate = await fetchOrganizationsForCity(CITY_MUKTAINAGAR_UUID);
+      expect(afterCreate.some((o) => o.id === created.id)).toBe(true);
+
+      await deleteOrganizationContact(created.id);
+      const afterDelete = await fetchOrganizationsForCity(CITY_MUKTAINAGAR_UUID);
+      expect(afterDelete.some((o) => o.id === created.id)).toBe(false);
+    });
+
+    it('rejects non-numeric strings, invalid WhatsApp, invalid email, and unsafe URLs in saveOrganizationContact', async () => {
+      const {
+        saveOrganizationContact,
+        DEPARTMENT_UUIDS,
+        CITY_MUKTAINAGAR_UUID,
+      } = await import('@/lib/services/authorityService');
+
+      await expect(
+        saveOrganizationContact({
+          city_id: CITY_MUKTAINAGAR_UUID,
+          department_ids: [DEPARTMENT_UUIDS.water],
+          name: 'Invalid String Helpline',
+          helpline_phone: 'random-text-string',
+        }),
+      ).rejects.toThrow(/valid helpline number/i);
+
+      await expect(
+        saveOrganizationContact({
+          city_id: CITY_MUKTAINAGAR_UUID,
+          department_ids: [DEPARTMENT_UUIDS.water],
+          name: 'Bad WhatsApp Org',
+          helpline_phone: '1912',
+          whatsapp_number: '1234',
+        }),
+      ).rejects.toThrow(/WhatsApp mobile number/i);
+
+      await expect(
+        saveOrganizationContact({
+          city_id: CITY_MUKTAINAGAR_UUID,
+          department_ids: [DEPARTMENT_UUIDS.water],
+          name: 'Bad Email Org',
+          helpline_phone: '02583-222101',
+          email: 'bad-email',
+        }),
+      ).rejects.toThrow(/valid email address/i);
+
+      await expect(
+        saveOrganizationContact({
+          city_id: CITY_MUKTAINAGAR_UUID,
+          department_ids: [DEPARTMENT_UUIDS.water],
+          name: 'Bad Map URL Org',
+          helpline_phone: '101',
+          maps_url: 'javascript:alert(1)',
+        }),
+      ).rejects.toThrow(/http:\/\/ or https:\/\//i);
+    });
   });
 });

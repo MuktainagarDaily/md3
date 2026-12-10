@@ -20,7 +20,7 @@ import { MarathiMirrorField } from '@/components/shared/MarathiMirrorField';
 import { TranslateAllButton } from '@/components/shared/TranslateAllButton';
 import { DEV_AUTOFILL, getEntityAutofillSample } from '@/lib/devHelpers';
 import { uploadShopImage } from '@/lib/storageNaming';
-import { isValidIndianPhone, isSafeHttpUrl, inputCls } from '@/lib/utils';
+import { isValidIndianPhone, isSafeHttpUrl, isValidEmail, parseNonNegativeNumber, inputCls } from '@/lib/utils';
 import { normalizeWhatsApp } from '@/components/admin/adminHelpers';
 import {
   SCHOOL_TYPE_OPTIONS,
@@ -469,17 +469,58 @@ export function RequestListingModal({ onClose, initialEntityType }: Props) {
   };
 
   /* ── Validation ───────────────────────────────────────────── */
+  const validateEntityFields = (): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    if (entityType === 'mess') {
+      const m = parseNonNegativeNumber(monthlyRate);
+      const tRate = parseNonNegativeNumber(singleThaliRate);
+      if (!m.ok) errs.monthlyRate = 'Monthly rate must be a valid non-negative number';
+      if (!tRate.ok) errs.singleThaliRate = 'Single thali rate must be a valid non-negative number';
+    } else if (entityType === 'pg') {
+      const totalP = parseNonNegativeNumber(totalBeds);
+      const availP = parseNonNegativeNumber(availableBeds);
+      const depP = parseNonNegativeNumber(depositAmount);
+      const r1 = parseNonNegativeNumber(rateSingle);
+      const r2 = parseNonNegativeNumber(rateDouble);
+      const r3 = parseNonNegativeNumber(rateTriple);
+      if (!totalP.ok || (totalP.value !== null && !Number.isInteger(totalP.value))) errs.totalBeds = 'Total beds must be a whole non-negative number';
+      if (!availP.ok || (availP.value !== null && !Number.isInteger(availP.value))) errs.availableBeds = 'Available beds must be a whole non-negative number';
+      if (totalP.ok && availP.ok && totalP.value !== null && availP.value !== null && totalP.value > 0 && availP.value > totalP.value) {
+        errs.availableBeds = 'Available beds cannot exceed total beds';
+      }
+      if (!depP.ok) errs.depositAmount = 'Deposit must be a valid non-negative number';
+      if (!r1.ok || !r2.ok || !r3.ok) errs.sharingRates = 'Sharing rents must be valid non-negative numbers';
+    } else if (entityType === 'school') {
+      if (schoolEmail.trim() && !isValidEmail(schoolEmail)) {
+        errs.schoolEmail = 'Enter a valid official email address';
+      }
+      const w = schoolWebsite.trim();
+      if (w) {
+        const candidate = /^https?:\/\//i.test(w) ? w : `https://${w}`;
+        if (!isSafeHttpUrl(candidate)) errs.schoolWebsite = 'Enter a valid http:// or https:// website URL';
+      }
+    }
+    return errs;
+  };
+
   const buildPayload = () => ({ ...form, truthConfirmed });
   const validate = (): boolean => {
     const result = requestListingSchema.safeParse(buildPayload());
-    if (result.success) { setErrors({}); return true; }
-    const errs: Record<string, string> = {};
-    for (const issue of result.error.issues) {
-      const key = (issue.path[0] as string) ?? 'form';
-      const mappedKey = key === 'truthConfirmed' ? 'truth' : key;
-      if (!errs[mappedKey]) errs[mappedKey] = issue.message;
+    const entityErrs = validateEntityFields();
+    if (result.success && Object.keys(entityErrs).length === 0) { setErrors({}); return true; }
+    const errs: Record<string, string> = { ...entityErrs };
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = (issue.path[0] as string) ?? 'form';
+        const mappedKey = key === 'truthConfirmed' ? 'truth' : key;
+        if (!errs[mappedKey]) errs[mappedKey] = issue.message;
+      }
     }
     setErrors(errs);
+    const firstMsg = Object.values(errs)[0];
+    if (firstMsg && Object.keys(entityErrs).length > 0 && result.success) {
+      toast.error(firstMsg);
+    }
     return false;
   };
 
@@ -773,19 +814,30 @@ export function RequestListingModal({ onClose, initialEntityType }: Props) {
 
   const validateStep = (n: number): boolean => {
     const result = requestListingSchema.safeParse(buildPayload());
-    if (result.success) { setErrors({}); return true; }
     const fields = stepFieldMap[n] ?? [];
     const fieldErrors: Record<string, string> = {};
     let invalid = false;
-    for (const issue of result.error.issues) {
-      const key = issue.path[0] as string;
-      if (fields.includes(key)) {
-        if (!fieldErrors[key]) fieldErrors[key] = issue.message;
-        invalid = true;
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = issue.path[0] as string;
+        if (fields.includes(key)) {
+          if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+          invalid = true;
+        }
       }
     }
+    if (n === 4) {
+      const entityErrs = validateEntityFields();
+      const firstEntityErr = Object.values(entityErrs)[0];
+      if (firstEntityErr) {
+        Object.assign(fieldErrors, entityErrs);
+        invalid = true;
+        toast.error(firstEntityErr, { id: 'wizard-step' });
+      }
+    }
+    if (!invalid) { setErrors({}); return true; }
     setErrors((e) => ({ ...e, ...fieldErrors }));
-    return !invalid;
+    return false;
   };
 
   const goNext = () => {

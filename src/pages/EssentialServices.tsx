@@ -39,6 +39,10 @@ import {
   fetchAnnouncementsForCity,
   formatAnnouncementWhatsAppShare,
 } from '@/lib/services/authorityService';
+import {
+  fetchCivicHelplinesFromJavaApi,
+  type CivicHelplineContact,
+} from '@/lib/services/civicHelplineApi';
 import { toast } from 'sonner';
 
 export default function EssentialServices() {
@@ -50,6 +54,7 @@ export default function EssentialServices() {
   const [departments, setDepartments] = useState<AuthorityDepartment[]>([]);
   const [organizations, setOrganizations] = useState<AuthorityOrganization[]>([]);
   const [announcements, setAnnouncements] = useState<AuthorityAnnouncement[]>([]);
+  const [javaHelplines, setJavaHelplines] = useState<CivicHelplineContact[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Department Filter
@@ -61,15 +66,17 @@ export default function EssentialServices() {
     async function load() {
       setLoading(true);
       try {
-        const [depts, orgs, anns] = await Promise.all([
+        const [depts, orgs, anns, javaRes] = await Promise.all([
           fetchDepartments(),
           fetchOrganizationsForCity(currentCity.id),
           fetchAnnouncementsForCity(currentCity.id, { villageId: currentVillage?.id }),
+          fetchCivicHelplinesFromJavaApi(currentCity.slug),
         ]);
         if (isMounted) {
           setDepartments(depts);
           setOrganizations(orgs);
           setAnnouncements(anns);
+          setJavaHelplines(javaRes.helplines);
         }
       } catch {
         if (isMounted) toast.error('Failed to load civic notices');
@@ -81,7 +88,7 @@ export default function EssentialServices() {
     return () => {
       isMounted = false;
     };
-  }, [currentCity.id, currentVillage?.id]);
+  }, [currentCity.id, currentCity.slug, currentVillage?.id]);
 
   // Filtered by selected department
   const filteredAnnouncements = useMemo(() => {
@@ -107,11 +114,18 @@ export default function EssentialServices() {
   );
 
   const filteredOrgs = useMemo(() => {
-    if (selectedDeptSlug === 'all') return organizations;
+    const activeOrgs = organizations.filter((o) => o.is_active !== false);
+    if (selectedDeptSlug === 'all') return activeOrgs;
     const targetDept = departments.find((d) => d.slug === selectedDeptSlug);
-    if (!targetDept) return organizations;
-    return organizations.filter((o) => o.department_ids?.includes(targetDept.id));
+    if (!targetDept) return activeOrgs;
+    return activeOrgs.filter((o) => o.department_ids?.includes(targetDept.id));
   }, [organizations, departments, selectedDeptSlug]);
+
+  const filteredJavaHelplines = useMemo(() => {
+    if (selectedDeptSlug === 'all') return javaHelplines;
+    const matched = javaHelplines.filter((h) => h.category === selectedDeptSlug);
+    return matched.length > 0 ? matched : javaHelplines;
+  }, [javaHelplines, selectedDeptSlug]);
 
   const getDeptIcon = (slug?: string) => {
     switch (slug) {
@@ -476,6 +490,75 @@ export default function EssentialServices() {
 
           {/* Right Column: Local Authority Directory */}
           <div className="lg:col-span-5 space-y-4 mt-6 lg:mt-0">
+        {filteredJavaHelplines.length > 0 && (
+          <section className="space-y-2.5" aria-label="Civic Helpline REST Directory">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                <Phone className="w-4 h-4 text-primary" />
+                <span>{isMr ? 'त्वरित नागरी हेल्पलाईन क्रमांक' : 'Quick Civic Helplines'}</span>
+              </h2>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                Java Spring Boot API
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {filteredJavaHelplines.map((h) => {
+                const label = isMr && h.departmentNameMr ? h.departmentNameMr : h.departmentName;
+                return (
+                  <div
+                    key={h.id}
+                    className="rounded-xl border bg-card p-3 flex flex-wrap items-center justify-between gap-2 shadow-2xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-foreground">{label}</span>
+                        <span className="text-[10px] uppercase tracking-wide font-semibold px-1.5 py-0.2 rounded bg-muted text-muted-foreground">
+                          {h.category.replace('_', ' ')}
+                        </span>
+                        {h.is24x7 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                            24x7
+                          </span>
+                        )}
+                      </div>
+                      {h.officeAddress && (
+                        <p className="text-[11px] text-muted-foreground truncate">{h.officeAddress}</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <a
+                        href={`tel:${h.helplineNumber}`}
+                        onClick={(e) => handleTelLinkClick(e, h.helplineNumber, label)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                      >
+                        <Phone className="w-3 h-3" />
+                        <span className="tabular-nums">{h.helplineNumber}</span>
+                      </a>
+                      {h.emergencyNumber && h.emergencyNumber !== h.helplineNumber && (
+                        <a
+                          href={`tel:${h.emergencyNumber}`}
+                          onClick={(e) =>
+                            handleTelLinkClick(
+                              e,
+                              h.emergencyNumber!,
+                              `${label} (${isMr ? 'तातडीची मदत' : 'Emergency'})`,
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 hover:bg-rose-500/20 transition-colors"
+                        >
+                          <span className="tabular-nums">{h.emergencyNumber}</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* 6. Official Local Authority Directory */}
         <section className="space-y-2.5 pt-2 lg:pt-0">
           <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5">
@@ -516,9 +599,11 @@ export default function EssentialServices() {
                     )}
                   </div>
 
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30 shrink-0">
-                    [DEMO]
-                  </span>
+                  {org.is_demo && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30 shrink-0">
+                      [DEMO]
+                    </span>
+                  )}
                 </div>
 
                 {/* Primary Action Buttons */}

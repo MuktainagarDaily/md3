@@ -9,6 +9,12 @@
 
 import { supabase } from '@/integrations/supabase/client';
 import {
+  isSafeHttpUrl,
+  isValidCivicPhone,
+  isValidEmail,
+  isValidIndianPhone,
+} from '@/lib/utils';
+import {
   AuthorityDepartment,
   AuthorityOrganization,
   AuthorityAnnouncement,
@@ -312,7 +318,7 @@ export function getRuntimeOrganizations(): AuthorityOrganization[] {
     }
   }
 
-  if (memoryOrganizations && memoryOrganizations.length > 0) {
+  if (memoryOrganizations !== null) {
     return [...memoryOrganizations];
   }
 
@@ -322,7 +328,7 @@ export function getRuntimeOrganizations(): AuthorityOrganization[] {
       const raw = window.sessionStorage.getItem(SESSION_STORAGE_ORGS_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           memoryOrganizations = parsed;
           return [...memoryOrganizations];
         }
@@ -464,33 +470,107 @@ export async function fetchOrganizationsForCity(cityId?: string): Promise<Author
 }
 
 /**
- * Saves/updates contact details, emergency lines, office address, and officer roster for a department organization.
+ * Creates or updates contact details, emergency lines, office address, and officer roster
+ * for an Essential Services department organization / helpline.
  */
 export async function saveOrganizationContact(
-  orgData: Partial<AuthorityOrganization> & { id: string }
+  orgData: Partial<AuthorityOrganization> & { id?: string }
 ): Promise<AuthorityOrganization> {
-  if (!import.meta.env.DEV) {
-    if (!isValidUuid(orgData.id)) {
-      throw new Error('Invalid organization ID');
+  const isUpdate = Boolean(orgData.id && isValidUuid(orgData.id));
+  const resolvedId = isUpdate ? orgData.id! : generateUuid();
+  const nowStr = new Date().toISOString();
+
+  if (orgData.name !== undefined && !orgData.name.trim()) {
+    throw new Error('Department / helpline name is required.');
+  }
+  if (orgData.helpline_phone !== undefined && orgData.helpline_phone !== null) {
+    if (!isValidCivicPhone(orgData.helpline_phone)) {
+      throw new Error('Enter a valid helpline number (e.g. 02583-222101, 1912, 112, or 9822001100).');
     }
-    const updatedAt = new Date().toISOString();
-    const payload: any = { updated_at: updatedAt };
-    if (orgData.name !== undefined) payload.name = orgData.name;
-    if (orgData.name_mr !== undefined) payload.name_mr = orgData.name_mr;
-    if (orgData.office_address !== undefined) payload.office_address = orgData.office_address;
-    if (orgData.helpline_phone !== undefined) payload.helpline_phone = orgData.helpline_phone;
-    if (orgData.emergency_phone !== undefined) payload.emergency_phone = orgData.emergency_phone;
-    if (orgData.whatsapp_number !== undefined) payload.whatsapp_number = orgData.whatsapp_number;
-    if (orgData.email !== undefined) payload.email = orgData.email;
-    if (orgData.maps_url !== undefined) payload.maps_url = orgData.maps_url;
-    if (orgData.visiting_hours !== undefined) payload.visiting_hours = orgData.visiting_hours;
-    if (orgData.key_contacts !== undefined) payload.key_contacts = orgData.key_contacts;
-    if (orgData.is_active !== undefined) payload.is_active = orgData.is_active;
+  }
+  if (orgData.emergency_phone && !isValidCivicPhone(orgData.emergency_phone)) {
+    throw new Error('Enter a valid emergency phone number.');
+  }
+  if (orgData.whatsapp_number && !isValidIndianPhone(orgData.whatsapp_number)) {
+    throw new Error('Enter a valid 10-digit WhatsApp mobile number.');
+  }
+  if (orgData.email && !isValidEmail(orgData.email)) {
+    throw new Error('Enter a valid email address.');
+  }
+  if (orgData.maps_url && !isSafeHttpUrl(orgData.maps_url)) {
+    throw new Error('Google Maps link must start with http:// or https://.');
+  }
+  if (Array.isArray(orgData.key_contacts)) {
+    for (const c of orgData.key_contacts) {
+      if (c.phone && c.phone.trim() && !isValidCivicPhone(c.phone)) {
+        throw new Error(`Invalid phone number for officer "${c.name || c.role || 'Roster'}".`);
+      }
+    }
+  }
+
+  if (!import.meta.env.DEV) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData?.session?.user) {
+      throw new Error('Authentication required to manage department helplines.');
+    }
+
+    if (isUpdate) {
+      const payload: any = { updated_at: nowStr };
+      if (orgData.name !== undefined) payload.name = orgData.name.trim();
+      if (orgData.name_mr !== undefined) payload.name_mr = orgData.name_mr.trim();
+      if (orgData.department_ids !== undefined) payload.department_ids = orgData.department_ids;
+      if (orgData.office_address !== undefined) payload.office_address = orgData.office_address;
+      if (orgData.helpline_phone !== undefined) payload.helpline_phone = orgData.helpline_phone;
+      if (orgData.emergency_phone !== undefined) payload.emergency_phone = orgData.emergency_phone;
+      if (orgData.whatsapp_number !== undefined) payload.whatsapp_number = orgData.whatsapp_number;
+      if (orgData.email !== undefined) payload.email = orgData.email;
+      if (orgData.maps_url !== undefined) payload.maps_url = orgData.maps_url;
+      if (orgData.visiting_hours !== undefined) payload.visiting_hours = orgData.visiting_hours;
+      if (orgData.key_contacts !== undefined) payload.key_contacts = orgData.key_contacts;
+      if (orgData.is_active !== undefined) payload.is_active = orgData.is_active;
+
+      const { data, error } = await (supabase as any)
+        .from('authority_organizations')
+        .update(payload)
+        .eq('id', resolvedId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data as AuthorityOrganization;
+    }
+
+    const name = orgData.name?.trim();
+    const helplinePhone = orgData.helpline_phone?.trim();
+    if (!name || !helplinePhone) {
+      throw new Error('Department/organization name and primary helpline phone are required.');
+    }
+    const cityId = orgData.city_id && isValidUuid(orgData.city_id) ? orgData.city_id : CITY_MUKTAINAGAR_UUID;
+    const insertPayload: any = {
+      id: resolvedId,
+      city_id: cityId,
+      district_id: orgData.district_id && isValidUuid(orgData.district_id) ? orgData.district_id : null,
+      department_ids: Array.isArray(orgData.department_ids) ? orgData.department_ids : [],
+      name,
+      name_mr: orgData.name_mr?.trim() || name,
+      office_address: orgData.office_address ?? null,
+      maps_url: orgData.maps_url ?? null,
+      visiting_hours: orgData.visiting_hours ?? '10:30 AM - 05:30 PM (Mon-Sat)',
+      helpline_phone: helplinePhone,
+      emergency_phone: orgData.emergency_phone ?? null,
+      whatsapp_number: orgData.whatsapp_number ?? null,
+      email: orgData.email ?? null,
+      key_contacts: Array.isArray(orgData.key_contacts) ? orgData.key_contacts : [],
+      is_demo: orgData.is_demo ?? false,
+      is_verified: orgData.is_verified ?? true,
+      is_active: orgData.is_active ?? true,
+      created_at: nowStr,
+      updated_at: nowStr,
+    };
 
     const { data, error } = await (supabase as any)
       .from('authority_organizations')
-      .update(payload)
-      .eq('id', orgData.id)
+      .insert(insertPayload)
       .select()
       .single();
 
@@ -499,48 +579,80 @@ export async function saveOrganizationContact(
   }
 
   const orgs = getRuntimeOrganizations();
-  const existingIdx = orgs.findIndex((o) => o.id === orgData.id);
-  const baseline =
-    existingIdx >= 0
-      ? orgs[existingIdx]
-      : DEMO_ORGANIZATIONS.find((o) => o.id === orgData.id) || DEMO_ORGANIZATIONS[0];
+  const existingIdx = orgData.id ? orgs.findIndex((o) => o.id === orgData.id) : -1;
 
-  const updated: AuthorityOrganization = {
-    ...baseline,
-    ...orgData,
-    updated_at: new Date().toISOString(),
-  };
-
+  let saved: AuthorityOrganization;
   if (existingIdx >= 0) {
-    orgs[existingIdx] = updated;
+    saved = {
+      ...orgs[existingIdx],
+      ...orgData,
+      updated_at: nowStr,
+    };
+    orgs[existingIdx] = saved;
+  } else if (orgData.id && !orgData.name) {
+    const fallbackBase = DEMO_ORGANIZATIONS.find((o) => o.id === orgData.id) || DEMO_ORGANIZATIONS[0];
+    saved = {
+      ...fallbackBase,
+      ...orgData,
+      id: orgData.id,
+      updated_at: nowStr,
+    };
+    orgs.push(saved);
   } else {
-    orgs.push(updated);
+    const cleanName = orgData.name?.trim() || 'Civic Helpline';
+    saved = {
+      id: resolvedId,
+      city_id: orgData.city_id && isValidUuid(orgData.city_id) ? orgData.city_id : CITY_MUKTAINAGAR_UUID,
+      district_id: orgData.district_id ?? null,
+      department_ids: Array.isArray(orgData.department_ids) ? orgData.department_ids : [DEPARTMENT_UUIDS.municipal],
+      name: cleanName,
+      name_mr: orgData.name_mr?.trim() || cleanName,
+      office_address: orgData.office_address ?? null,
+      maps_url: orgData.maps_url ?? null,
+      visiting_hours: orgData.visiting_hours ?? '10:30 AM - 05:30 PM (Mon-Sat)',
+      helpline_phone: orgData.helpline_phone?.trim() || '',
+      emergency_phone: orgData.emergency_phone ?? null,
+      whatsapp_number: orgData.whatsapp_number ?? null,
+      email: orgData.email ?? null,
+      key_contacts: Array.isArray(orgData.key_contacts) ? orgData.key_contacts : [],
+      is_demo: orgData.is_demo ?? false,
+      is_verified: orgData.is_verified ?? true,
+      is_active: orgData.is_active ?? true,
+      created_at: nowStr,
+      updated_at: nowStr,
+    };
+    orgs.unshift(saved);
   }
   saveRuntimeOrganizations(orgs);
 
-  // Attempt Supabase update if an authenticated user session is active
+  // Attempt Supabase upsert if an authenticated user session is active
   try {
     const { data: sessionData } = await supabase.auth.getSession();
-    if (sessionData?.session?.user && isValidUuid(updated.id)) {
+    if (sessionData?.session?.user && isValidUuid(saved.id)) {
       const payload: any = {
-        name: updated.name,
-        name_mr: updated.name_mr,
-        office_address: updated.office_address,
-        helpline_phone: updated.helpline_phone,
-        emergency_phone: updated.emergency_phone,
-        whatsapp_number: updated.whatsapp_number,
-        email: updated.email,
-        updated_at: updated.updated_at,
+        id: saved.id,
+        city_id: saved.city_id,
+        district_id: saved.district_id ?? null,
+        department_ids: saved.department_ids ?? [],
+        name: saved.name,
+        name_mr: saved.name_mr,
+        office_address: saved.office_address ?? null,
+        helpline_phone: saved.helpline_phone,
+        emergency_phone: saved.emergency_phone ?? null,
+        whatsapp_number: saved.whatsapp_number ?? null,
+        email: saved.email ?? null,
+        is_demo: saved.is_demo ?? false,
+        is_verified: saved.is_verified ?? true,
+        is_active: saved.is_active ?? true,
+        updated_at: saved.updated_at,
       };
-      if (updated.maps_url !== undefined) payload.maps_url = updated.maps_url;
-      if (updated.visiting_hours !== undefined) payload.visiting_hours = updated.visiting_hours;
-      if (updated.key_contacts !== undefined) payload.key_contacts = updated.key_contacts;
-      if (updated.is_active !== undefined) payload.is_active = updated.is_active;
+      if (saved.maps_url !== undefined) payload.maps_url = saved.maps_url;
+      if (saved.visiting_hours !== undefined) payload.visiting_hours = saved.visiting_hours;
+      if (saved.key_contacts !== undefined) payload.key_contacts = saved.key_contacts;
 
       const { error } = await (supabase as any)
         .from('authority_organizations')
-        .update(payload)
-        .eq('id', updated.id);
+        .upsert(payload);
 
       if (error) {
         console.info('[authorityService] Database org write notice:', error.message);
@@ -550,7 +662,43 @@ export async function saveOrganizationContact(
     console.info('[authorityService] Local org store updated:', err?.message || err);
   }
 
-  return updated;
+  return saved;
+}
+
+/**
+ * Deletes an Essential Services department organization / helpline contact.
+ */
+export async function deleteOrganizationContact(id: string): Promise<boolean> {
+  if (!import.meta.env.DEV) {
+    if (!isValidUuid(id)) throw new Error('Invalid organization ID');
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData?.session?.user) {
+      throw new Error('Authentication required to remove department helplines.');
+    }
+    const { error } = await (supabase as any)
+      .from('authority_organizations')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+
+  const orgs = getRuntimeOrganizations();
+  const nextOrgs = orgs.filter((o) => o.id !== id);
+  saveRuntimeOrganizations(nextOrgs);
+
+  if (isValidUuid(id)) {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session?.user) {
+        await (supabase as any).from('authority_organizations').delete().eq('id', id);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return true;
 }
 
 /**

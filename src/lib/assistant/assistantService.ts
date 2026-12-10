@@ -21,6 +21,18 @@ import type {
 } from '@/lib/services/authorityTypes';
 import { PARANDWADI_DEPOT_SEEDS } from '@/lib/bus/busHelpers';
 
+export const SAHAYAK_MAX_INPUT_CHARS = 300;
+export const SAHAYAK_MAX_REPLY_CHARS = 220;
+
+export function clampReplyText(text: string, maxChars = SAHAYAK_MAX_REPLY_CHARS): string {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= maxChars) return normalized;
+  const slice = normalized.slice(0, maxChars - 1);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace > Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,;:\s]+$/, '')}…`;
+}
+
 export type EntityType =
   | 'mess'
   | 'pg'
@@ -991,10 +1003,13 @@ export function resolveRecommendationEntityType(rec: AssistantRecommendation): E
 export function normalizeAssistantPayload(
   payload: AssistantResponsePayload,
 ): AssistantResponsePayload {
+  const clampedReply = clampReplyText(payload.replyText || '');
+  const replyChanged = clampedReply !== payload.replyText;
+
   if (!Array.isArray(payload.recommendations) || payload.recommendations.length === 0) {
-    return payload;
+    return replyChanged ? { ...payload, replyText: clampedReply } : payload;
   }
-  let changed = false;
+  let changed = replyChanged;
   const normalized = payload.recommendations.map((rec) => {
     const resolvedType = resolveRecommendationEntityType(rec);
     if (resolvedType !== rec.entityType) {
@@ -1003,7 +1018,9 @@ export function normalizeAssistantPayload(
     }
     return rec;
   });
-  return changed ? { ...payload, recommendations: normalized } : payload;
+  return changed
+    ? { ...payload, replyText: clampedReply, recommendations: normalized }
+    : payload;
 }
 
 let edgeFailedAt: number | null = null;
@@ -1016,9 +1033,9 @@ export function resetAssistantEdgeAvailability(): void {
 export async function askTownAssistant(
   params: AskAssistantParams,
 ): Promise<AssistantResponsePayload> {
-  const trimmedQuery = params.query.trim();
+  const trimmedQuery = params.query.trim().slice(0, SAHAYAK_MAX_INPUT_CHARS);
   if (!trimmedQuery) {
-    return runLocalClientFallback(params);
+    return runLocalClientFallback({ ...params, query: '' });
   }
 
   const aiEnabled = import.meta.env.VITE_ENABLE_TOWN_ASSISTANT_AI !== 'false';
@@ -1050,5 +1067,5 @@ export async function askTownAssistant(
     }
   }
 
-  return runLocalClientFallback(params);
+  return runLocalClientFallback({ ...params, query: trimmedQuery });
 }

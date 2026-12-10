@@ -68,6 +68,50 @@ export function isValidIndianPhone(raw: string): boolean {
   return false;
 }
 
+/**
+ * Validates business/institute contact numbers:
+ * Indian mobiles, STD landlines (02583-222101), or 1800/1860 toll-free numbers.
+ * Rejects letters or arbitrary non-phone strings.
+ */
+export function isValidContactPhone(raw: string): boolean {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || !/^[+\d\s\-()]+$/.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, '');
+  if (isValidIndianPhone(trimmed)) return true;
+  if (digits.length >= 10 && digits.length <= 12 && /^0\d{9,11}$/.test(digits)) return true;
+  if (digits.length >= 10 && digits.length <= 12 && /^18[06]0\d{6,8}$/.test(digits)) return true;
+  return false;
+}
+
+/**
+ * Validates civic & emergency helpline numbers:
+ * Includes 3–5 digit official emergency/utility shortcodes (100, 101, 108, 112, 1912, 1916, 19120)
+ * as well as STD landlines, toll-free numbers, and Indian mobile numbers.
+ */
+export function isValidCivicPhone(raw: string): boolean {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || !/^[+\d\s\-()]+$/.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, '');
+  if (/^1\d{2,4}$/.test(digits)) return true;
+  return isValidContactPhone(trimmed);
+}
+
+/** Strict practical email address check. */
+export function isValidEmail(raw: string): boolean {
+  const trimmed = String(raw || '').trim();
+  return /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(trimmed);
+}
+
+/** Parses optional non-negative finite number; returns `{ ok: false }` for NaN, negative, or text garbage. */
+export function parseNonNegativeNumber(raw: string | number | null | undefined): { ok: boolean; value: number | null } {
+  const str = raw == null ? '' : String(raw).trim();
+  if (!str) return { ok: true, value: null };
+  if (!/^-?\d+(\.\d+)?$/.test(str)) return { ok: false, value: null };
+  const n = Number(str);
+  if (!Number.isFinite(n) || n < 0) return { ok: false, value: null };
+  return { ok: true, value: n };
+}
+
 /** Shared text-input Tailwind class used across admin + request forms. */
 export const inputCls =
   'w-full px-3 py-2.5 rounded-lg border border-input bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring text-sm';

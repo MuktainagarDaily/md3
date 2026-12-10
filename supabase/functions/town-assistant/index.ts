@@ -778,7 +778,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const query = typeof body?.query === "string" ? body.query.trim().slice(0, 400) : "";
+    const query = typeof body?.query === "string" ? body.query.trim().slice(0, 300) : "";
     const cityId = typeof body?.cityId === "string" ? body.cityId.trim() : "";
     const citySlug = typeof body?.citySlug === "string" ? body.citySlug.trim().toLowerCase() : "";
     const villageId = typeof body?.villageId === "string" && UUID_RE.test(body.villageId) ? body.villageId : null;
@@ -1314,6 +1314,7 @@ Deno.serve(async (req) => {
           "Reply in Marathi (Devanagari) if asked in Marathi, otherwise natural English/Hinglish matching the user's style. " +
           "Use entityType='mess' for all messes, hotels, restaurants, dhabas, bhojanalays, tiffin services, and thali/dining listings (ALWAYS inspect BOTH daily lunch_text/dinner_text/special_tag — prioritizing menu_is_today=true — AND regular_menu items + prices in messes[] before saying any menu or dish is unavailable). " +
           "Use entityType='pg' for all PGs and hostels in pgs[] (check available_beds, sharing_rates, gender, food_included, and area thoroughly before saying no PGs exist), 'school' for schools/colleges/admissions/scholarships/school_notices, 'bus' for bus timings, 'news' for local news headlines, 'service' for water/power/municipal outages and official helplines, and 'shop' ONLY for retail/commercial shops in shops[]. " +
+          "Keep replyText very brief: strictly 1-2 short sentences (under 200 characters) summarizing the answer without repeating card details. " +
           "Return up to 5 recommendations with exact ids from their matching array and 2-3 short follow-up suggestions in the user's language.",
       },
       ...history.map((h) => ({ role: h.role as "user" | "assistant", content: h.text })),
@@ -1328,6 +1329,7 @@ Deno.serve(async (req) => {
       response = await generateChatCompletion({
         model: "google/gemini-2.5-flash",
         messages: geminiMessages,
+        max_tokens: 450,
         response_format: {
           type: "json_schema",
           json_schema: { name: "assistant_reply", strict: true, schema },
@@ -1388,8 +1390,11 @@ Deno.serve(async (req) => {
         };
       });
 
+    const rawReply = String(parsed.replyText || "Here is what I found in our local directory:").replace(/\s+/g, " ").trim();
+    const clampedReply = rawReply.length <= 220 ? rawReply : `${rawReply.slice(0, 219).trimEnd()}…`;
+
     const payload: AssistantResponsePayload = {
-      replyText: parsed.replyText || "Here is what I found in our local directory:",
+      replyText: clampedReply,
       detectedLanguage: parsed.detectedLanguage || detectQueryLanguage(query),
       mode: "gemini",
       recommendations: hydratedRecs,

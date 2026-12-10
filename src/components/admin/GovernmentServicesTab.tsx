@@ -30,7 +30,14 @@ import { useT } from '@/i18n';
 import { ConfirmTapButton } from '@/components/admin/_shared/ConfirmTapButton';
 import { downloadCsv, townCsvFilename } from '@/lib/csvUtils';
 import { handleTelLinkClick } from '@/lib/engagement';
+import {
+  isSafeHttpUrl,
+  isValidCivicPhone,
+  isValidEmail,
+  isValidIndianPhone,
+} from '@/lib/utils';
 import { AuthorityCsvImportModal } from './AuthorityCsvImportModal';
+import { normalizeWhatsApp } from './adminHelpers';
 import {
   AuthorityAnnouncement,
   AuthorityDepartment,
@@ -48,6 +55,7 @@ import {
   deleteAnnouncement,
   updateAnnouncementStatus,
   saveOrganizationContact,
+  deleteOrganizationContact,
 } from '@/lib/services/authorityService';
 import {
   getDevAuthorityRole,
@@ -100,13 +108,18 @@ export function GovernmentServicesTab() {
     area_text: '',
   });
 
-  // Contact Modal State
+  // Contact Modal State (Create & Edit Helpline / Organization)
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [editingOrg, setEditingOrg] = useState<AuthorityOrganization | null>(null);
+  const [contactErrors, setContactErrors] = useState<Record<string, string>>({});
   const [contactFormData, setContactFormData] = useState({
+    name: '',
+    name_mr: '',
+    department_id: '',
     helpline_phone: '',
     emergency_phone: '',
     whatsapp_number: '',
+    email: '',
     office_address: '',
     maps_url: '',
     visiting_hours: '',
@@ -228,9 +241,21 @@ export function GovernmentServicesTab() {
 
   const handleSaveAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title.trim()) {
-      toast.error('Title is required');
+    if (!formData.title.trim() || formData.title.trim().length < 3) {
+      toast.error('Title must be at least 3 characters');
       return;
+    }
+    if (!formData.department_id) {
+      toast.error('Please select a department');
+      return;
+    }
+    if (formData.start_time && formData.end_time) {
+      const startMs = new Date(formData.start_time).getTime();
+      const endMs = new Date(formData.end_time).getTime();
+      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) {
+        toast.error('End time must be after start time');
+        return;
+      }
     }
 
     try {
@@ -366,19 +391,52 @@ export function GovernmentServicesTab() {
     toast.success(`Exported ${csvRows.length} department contact${csvRows.length === 1 ? '' : 's'} to CSV`);
   };
 
-  // Organization Contact Handlers
-  const handleOpenContactModal = (org: AuthorityOrganization) => {
-    setEditingOrg(org);
-    setContactFormData({
-      helpline_phone: org.helpline_phone || '',
-      emergency_phone: org.emergency_phone || '',
-      whatsapp_number: org.whatsapp_number || '',
-      office_address: org.office_address || '',
-      maps_url: org.maps_url || '',
-      visiting_hours: org.visiting_hours || '10:30 AM - 05:30 PM (Mon-Sat)',
-      key_contacts: Array.isArray(org.key_contacts) ? [...org.key_contacts] : [],
-    });
+  // Organization Contact Handlers (Create, Update, Delete)
+  const handleOpenContactModal = (org?: AuthorityOrganization | null) => {
+    const defaultDeptId = allowedDepartments[0]?.id || departments[0]?.id || '';
+    setContactErrors({});
+    if (org) {
+      setEditingOrg(org);
+      setContactFormData({
+        name: org.name || '',
+        name_mr: org.name_mr || '',
+        department_id: org.department_ids?.[0] || defaultDeptId,
+        helpline_phone: org.helpline_phone || '',
+        emergency_phone: org.emergency_phone || '',
+        whatsapp_number: org.whatsapp_number || '',
+        email: org.email || '',
+        office_address: org.office_address || '',
+        maps_url: org.maps_url || '',
+        visiting_hours: org.visiting_hours || '10:30 AM - 05:30 PM (Mon-Sat)',
+        key_contacts: Array.isArray(org.key_contacts) ? [...org.key_contacts] : [],
+      });
+    } else {
+      setEditingOrg(null);
+      setContactFormData({
+        name: '',
+        name_mr: '',
+        department_id: defaultDeptId,
+        helpline_phone: '',
+        emergency_phone: '',
+        whatsapp_number: '',
+        email: '',
+        office_address: '',
+        maps_url: '',
+        visiting_hours: '10:30 AM - 05:30 PM (Mon-Sat)',
+        key_contacts: [],
+      });
+    }
     setIsContactModalOpen(true);
+  };
+
+  const handleDeleteContact = async (id: string) => {
+    try {
+      await deleteOrganizationContact(id);
+      toast.success('Department helpline removed');
+      await loadData();
+    } catch (err: any) {
+      toast.error('Failed to remove helpline: ' + (err?.message || 'Error'));
+    }
   };
 
   const handleAddOfficer = () => {
@@ -402,33 +460,106 @@ export function GovernmentServicesTab() {
     setContactFormData({ ...contactFormData, key_contacts: updated });
   };
 
+  const validateContactForm = (): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    const trimmedName = contactFormData.name.trim();
+    if (!trimmedName || trimmedName.length < 2) {
+      errs.name = 'Department / helpline name is required (min 2 characters)';
+    }
+
+    const helpline = contactFormData.helpline_phone.trim();
+    if (!helpline) {
+      errs.helpline_phone = 'Primary Helpline phone is required';
+    } else if (!isValidCivicPhone(helpline)) {
+      errs.helpline_phone =
+        'Enter a valid helpline number (e.g. 02583-222101, 1912, 112, or 10-digit mobile)';
+    }
+
+    const emergency = contactFormData.emergency_phone.trim();
+    if (emergency && !isValidCivicPhone(emergency)) {
+      errs.emergency_phone =
+        'Enter a valid emergency number (e.g. 112, 108, 02583-222102, or 10-digit mobile)';
+    }
+
+    const wa = contactFormData.whatsapp_number.trim();
+    if (wa && !isValidIndianPhone(wa)) {
+      errs.whatsapp_number = 'Enter a valid 10-digit WhatsApp mobile number (starts with 6–9)';
+    }
+
+    const emailVal = contactFormData.email.trim();
+    if (emailVal && !isValidEmail(emailVal)) {
+      errs.email = 'Enter a valid email address';
+    }
+
+    const mapsVal = contactFormData.maps_url.trim();
+    if (mapsVal && !isSafeHttpUrl(mapsVal)) {
+      errs.maps_url = 'Google Maps link must start with http:// or https://';
+    }
+
+    contactFormData.key_contacts.forEach((c, idx) => {
+      const hasAny = Boolean(c.role.trim() || c.name.trim() || c.phone.trim());
+      if (!hasAny) return;
+      if (!c.role.trim() || !c.name.trim()) {
+        errs[`officer_${idx}`] = `Officer row ${idx + 1}: designation and name are required`;
+      } else if (!c.phone.trim() || !isValidCivicPhone(c.phone)) {
+        errs[`officer_${idx}`] = `Officer row ${idx + 1}: enter a valid phone number`;
+      }
+    });
+
+    return errs;
+  };
+
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingOrg) return;
-    if (!contactFormData.helpline_phone.trim()) {
-      toast.error('Primary Helpline phone is required');
+    const errs = validateContactForm();
+    setContactErrors(errs);
+    const firstErr = Object.values(errs)[0];
+    if (firstErr) {
+      toast.error(firstErr);
       return;
     }
 
+    const cleanWa = contactFormData.whatsapp_number.trim()
+      ? normalizeWhatsApp(contactFormData.whatsapp_number)
+      : null;
+
     try {
       await saveOrganizationContact({
-        id: editingOrg.id,
+        ...(editingOrg ? { id: editingOrg.id } : {}),
+        city_id: editingOrg?.city_id || currentCity.id,
+        district_id: editingOrg?.district_id ?? currentCity.district_id ?? null,
+        department_ids: contactFormData.department_id
+          ? [contactFormData.department_id]
+          : (editingOrg?.department_ids || []),
+        name: contactFormData.name.trim(),
+        name_mr: contactFormData.name_mr.trim() || contactFormData.name.trim(),
         helpline_phone: contactFormData.helpline_phone.trim(),
         emergency_phone: contactFormData.emergency_phone.trim() || null,
-        whatsapp_number: contactFormData.whatsapp_number.trim() || null,
+        whatsapp_number: cleanWa,
+        email: contactFormData.email.trim() || null,
         office_address: contactFormData.office_address.trim() || null,
         maps_url: contactFormData.maps_url.trim() || null,
         visiting_hours: contactFormData.visiting_hours.trim() || null,
-        key_contacts: contactFormData.key_contacts.filter(
-          (c) => c.role.trim() || c.name.trim() || c.phone.trim()
-        ),
+        key_contacts: contactFormData.key_contacts
+          .filter((c) => c.role.trim() || c.name.trim() || c.phone.trim())
+          .map((c) => ({
+            ...c,
+            role: c.role.trim(),
+            name: c.name.trim(),
+            phone: c.phone.trim(),
+          })),
+        ...(editingOrg ? {} : { is_demo: false, is_verified: true, is_active: true }),
       });
 
-      toast.success('Department contact details and roster updated');
+      toast.success(
+        editingOrg
+          ? 'Department contact details and roster updated'
+          : 'New helpline contact created',
+      );
       setIsContactModalOpen(false);
       await loadData();
     } catch (err: any) {
-      toast.error('Failed to update contacts: ' + (err?.message || 'Error'));
+      toast.error('Failed to save contacts: ' + (err?.message || 'Error'));
     }
   };
 
@@ -800,17 +931,50 @@ export function GovernmentServicesTab() {
                 Manage 24x7 control room numbers, WhatsApp desks, office visiting hours, and on-duty engineers.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleExportRosterCsv}
-              disabled={organizations.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-border bg-card text-foreground hover:bg-muted transition-colors disabled:opacity-50 shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export Roster CSV</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleExportRosterCsv}
+                disabled={organizations.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-border bg-card text-foreground hover:bg-muted transition-colors disabled:opacity-50 shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Roster CSV</span>
+              </button>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenContactModal(null)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 transition-all active:scale-95 shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Helpline / Department</span>
+                </button>
+              )}
+            </div>
           </div>
 
+          {organizations.length === 0 ? (
+            <div className="rounded-2xl border-2 border-dashed bg-card p-10 text-center space-y-2">
+              <Phone className="w-10 h-10 text-muted-foreground/50 mx-auto" />
+              <h3 className="font-semibold text-sm text-foreground">
+                No department helplines added for {currentCity.name} yet
+              </h3>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                Add civic control rooms, water/power helpline numbers, and duty officer contacts.
+              </p>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenContactModal(null)}
+                  className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add First Helpline</span>
+                </button>
+              )}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 gap-4">
             {organizations.map((org) => {
               const hasOrgAccess = isDev ? canManageOrganization(activeRole, org, departments) : isAdmin;
@@ -866,13 +1030,25 @@ export function GovernmentServicesTab() {
                     </div>
 
                     {hasOrgAccess ? (
-                      <button
-                        onClick={() => handleOpenContactModal(org)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 transition-all active:scale-95 shrink-0 self-start"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>Edit Department Details</span>
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0 self-start">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenContactModal(org)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 transition-all active:scale-95"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit Department Details</span>
+                        </button>
+                        <ConfirmTapButton
+                          onConfirm={() => handleDeleteContact(org.id)}
+                          className="p-2 rounded-xl border border-border text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all"
+                          confirmClassName="px-2.5 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white"
+                          confirmLabel="Delete?"
+                          aria-label={`Delete ${org.name}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </ConfirmTapButton>
+                      </div>
                     ) : (
                       <span className="text-[11px] px-2.5 py-1 rounded-lg bg-muted text-muted-foreground border shrink-0">
                         🔒 Scoped: Read Only
@@ -959,6 +1135,7 @@ export function GovernmentServicesTab() {
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -1171,9 +1348,9 @@ export function GovernmentServicesTab() {
       )}
 
       {/* =========================================================================
-          ORGANIZATION CONTACTS & ROSTER MODAL
+          ORGANIZATION CONTACTS & ROSTER MODAL (CREATE + EDIT)
           ========================================================================= */}
-      {isContactModalOpen && editingOrg && (
+      {isContactModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs"
           onClick={() => setIsContactModalOpen(false)}
@@ -1185,9 +1362,11 @@ export function GovernmentServicesTab() {
             <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-border bg-muted/40">
               <div className="min-w-0">
                 <h3 className="font-bold text-base text-foreground truncate">
-                  Edit Department Contacts & Officer Roster
+                  {editingOrg ? 'Edit Department Contacts & Officer Roster' : 'Add Helpline / Department Contact'}
                 </h3>
-                <p className="text-xs text-muted-foreground truncate">{editingOrg.name}</p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {editingOrg ? editingOrg.name : `${currentCity.name} Civic Directory`}
+                </p>
               </div>
               <button
                 onClick={() => setIsContactModalOpen(false)}
@@ -1198,7 +1377,67 @@ export function GovernmentServicesTab() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveContact} className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+            <form onSubmit={handleSaveContact} noValidate className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+              {/* Department & Name */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1">
+                    Department Category
+                  </label>
+                  <select
+                    value={contactFormData.department_id}
+                    onChange={(e) =>
+                      setContactFormData({ ...contactFormData, department_id: e.target.value })
+                    }
+                    className="w-full text-xs rounded-xl border border-border bg-background px-3 py-2"
+                  >
+                    {(allowedDepartments.length > 0 ? allowedDepartments : departments).map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} ({d.name_mr})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Helpline / Department Name (English) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={120}
+                      value={contactFormData.name}
+                      onChange={(e) => {
+                        setContactFormData({ ...contactFormData, name: e.target.value });
+                        if (contactErrors.name) setContactErrors((prev) => ({ ...prev, name: '' }));
+                      }}
+                      placeholder="e.g. Muktainagar Police Control Room"
+                      className={`w-full text-xs rounded-xl border bg-background px-3 py-2 ${contactErrors.name ? 'border-destructive' : 'border-border'}`}
+                    />
+                    {contactErrors.name && (
+                      <p className="text-[11px] text-destructive mt-1 font-medium">{contactErrors.name}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-foreground mb-1">
+                      Name (Marathi)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={contactFormData.name_mr}
+                      onChange={(e) =>
+                        setContactFormData({ ...contactFormData, name_mr: e.target.value })
+                      }
+                      placeholder="उदा. मुक्ताईनगर पोलीस नियंत्रण कक्ष"
+                      className="w-full text-xs rounded-xl border border-border bg-background px-3 py-2"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Helplines */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1206,15 +1445,21 @@ export function GovernmentServicesTab() {
                     Primary Helpline Phone *
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
                     required
+                    maxLength={20}
                     value={contactFormData.helpline_phone}
-                    onChange={(e) =>
-                      setContactFormData({ ...contactFormData, helpline_phone: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setContactFormData({ ...contactFormData, helpline_phone: e.target.value });
+                      if (contactErrors.helpline_phone) setContactErrors((prev) => ({ ...prev, helpline_phone: '' }));
+                    }}
                     placeholder="e.g. 02583-222101 or 1912"
-                    className="w-full text-xs rounded-xl border border-border bg-background px-3 py-2"
+                    className={`w-full text-xs rounded-xl border bg-background px-3 py-2 ${contactErrors.helpline_phone ? 'border-destructive' : 'border-border'}`}
                   />
+                  {contactErrors.helpline_phone && (
+                    <p className="text-[11px] text-destructive mt-1 font-medium">{contactErrors.helpline_phone}</p>
+                  )}
                 </div>
 
                 <div>
@@ -1222,14 +1467,20 @@ export function GovernmentServicesTab() {
                     24x7 Emergency / Control Room Phone
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={20}
                     value={contactFormData.emergency_phone}
-                    onChange={(e) =>
-                      setContactFormData({ ...contactFormData, emergency_phone: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setContactFormData({ ...contactFormData, emergency_phone: e.target.value });
+                      if (contactErrors.emergency_phone) setContactErrors((prev) => ({ ...prev, emergency_phone: '' }));
+                    }}
                     placeholder="e.g. 9822001100"
-                    className="w-full text-xs rounded-xl border border-border bg-background px-3 py-2"
+                    className={`w-full text-xs rounded-xl border bg-background px-3 py-2 ${contactErrors.emergency_phone ? 'border-destructive' : 'border-border'}`}
                   />
+                  {contactErrors.emergency_phone && (
+                    <p className="text-[11px] text-destructive mt-1 font-medium">{contactErrors.emergency_phone}</p>
+                  )}
                 </div>
               </div>
 
@@ -1240,14 +1491,20 @@ export function GovernmentServicesTab() {
                     WhatsApp Complaint Number
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={15}
                     value={contactFormData.whatsapp_number}
-                    onChange={(e) =>
-                      setContactFormData({ ...contactFormData, whatsapp_number: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setContactFormData({ ...contactFormData, whatsapp_number: e.target.value });
+                      if (contactErrors.whatsapp_number) setContactErrors((prev) => ({ ...prev, whatsapp_number: '' }));
+                    }}
                     placeholder="e.g. 919822001100"
-                    className="w-full text-xs rounded-xl border border-border bg-background px-3 py-2"
+                    className={`w-full text-xs rounded-xl border bg-background px-3 py-2 ${contactErrors.whatsapp_number ? 'border-destructive' : 'border-border'}`}
                   />
+                  {contactErrors.whatsapp_number && (
+                    <p className="text-[11px] text-destructive mt-1 font-medium">{contactErrors.whatsapp_number}</p>
+                  )}
                 </div>
 
                 <div>
@@ -1256,6 +1513,7 @@ export function GovernmentServicesTab() {
                   </label>
                   <input
                     type="text"
+                    maxLength={100}
                     value={contactFormData.visiting_hours}
                     onChange={(e) =>
                       setContactFormData({ ...contactFormData, visiting_hours: e.target.value })
@@ -1273,6 +1531,7 @@ export function GovernmentServicesTab() {
                 </label>
                 <input
                   type="text"
+                  maxLength={250}
                   value={contactFormData.office_address}
                   onChange={(e) =>
                     setContactFormData({ ...contactFormData, office_address: e.target.value })
@@ -1282,20 +1541,47 @@ export function GovernmentServicesTab() {
                 />
               </div>
 
-              {/* Google Maps Pin URL */}
-              <div>
-                <label className="block text-xs font-semibold text-foreground mb-1">
-                  Google Maps Location / Pin URL
-                </label>
-                <input
-                  type="url"
-                  value={contactFormData.maps_url}
-                  onChange={(e) =>
-                    setContactFormData({ ...contactFormData, maps_url: e.target.value })
-                  }
-                  placeholder="https://maps.google.com/?q=..."
-                  className="w-full text-xs rounded-xl border border-border bg-background px-3 py-2"
-                />
+              {/* Email & Google Maps Pin URL */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1">
+                    Official Email (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    maxLength={120}
+                    value={contactFormData.email}
+                    onChange={(e) => {
+                      setContactFormData({ ...contactFormData, email: e.target.value });
+                      if (contactErrors.email) setContactErrors((prev) => ({ ...prev, email: '' }));
+                    }}
+                    placeholder="e.g. helpdesk@municipal.gov.in"
+                    className={`w-full text-xs rounded-xl border bg-background px-3 py-2 ${contactErrors.email ? 'border-destructive' : 'border-border'}`}
+                  />
+                  {contactErrors.email && (
+                    <p className="text-[11px] text-destructive mt-1 font-medium">{contactErrors.email}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1">
+                    Google Maps Location / Pin URL
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={500}
+                    value={contactFormData.maps_url}
+                    onChange={(e) => {
+                      setContactFormData({ ...contactFormData, maps_url: e.target.value });
+                      if (contactErrors.maps_url) setContactErrors((prev) => ({ ...prev, maps_url: '' }));
+                    }}
+                    placeholder="https://maps.google.com/?q=..."
+                    className={`w-full text-xs rounded-xl border bg-background px-3 py-2 ${contactErrors.maps_url ? 'border-destructive' : 'border-border'}`}
+                  />
+                  {contactErrors.maps_url && (
+                    <p className="text-[11px] text-destructive mt-1 font-medium">{contactErrors.maps_url}</p>
+                  )}
+                </div>
               </div>
 
               {/* Dynamic Key Officer Roster */}
@@ -1326,39 +1612,56 @@ export function GovernmentServicesTab() {
                 ) : (
                   <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                     {contactFormData.key_contacts.map((officer, idx) => (
-                      <div
-                        key={officer.id || idx}
-                        className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] items-center gap-2 p-2.5 rounded-xl border bg-muted/40"
-                      >
-                        <input
-                          type="text"
-                          value={officer.role}
-                          onChange={(e) => handleOfficerChange(idx, 'role', e.target.value)}
-                          placeholder="Designation e.g. Section Engineer"
-                          className="w-full min-w-0 text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
-                        />
-                        <input
-                          type="text"
-                          value={officer.name}
-                          onChange={(e) => handleOfficerChange(idx, 'name', e.target.value)}
-                          placeholder="Officer Name"
-                          className="w-full min-w-0 text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
-                        />
-                        <input
-                          type="text"
-                          value={officer.phone}
-                          onChange={(e) => handleOfficerChange(idx, 'phone', e.target.value)}
-                          placeholder="Mobile Number"
-                          className="w-full min-w-0 text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveOfficer(idx)}
-                          className="justify-self-end sm:justify-self-auto p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                          title="Remove officer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                      <div key={officer.id || idx} className="space-y-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] items-center gap-2 p-2.5 rounded-xl border bg-muted/40">
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={officer.role}
+                            onChange={(e) => {
+                              handleOfficerChange(idx, 'role', e.target.value);
+                              if (contactErrors[`officer_${idx}`]) setContactErrors((prev) => ({ ...prev, [`officer_${idx}`]: '' }));
+                            }}
+                            placeholder="Designation e.g. Section Engineer"
+                            className="w-full min-w-0 text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
+                          />
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={officer.name}
+                            onChange={(e) => {
+                              handleOfficerChange(idx, 'name', e.target.value);
+                              if (contactErrors[`officer_${idx}`]) setContactErrors((prev) => ({ ...prev, [`officer_${idx}`]: '' }));
+                            }}
+                            placeholder="Officer Name"
+                            className="w-full min-w-0 text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
+                          />
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            maxLength={20}
+                            value={officer.phone}
+                            onChange={(e) => {
+                              handleOfficerChange(idx, 'phone', e.target.value);
+                              if (contactErrors[`officer_${idx}`]) setContactErrors((prev) => ({ ...prev, [`officer_${idx}`]: '' }));
+                            }}
+                            placeholder="Mobile / Phone"
+                            className="w-full min-w-0 text-xs rounded-lg border border-border bg-background px-2.5 py-1.5"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveOfficer(idx)}
+                            className="justify-self-end sm:justify-self-auto p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            title="Remove officer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        {contactErrors[`officer_${idx}`] && (
+                          <p className="text-[11px] text-destructive px-1 font-medium">
+                            {contactErrors[`officer_${idx}`]}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1378,7 +1681,7 @@ export function GovernmentServicesTab() {
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
                 >
-                  Save Department Profile
+                  {editingOrg ? 'Save Department Profile' : 'Create Helpline Contact'}
                 </button>
               </div>
             </form>

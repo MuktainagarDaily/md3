@@ -22,6 +22,7 @@ import {
 import { toast } from 'sonner';
 import { useCity } from '@/hooks/useCity';
 import { downloadCsv, townCsvFilename } from '@/lib/csvUtils';
+import { isSafeHttpUrl } from '@/lib/utils';
 import { NewsCsvImportModal } from './NewsCsvImportModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -268,6 +269,14 @@ export function LocalNewsTab() {
     e.preventDefault();
     if (!form.title.trim()) {
       toast.error('Headline is required.');
+      return;
+    }
+    if (form.source_url.trim() && !isSafeHttpUrl(form.source_url.trim())) {
+      toast.error('Source URL must begin with http:// or https://.');
+      return;
+    }
+    if (form.image_url.trim() && !isSafeHttpUrl(form.image_url.trim())) {
+      toast.error('Image URL must begin with http:// or https://.');
       return;
     }
     setSavingArticle(true);

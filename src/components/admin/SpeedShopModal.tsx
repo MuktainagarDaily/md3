@@ -21,6 +21,7 @@ import { compressImage } from '@/lib/imageUtils';
 import { normalizePhone } from '@/lib/shopUtils';
 import { parseGoogleMapsLink } from '@/lib/mapsUtils';
 import { inputCls, normalizeWhatsApp } from './adminHelpers';
+import { isValidContactPhone, isValidIndianPhone } from '@/lib/utils';
 
 const normalizeArea = (s: string) =>
   s.trim().replace(/(^|[\s,])([a-z])/g, (_m, pre, ch) => pre + ch.toUpperCase());
@@ -157,11 +158,29 @@ export function SpeedShopModal({ onClose, onDone }: Props) {
   };
   const handleCropClear = () => updateDraft({ photo_blob: null, photo_preview: '' });
 
+  /* ── Validate one draft ─────────────────────────────────────── */
+  const validateDraft = (d: DraftShop): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    if (!d.photo_blob) errs.photo = 'Photo is required';
+    const lat = parseFloat(d.latitude);
+    const lng = parseFloat(d.longitude);
+    if (!d.latitude || !d.longitude) {
+      errs.location = 'GPS location is required';
+    } else if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      errs.location = 'Invalid GPS coordinates';
+    }
+    if (d.phone.trim() && !isValidContactPhone(d.phone)) {
+      errs.phone = 'Enter a valid 10-digit mobile or STD landline number';
+    }
+    if (d.whatsapp.trim() && !isValidIndianPhone(d.whatsapp)) {
+      errs.whatsapp = 'Enter a valid 10-digit WhatsApp number';
+    }
+    return errs;
+  };
+
   /* ── Validate current draft ─────────────────────────────────── */
   const validateCurrent = (): boolean => {
-    const errs: Record<string, string> = {};
-    if (!draft.photo_blob) errs.photo = 'Photo is required';
-    if (!draft.latitude || !draft.longitude) errs.location = 'GPS location is required';
+    const errs = validateDraft(draft);
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -193,13 +212,15 @@ export function SpeedShopModal({ onClose, onDone }: Props) {
 
   /* ── Submit all ─────────────────────────────────────────────── */
   const handleSubmitAll = async () => {
-    // Validate all drafts have photo + GPS
-    const invalid = drafts.findIndex((d) => !d.photo_blob || !d.latitude || !d.longitude);
-    if (invalid !== -1) {
-      setCurrentIdx(invalid);
-      setErrors({ photo: !drafts[invalid].photo_blob ? 'Photo required' : '', location: (!drafts[invalid].latitude || !drafts[invalid].longitude) ? 'GPS required' : '' });
-      toast.error(`Draft ${invalid + 1} is missing photo or location`);
-      return;
+    // Validate all drafts have photo + GPS + valid optional phone/WhatsApp
+    for (let i = 0; i < drafts.length; i++) {
+      const errs = validateDraft(drafts[i]);
+      if (Object.keys(errs).length > 0) {
+        setCurrentIdx(i);
+        setErrors(errs);
+        toast.error(`Draft ${i + 1}: ${Object.values(errs)[0]}`);
+        return;
+      }
     }
     setSubmitting(true);
 
@@ -446,8 +467,9 @@ export function SpeedShopModal({ onClose, onDone }: Props) {
             </Field>
 
             <Field label="Phone">
-              <input value={draft.phone} onChange={(e) => updateDraft({ phone: e.target.value })}
-                className={inputCls} placeholder="10-digit mobile number" inputMode="numeric" maxLength={15} />
+              <input value={draft.phone} onChange={(e) => { updateDraft({ phone: e.target.value }); setErrors((prev) => ({ ...prev, phone: '' })); }}
+                className={inputCls} placeholder="10-digit mobile number" inputMode="tel" maxLength={15} />
+              {errors.phone && <p className="text-xs text-destructive mt-1">{errors.phone}</p>}
             </Field>
 
             {/* Area with Previous Area helper */}

@@ -12,7 +12,14 @@ import { MarathiMirrorField } from '@/components/shared/MarathiMirrorField';
 import { TranslateAllButton } from '@/components/shared/TranslateAllButton';
 import { uploadShopImage, removeShopImages, diffRemovedStoragePaths } from '@/lib/storageNaming';
 import { parseGoogleMapsLink } from '@/lib/mapsUtils';
-import { isSafeHttpUrl, inputCls } from '@/lib/utils';
+import {
+  isSafeHttpUrl,
+  isValidContactPhone,
+  isValidIndianPhone,
+  isValidEmail,
+  parseNonNegativeNumber,
+  inputCls,
+} from '@/lib/utils';
 import {
   schoolsRepo,
   type SchoolRow,
@@ -262,6 +269,22 @@ export function SchoolModal({ school, onClose, onSaved }: Props) {
       return;
     }
 
+    if (phone.trim() && !isValidContactPhone(phone)) {
+      toast.error('Enter a valid 10-digit mobile or STD landline number');
+      setOpenSection('identity');
+      return;
+    }
+    if (whatsapp.trim() && !isValidIndianPhone(whatsapp)) {
+      toast.error('Enter a valid 10-digit WhatsApp mobile number');
+      setOpenSection('identity');
+      return;
+    }
+    if (email.trim() && !isValidEmail(email)) {
+      toast.error('Enter a valid email address');
+      setOpenSection('identity');
+      return;
+    }
+
     if (website.trim() && !normalizeHttpUrl(website)) {
       toast.error('Website URL must be a valid http:// or https:// link');
       setOpenSection('facilities');
@@ -274,6 +297,73 @@ export function SchoolModal({ school, onClose, onSaved }: Props) {
     }
     if (prospectusUrl.trim() && !normalizeHttpUrl(prospectusUrl)) {
       toast.error('Prospectus PDF/Link URL must be a valid http:// or https:// link');
+      setOpenSection('academics');
+      return;
+    }
+
+    const hasLat = latitude.trim().length > 0;
+    const hasLng = longitude.trim().length > 0;
+    if (hasLat !== hasLng) {
+      toast.error('Please provide both latitude and longitude');
+      setOpenSection('location');
+      return;
+    }
+    const latNum = hasLat ? Number(latitude) : null;
+    const lngNum = hasLng ? Number(longitude) : null;
+    if (latNum !== null && (!Number.isFinite(latNum) || latNum < -90 || latNum > 90)) {
+      toast.error('Latitude must be between -90 and 90');
+      setOpenSection('location');
+      return;
+    }
+    if (lngNum !== null && (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180)) {
+      toast.error('Longitude must be between -180 and 180');
+      setOpenSection('location');
+      return;
+    }
+
+    const estYearParsed = parseNonNegativeNumber(establishedYear);
+    const maxYear = new Date().getFullYear() + 1;
+    if (
+      !estYearParsed.ok ||
+      (estYearParsed.value !== null &&
+        (!Number.isInteger(estYearParsed.value) || estYearParsed.value < 1800 || estYearParsed.value > maxYear))
+    ) {
+      toast.error(`Established year must be between 1800 and ${maxYear}`);
+      setOpenSection('academics');
+      return;
+    }
+
+    const feeMinParsed = parseNonNegativeNumber(feeMin);
+    const feeMaxParsed = parseNonNegativeNumber(feeMax);
+    if (!feeMinParsed.ok || !feeMaxParsed.ok) {
+      toast.error('Annual fees must be valid non-negative numbers');
+      setOpenSection('academics');
+      return;
+    }
+    if (feeMinParsed.value !== null && feeMaxParsed.value !== null && feeMaxParsed.value < feeMinParsed.value) {
+      toast.error('Maximum annual fee cannot be less than minimum annual fee');
+      setOpenSection('academics');
+      return;
+    }
+
+    const totalSeatsParsed = parseNonNegativeNumber(totalSeats);
+    const availSeatsParsed = parseNonNegativeNumber(availableSeats);
+    if (
+      !totalSeatsParsed.ok ||
+      !availSeatsParsed.ok ||
+      (totalSeatsParsed.value !== null && !Number.isInteger(totalSeatsParsed.value)) ||
+      (availSeatsParsed.value !== null && !Number.isInteger(availSeatsParsed.value))
+    ) {
+      toast.error('Seat counts must be valid non-negative whole numbers');
+      setOpenSection('academics');
+      return;
+    }
+    if (
+      totalSeatsParsed.value !== null &&
+      availSeatsParsed.value !== null &&
+      availSeatsParsed.value > totalSeatsParsed.value
+    ) {
+      toast.error('Available seats cannot exceed total seats');
       setOpenSection('academics');
       return;
     }
@@ -297,13 +387,11 @@ export function SchoolModal({ school, onClose, onSaved }: Props) {
       });
 
       const primaryMedium = (mediums[0] || null) as SchoolMedium | null;
-      const latNum = latitude.trim() ? Number(latitude) : null;
-      const lngNum = longitude.trim() ? Number(longitude) : null;
-      const estYearNum = establishedYear.trim() ? Number(establishedYear) : null;
-      const feeMinNum = feeMin.trim() ? Number(feeMin) : null;
-      const feeMaxNum = feeMax.trim() ? Number(feeMax) : null;
-      const totalSeatsNum = totalSeats.trim() ? Number(totalSeats) : null;
-      const availSeatsNum = availableSeats.trim() ? Number(availableSeats) : null;
+      const estYearNum = estYearParsed.value;
+      const feeMinNum = feeMinParsed.value;
+      const feeMaxNum = feeMaxParsed.value;
+      const totalSeatsNum = totalSeatsParsed.value;
+      const availSeatsNum = availSeatsParsed.value;
 
       const resolvedStateId =
         selectedCityObj?.district?.state_id ??

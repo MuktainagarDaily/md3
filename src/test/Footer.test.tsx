@@ -8,23 +8,20 @@ function renderWithI18n(ui: React.ReactElement) {
 }
 
 describe("Footer component", () => {
-  it("renders the Vibe Forge link directed to https://vibe-forge.in/", () => {
+  it("does not render Vibe Forge branding or external attribution link", () => {
     renderWithI18n(<Footer />);
 
-    const link = screen.getByRole("link", { name: /Built for Vibe Forge by Harsh Jain/i });
-    expect(link).toBeInTheDocument();
-    expect(link).toHaveAttribute("href", "https://vibe-forge.in/");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("link", { name: /Vibe Forge/i })).not.toBeInTheDocument();
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.textContent).not.toMatch(/Vibe Forge/i);
   });
 
-  it("renders the directory copyright info and attribution", () => {
+  it("renders the directory copyright info", () => {
     renderWithI18n(<Footer />);
 
     const footer = screen.getByRole("contentinfo");
     expect(footer).toBeInTheDocument();
     expect(footer.textContent).toMatch(/Hyperlocal Business Directory/i);
-    expect(footer.textContent).toMatch(/Built for Vibe Forge by Harsh Jain/i);
   });
 
   it("applies custom className and hideBorder prop properly", () => {

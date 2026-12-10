@@ -21,7 +21,7 @@ import { saveMessProfile } from '@/lib/living/livingService';
 import type { MessType, MessProfile } from '@/lib/living/livingTypes';
 import { MultiImageCropPicker } from '@/components/shared/MultiImageCropPicker';
 import { uploadShopImage } from '@/lib/storageNaming';
-import { isValidIndianPhone, cn } from '@/lib/utils';
+import { isValidIndianPhone, isValidContactPhone, parseNonNegativeNumber, cn } from '@/lib/utils';
 import { useT } from '@/i18n';
 
 interface MessProfileManagerProps {
@@ -151,12 +151,23 @@ export function MessProfileManager({ shop, onSaved }: MessProfileManagerProps) {
       toast.error(locale === 'mr' ? 'कृपया मेसचे नाव टाका' : 'Please enter mess name');
       return;
     }
-    if (phone.trim() && !isValidIndianPhone(phone)) {
-      toast.error(locale === 'mr' ? 'कृपया योग्य १० अंकी फोन नंबर टाका' : 'Invalid phone number');
+    if (phone.trim() && !isValidContactPhone(phone)) {
+      toast.error(locale === 'mr' ? 'कृपया योग्य फोन नंबर टाका' : 'Invalid phone number');
       return;
     }
     if (whatsapp.trim() && !isValidIndianPhone(whatsapp)) {
       toast.error(locale === 'mr' ? 'कृपया योग्य व्हॉट्सॲप नंबर टाका' : 'Invalid WhatsApp number');
+      return;
+    }
+
+    const monthlyParsed = parseNonNegativeNumber(monthlyRate);
+    if (!monthlyParsed.ok) {
+      toast.error(locale === 'mr' ? 'कृपया मासिक दर योग्य संख्येत टाका' : 'Monthly rate must be a valid non-negative number');
+      return;
+    }
+    const thaliParsed = parseNonNegativeNumber(singleThaliRate);
+    if (!thaliParsed.ok) {
+      toast.error(locale === 'mr' ? 'कृपया थाळी दर योग्य संख्येत टाका' : 'Single thali rate must be a valid non-negative number');
       return;
     }
 
@@ -198,14 +209,14 @@ export function MessProfileManager({ shop, onSaved }: MessProfileManagerProps) {
       }
 
       // 2. Update mess_profiles table
-      const parsedMonthly = monthlyRate ? parseInt(monthlyRate, 10) : null;
-      const parsedThali = singleThaliRate ? parseInt(singleThaliRate, 10) : null;
+      const parsedMonthly = monthlyParsed.value !== null ? Math.round(monthlyParsed.value) : null;
+      const parsedThali = thaliParsed.value !== null ? Math.round(thaliParsed.value) : null;
 
       const { error: profileError } = await saveMessProfile({
         shop_id: shop.id,
         mess_type: messType,
-        monthly_rate: isNaN(parsedMonthly as number) ? null : parsedMonthly,
-        single_thali_rate: isNaN(parsedThali as number) ? null : parsedThali,
+        monthly_rate: parsedMonthly,
+        single_thali_rate: parsedThali,
         tiffin_delivery: tiffinDelivery,
         sunday_feast: sundayFeast,
         lunch_timing: lunchTiming.trim() || null,
