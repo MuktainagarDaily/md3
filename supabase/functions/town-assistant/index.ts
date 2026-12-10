@@ -1,12 +1,8 @@
 // @ts-nocheck -- synced from upstream; loosely typed Supabase/AI Gateway calls fail strict Deno checks.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { generateChatCompletion } from "npm:@lovable.dev/ai-gateway";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { parseJsonObjectResponse } from "./responseParsing.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -647,7 +643,15 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const body = await req.json();
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return new Response(JSON.stringify({ error: "Request body must be valid JSON." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -1350,7 +1354,21 @@ Deno.serve(async (req) => {
 
     const content = response.choices?.[0]?.message?.content;
     const text = typeof content === "string" ? content : "{}";
-    const parsed = JSON.parse(text);
+    const parsed = parseJsonObjectResponse(text);
+    if (!parsed) {
+      console.warn("[town-assistant] AI returned invalid JSON; using local fallback", {
+        responseLength: text.length,
+      });
+      const fallback = buildLocalFallbackResponse(
+        query,
+        locationLabel,
+        { messes, pgs, shops, buses, schools, news: rankedNews, services },
+        history,
+      );
+      return new Response(JSON.stringify(fallback), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const validIds = new Set([
       ...messes.map((x: any) => x.id),
@@ -1362,7 +1380,8 @@ Deno.serve(async (req) => {
       ...services.map((x: any) => x.id),
     ]);
 
-    const hydratedRecs: AssistantRecommendation[] = (parsed.recommendations || [])
+    const recommendations = Array.isArray(parsed.recommendations) ? parsed.recommendations : [];
+    const hydratedRecs: AssistantRecommendation[] = recommendations
       .filter((r: any) => r?.id && validIds.has(r.id))
       .slice(0, 5)
       .map((r: any) => {
@@ -1390,7 +1409,9 @@ Deno.serve(async (req) => {
         };
       });
 
-    const rawReply = String(parsed.replyText || "Here is what I found in our local directory:").replace(/\s+/g, " ").trim();
+    const rawReply = String(
+      parsed.replyText || "Here is what I found in our local directory:",
+    ).replace(/\s+/g, " ").trim();
     const clampedReply = rawReply.length <= 220 ? rawReply : `${rawReply.slice(0, 219).trimEnd()}…`;
 
     const payload: AssistantResponsePayload = {
